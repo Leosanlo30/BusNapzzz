@@ -49,7 +49,7 @@ nonisolated enum TransitFixture {
         let east = stride(from: 0, through: 10, by: 1).map { (lat, lonA + Double($0) * 0.002) }
         let alongs = (0..<6).map { Double($0) * 0.004 * metersPerLon }
         let total = 0.02 * metersPerLon
-        let r3 = stride(from: 0, through: 4, by: 1).map { (lat + north, lonA + Double($0) * 0.002) }
+        let r3 = stride(from: 0, through: 8, by: 1).map { (lat + north, lonA + Double($0) * 0.002) }
         let r2 = (0...2).map { (lat + Double($0) * 0.006, lon(5)) }
 
         let object: [String: Any] = [
@@ -199,6 +199,7 @@ struct TransferTests {
     }
 }
 
+@MainActor
 struct BundledRoutesTests {
 
     @Test("Con los datos reales: de San Juan a Paseo de Montejo, con un transbordo")
@@ -211,6 +212,61 @@ struct BundledRoutesTests {
         #expect(best.legs.count == 2)
         #expect(best.legs.allSatisfy { $0.stopCount >= RoutePlanner.minimumLegStops })
         print("Sugeridas: \(journeys.map { $0.legs.map { "\($0.route.name) \($0.board.name) → \($0.alight.name) (\($0.stopCount))" }.joined(separator: " + ") })")
+    }
+
+    /// Puntos sobre el tramo a esos metros de la subida (los trazos tienen pocos vértices en calles rectas).
+    private static func track(on leg: RouteOption, at alongs: [Double]) -> [CLLocationCoordinate2D] {
+        alongs.compactMap { Geometry.slice(leg.ridePath, alongs: leg.rideAlongs, from: $0, to: $0 + 1).first?.coordinate }
+    }
+
+    @Test("Con los datos reales: si tomas el camión de otra opción, el aviso sigue a esa opción")
+    func followsAnotherRealOption() async throws {
+        let origin = CLLocationCoordinate2D(latitude: 20.962, longitude: -89.624)
+        let destination = CLLocationCoordinate2D(latitude: 20.985623, longitude: -89.616544)
+        let directory = TransitDirectory(url: Bundle.main.url(forResource: "rutas_merida", withExtension: "json"))
+        let journeys = await directory.journeys(from: origin, to: destination)
+        let plan = try #require(journeys.first)
+        let other = try #require(journeys.first { $0.first.route != plan.first.route })
+        let track = Self.track(on: other.first, at: [800, 1_000, 1_200])
+        #expect(!track.allSatisfy(plan.first.isNear), "Ese tramo no va por la calle del plan")
+
+        let replanned = try #require(await directory.replan(plan, after: 0, alternatives: journeys,
+                                                            track: track, destination: destination))
+
+        #expect(replanned.journey == other)
+        #expect(replanned.leg == 0)
+        print("Plan \(plan.routeNames); vas en la \(other.first.route.name): ahora \(replanned.journey.routeNames)")
+    }
+
+    @Test("Con los datos reales: la zona de aviso nunca alcanza la parada donde subes")
+    func wakeZoneLeavesBoardingOut() async throws {
+        let journeys = await TransitDirectory(url: Bundle.main.url(forResource: "rutas_merida", withExtension: "json"))
+            .journeys(from: CLLocationCoordinate2D(latitude: 20.962, longitude: -89.624),
+                      to: CLLocationCoordinate2D(latitude: 20.985623, longitude: -89.616544))
+        let legs = journeys.flatMap(\.legs)
+        #expect(!legs.isEmpty)
+        for leg in legs {
+            let boardToAlight = Geometry.distance(leg.board.coordinate, leg.alight.coordinate)
+            for stops in [1, 2] {
+                #expect(leg.wakeRadius(stopsBefore: stops) < boardToAlight - 50,
+                        "\(leg.route.name) \(leg.board.name) → \(leg.alight.name), \(stops) antes")
+            }
+        }
+    }
+
+    @Test("Con los datos reales: la R908 va por la misma calle que la R907 y baja en la misma parada")
+    func sharedCorridorKeepsPlan() async throws {
+        let origin = CLLocationCoordinate2D(latitude: 20.962, longitude: -89.624)
+        let destination = CLLocationCoordinate2D(latitude: 20.985623, longitude: -89.616544)
+        let journeys = await TransitDirectory(url: Bundle.main.url(forResource: "rutas_merida", withExtension: "json"))
+            .journeys(from: origin, to: destination)
+        let plan = try #require(journeys.first)
+        let sibling = try #require(journeys.first { $0.first.route == plan.first.route && $0.last.route != plan.last.route })
+
+        let track = Self.track(on: sibling.last, at: [200, 400, 600])
+
+        #expect(track.allSatisfy(plan.last.isNear), "Va junto al camión del plan: no hace falta cambiar nada")
+        #expect(sibling.last.alight == plan.last.alight)
     }
 }
 

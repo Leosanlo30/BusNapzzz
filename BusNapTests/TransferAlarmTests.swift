@@ -96,8 +96,8 @@ struct TransferAlarmTests {
         #expect(trip.transfersDone == 1)
         #expect(env.tripStore.trip?.transfersDone == 1)
         #expect(env.geofence.monitoredIdentifier == trip.regionIdentifier)
-        // La R2 solo tiene 2 paradas: suena al arrancar, sin incluir la parada de subida.
-        #expect(abs((env.geofence.monitoredRadius ?? 0) - 1_267) < 5)
+        // La R2 solo tiene 2 paradas: con "2 antes" suena al pasar la primera, no al subir.
+        #expect(abs((env.geofence.monitoredRadius ?? 0) - 664) < 5)
     }
 
     @Test("Después del cambio, la llegada a tu destino suena como siempre")
@@ -257,17 +257,18 @@ struct TransferAlarmTests {
         #expect(viewModel.ringingTransfer == nil)
     }
 
-    @Test("Al ponerse al día, si ya estás a 2 paradas de bajarte, suena en esa misma lectura")
+    @Test("Al ponerse al día, si ya toca bajarte, suena en esa misma lectura")
     func catchesUpAndRings() async {
         let env = TestEnvironment()
         let viewModel = await activeViewModel(env)
 
-        env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.003, longitude: TransitFixture.lon(5)),
-                                      distanceToDestination: 1_000)
+        // Ya en la R2 y pasando "Subida 1": la siguiente es la tuya.
+        env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.007, longitude: TransitFixture.lon(5)),
+                                      distanceToDestination: 550)
 
         #expect(viewModel.showsWakeScreen)
         #expect(viewModel.ringingTransfer == nil)
-        #expect(viewModel.wakeTitle == "Te bajas en 2 paradas")
+        #expect(viewModel.wakeTitle == "Bájate en la siguiente")
     }
 
     @Test("Deslizar en el cambio sigue el viaje, sin la pantalla de llegada")
@@ -291,12 +292,17 @@ struct TransferAlarmTests {
         env.location.simulateLocation(at: TransitFixture.coordinate(5, north: 0), distanceToDestination: 1_330)
         #expect(!viewModel.showsWakeScreen)
 
-        // Ya en la R2, que solo tiene 2 paradas: suena la llegada.
+        // Ya en la R2, que solo tiene 2 paradas: recién subes, todavía no.
         env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.001, longitude: TransitFixture.lon(5)),
                                       distanceToDestination: 1_220)
+        #expect(!viewModel.showsWakeScreen)
+
+        // Pasando "Subida 1": suena la llegada.
+        env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.007, longitude: TransitFixture.lon(5)),
+                                      distanceToDestination: 550)
         #expect(viewModel.showsWakeScreen)
         #expect(viewModel.ringingTransfer == nil)
-        #expect(viewModel.wakeTitle == "Te bajas en 2 paradas")
+        #expect(viewModel.wakeTitle == "Bájate en la siguiente")
     }
 
     @Test("Al volver a abrir la app a medio viaje, la ruta sigue ahí")

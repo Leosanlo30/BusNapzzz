@@ -199,6 +199,17 @@ final class TripEngine {
         Log.trip.info("El cambio de camión no sonó: el viaje sigue en el tramo \(index)")
     }
 
+    /// Vas en otro camión que también llega: el aviso sigue a ese, en el tramo `leg`.
+    func replaceJourney(_ journey: Journey, atLeg leg: Int = 0) {
+        guard isMonitoring, var trip = activeTrip, journey.legs.indices.contains(leg) else { return }
+        trip.journey = journey
+        trip.transfersDone = leg
+        activeTrip = trip
+        store.save(trip)
+        watchNextZone(of: trip, mode: .transit)
+        Log.trip.info("Vas en otra ruta: el aviso sigue a la \(journey.first.route.name, privacy: .public)")
+    }
+
     /// "Ya me bajé" en el cambio: apaga la alarma y vigila el siguiente camión.
     func continueAfterTransfer() {
         guard state == .alarmTriggered, ringingTransfer != nil, var trip = activeTrip else { return }

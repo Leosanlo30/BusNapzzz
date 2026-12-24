@@ -43,8 +43,8 @@ struct ActiveTrip: Codable, Equatable {
 
     /// "Bajas en la siguiente: X." o "Bajas en 2 paradas: X."
     func stopsPhrase(_ place: String) -> String {
-        guard journey != nil, stopsBefore > 1 else { return "Bajas en la siguiente: \(place)." }
-        return "Bajas en \(stopsBefore) paradas: \(place)."
+        guard let leg = currentLeg, leg.wakeStops(stopsBefore) > 1 else { return "Bajas en la siguiente: \(place)." }
+        return "Bajas en \(leg.wakeStops(stopsBefore)) paradas: \(place)."
     }
 
     /// La geocerca de la parada donde se hace el cambio número `index`.

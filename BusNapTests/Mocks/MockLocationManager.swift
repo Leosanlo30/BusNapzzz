@@ -75,11 +75,12 @@ final class MockLocationManager: LocationManaging {
     }
 
     /// Simula una lectura de GPS en un punto concreto.
-    func simulateLocation(at coordinate: CLLocationCoordinate2D, distanceToDestination distance: CLLocationDistance) {
+    func simulateLocation(at coordinate: CLLocationCoordinate2D, distanceToDestination distance: CLLocationDistance,
+                          speed: CLLocationSpeed = -1) {
         distanceToDestination = distance
         lastKnownCoordinate = coordinate
         locationHandler?(CLLocation(coordinate: coordinate, altitude: 0, horizontalAccuracy: 10, verticalAccuracy: 10,
-                                    course: -1, speed: -1, timestamp: .now))
+                                    course: -1, speed: speed, timestamp: .now))
     }
 
     /// Simula una lectura de GPS a `distance` metros del destino.

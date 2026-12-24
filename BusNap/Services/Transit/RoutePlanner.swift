@@ -34,6 +34,18 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable, Codable {
         max(1, Int((walkToBoard * RoutePlanner.streetFactor / RoutePlanner.walkingSpeed).rounded(.up)))
     }
 
+    /// El mismo tramo, con otra caminata hasta la parada de subida.
+    func walking(toBoard meters: CLLocationDistance) -> RouteOption {
+        RouteOption(id: id, route: route, headsign: headsign, board: board, alight: alight,
+                    walkToBoard: meters, walkFromAlight: walkFromAlight, stopCount: stopCount,
+                    ridePath: ridePath, rideStops: rideStops, rideStopAlongs: rideStopAlongs, rideAlongs: rideAlongs)
+    }
+
+    /// Tus últimas posiciones van sobre este tramo, en su sentido: vas en este camión.
+    func follows(_ track: [CLLocationCoordinate2D]) -> Bool {
+        RoutePlanner.followedAlong(track, path: ridePath, alongs: rideAlongs) != nil
+    }
+
     /// Estás junto al trazo de este camión.
     func isNear(_ coordinate: CLLocationCoordinate2D) -> Bool {
         Geometry.nearest(to: coordinate, on: ridePath, alongs: rideAlongs).distance <= RoutePlanner.offRoute
@@ -47,21 +59,30 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable, Codable {
         return rideStopAlongs.filter { $0 > here.along + RoutePlanner.passingStop }.count
     }
 
+    /// Las paradas antes de bajar con que suena en este tramo: las que eligió el
+    /// usuario, pero nunca todas. En un tramo de 2 paradas, "2 antes" sonaría al
+    /// subir; suena al pasar la primera.
+    func wakeStops(_ stopsBefore: Int) -> Int {
+        max(1, min(stopsBefore, stopCount - 1))
+    }
+
     /// Metros por la ruta desde donde suena el aviso hasta la parada de bajada:
-    /// al pasar la parada anterior a las `stopsBefore` últimas. Si el tramo es más
-    /// corto, desde la subida.
+    /// al pasar la parada anterior a las últimas `wakeStops`.
     func wakeDistance(stopsBefore: Int) -> CLLocationDistance {
         let length = rideAlongs.last ?? 0
-        let index = rideStopAlongs.count - 1 - stopsBefore
+        let index = rideStopAlongs.count - 1 - wakeStops(stopsBefore)
         return length - (rideStopAlongs.indices.contains(index) ? rideStopAlongs[index] : 0)
     }
 
     /// Radio de la geocerca de respaldo alrededor de la parada de bajada. En línea
     /// recta se llega antes que por la ruta: si falla, avisa de más, no de menos.
-    /// Deja fuera la parada de subida para no sonar mientras esperas el camión.
+    /// Deja fuera la parada de subida (en línea recta, como mide iOS la geocerca)
+    /// para no sonar mientras esperas el camión.
     func wakeRadius(stopsBefore: Int) -> CLLocationDistance {
         let length = rideAlongs.last ?? 0
-        return max(200, min(wakeDistance(stopsBefore: stopsBefore), length - RoutePlanner.boardedDistance))
+        let boardToAlight = Geometry.distance(board.coordinate, alight.coordinate)
+        return max(100, min(wakeDistance(stopsBefore: stopsBefore),
+                             length - RoutePlanner.boardedDistance, boardToAlight - RoutePlanner.boardedDistance))
     }
 
     /// Posición (0…1) de cada parada que falta, en lo que queda del viaje.
@@ -171,6 +192,83 @@ nonisolated enum RoutePlanner {
     }
 
     private struct Ride { let cost: Double; let pattern: Int; let board: Int; let alight: Int; let walk: Double }
+
+    // MARK: En qué camión vas
+
+    /// Más lejos que esto de una línea, tu recorrido no va sobre ella.
+    static let onLine: CLLocationDistance = 50
+    /// Lo que hay que avanzar sobre una línea para saber que vas en ella.
+    static let rideEvidence: CLLocationDistance = 100
+
+    /// El camión en el que vas, por tus últimas posiciones en orden, y dónde
+    /// bajarte para llegar a pie a `target`. `nil` si ninguna ruta encaja.
+    static func ride(along track: [CLLocationCoordinate2D], to target: CLLocationCoordinate2D,
+                     within walkLimit: CLLocationDistance = maxWalk, in network: TransitNetwork) -> RouteOption? {
+        var best: (cost: Double, option: RouteOption)?
+        for (patternIndex, pattern) in network.patterns.enumerated() {
+            guard let now = followedAlong(track, path: pattern.path, alongs: pattern.pathAlongs) else { continue }
+            // La última parada que pasaste cuenta como la de subida.
+            let board = pattern.stopAlongs.lastIndex { $0 <= now } ?? 0
+            for position in pattern.stops.indices
+            where position > board && pattern.stopAlongs[position] > now + passingStop {
+                let walk = Geometry.distance(network.stops[pattern.stops[position]].coordinate, target)
+                guard walk <= walkLimit else { continue }
+                let cost = (pattern.stopAlongs[position] - now) / busSpeed + minutes(walking: walk)
+                if cost < best?.cost ?? .infinity {
+                    best = (cost, option(network, patternIndex, from: board, to: position,
+                                         walkToBoard: 0, walkFromAlight: walk))
+                }
+            }
+        }
+        return best?.option
+    }
+
+    /// Metros recorridos sobre la línea en la última posición, si todas van sobre
+    /// ella (a menos de `onLine`), en su sentido y avanzando al menos `rideEvidence`.
+    static func followedAlong(_ track: [CLLocationCoordinate2D], path: [RouteCoordinate],
+                              alongs pathAlongs: [Double]) -> Double? {
+        guard track.count >= 2 else { return nil }
+        var alongs: [Double] = []
+        for point in track {
+            let hit = Geometry.nearest(to: point, on: path, alongs: pathAlongs)
+            guard hit.distance <= onLine else { return nil }
+            alongs.append(hit.along)
+        }
+        guard let first = alongs.first, let now = alongs.last,
+              zip(alongs, alongs.dropFirst()).allSatisfy({ $1 >= $0 - passingStop }),
+              now - first >= rideEvidence else { return nil }
+        return now
+    }
+
+    /// Vas en otro camión que el del plan: la ruta desde ahí y el tramo en que vas.
+    /// Primero, si es el de otra opción sugerida, esa opción. Si no, directo a tu
+    /// destino si ese camión llega, o hasta donde tomas alguno de los que faltan.
+    /// `nil` si ese camión no te acerca: se queda el plan que tenías.
+    static func replan(_ journey: Journey, after done: Int, alternatives: [Journey] = [],
+                       track: [CLLocationCoordinate2D], destination: CLLocationCoordinate2D,
+                       in network: TransitNetwork) -> (journey: Journey, leg: Int)? {
+        // Varias rutas comparten calle: primero las que te dejan en la misma etapa
+        // del viaje (si aún no cambias de camión, el primero de esa opción).
+        let others = alternatives.filter { $0 != journey }
+        for sameStage in [true, false] {
+            for other in others {
+                for leg in other.legs.indices where (leg == done) == sameStage && other.legs[leg].follows(track) {
+                    return (other, leg)
+                }
+            }
+        }
+        if let direct = ride(along: track, to: destination, in: network) {
+            return (Journey(legs: [direct]), 0)
+        }
+        for next in journey.legs.indices.dropFirst(done + 1) {
+            let board = journey.legs[next].board.coordinate
+            if let ride = ride(along: track, to: board, within: transferWalk, in: network) {
+                let rest = journey.legs[next...]
+                return (Journey(legs: [ride, rest.first!.walking(toBoard: ride.walkFromAlight)] + rest.dropFirst()), 0)
+            }
+        }
+        return nil
+    }
 
     private static func transfers(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D,
                                   in network: TransitNetwork, limit: Int) -> [Journey] {
@@ -318,6 +416,9 @@ private nonisolated struct StopGrid {
 /// Rutas sugeridas para un viaje.
 protocol TransitPlanning: Sendable {
     func journeys(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D) async -> [Journey]
+    /// Vas en otro camión que el del plan: la ruta desde ahí y el tramo en que vas, o `nil`.
+    func replan(_ journey: Journey, after done: Int, alternatives: [Journey], track: [CLLocationCoordinate2D],
+                destination: CLLocationCoordinate2D) async -> (journey: Journey, leg: Int)?
 }
 
 /// Las rutas de Mérida incluidas en la app. El archivo se lee en la primera consulta.
@@ -337,6 +438,13 @@ actor TransitDirectory: TransitPlanning {
     func journeys(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D) -> [Journey] {
         guard let network = load() else { return [] }
         return RoutePlanner.journeys(from: origin, to: destination, in: network)
+    }
+
+    func replan(_ journey: Journey, after done: Int, alternatives: [Journey], track: [CLLocationCoordinate2D],
+                destination: CLLocationCoordinate2D) -> (journey: Journey, leg: Int)? {
+        guard let network = load() else { return nil }
+        return RoutePlanner.replan(journey, after: done, alternatives: alternatives, track: track,
+                                   destination: destination, in: network)
     }
 
     private func load() -> TransitNetwork? {

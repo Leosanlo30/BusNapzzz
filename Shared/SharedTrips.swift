@@ -27,6 +27,9 @@ nonisolated struct SharedTripState: Codable, Equatable, Sendable {
     let destinationName: String
     let alarmAt: Date?
     let arriveAt: Date?
+    /// Con ruta del Va y Ven: el camión y cuántas paradas faltan para que suene.
+    var route: RouteTag? = nil
+    var alarmStops: Int? = nil
 }
 
 nonisolated enum SharedTrips {
