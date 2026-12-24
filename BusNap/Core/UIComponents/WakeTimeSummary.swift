@@ -24,7 +24,7 @@ struct WakeTimeSummary: View {
     var body: some View {
         VStack(spacing: 0) {
             row(title: journey ?? (isLoading ? "Calculando ruta…" : "Sin ruta todavía"), subtitle: distance) {
-                stop(fill: .card) { vehicleGlyph }
+                stop(fill: .card) { Image(systemName: vehicle.symbol) }
             } trailing: {
                 if isLoading { ProgressView() }
             }
@@ -79,15 +79,6 @@ struct WakeTimeSummary: View {
             .frame(width: 44, height: 44)
             .background(fill, in: Circle())
             .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var vehicleGlyph: some View {
-        if vehicle == .bus {
-            // Sobre el vidrio, una figura sin color propio sale apagada.
-            BusMark().fill(Color(uiColor: .label)).frame(width: 24, height: 24)
-        } else {
-            Image(systemName: vehicle.symbol)
-        }
     }
 
     /// El camino entre una parada y la siguiente.

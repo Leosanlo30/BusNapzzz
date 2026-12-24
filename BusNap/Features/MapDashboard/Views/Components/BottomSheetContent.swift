@@ -429,7 +429,7 @@ struct BottomSheetContent: View {
 
             AlarmModePickerView(settings: viewModel.settings)
 
-            PrimaryButton(title: "Iniciar viaje") {
+            PrimaryButton(title: "Iniciar viaje", icon: "bell.and.waves.left.and.right.fill") {
                 isNameFocused = false
                 viewModel.confirmDestinationName()
                 viewModel.activateTrip()

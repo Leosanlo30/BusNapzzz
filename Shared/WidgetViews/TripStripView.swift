@@ -23,11 +23,7 @@ struct TripStripView: View {
                     .offset(x: (width - marker) * alarmMark)
                 symbol("flag.fill", foreground: Color(uiColor: .systemBackground), background: Color(uiColor: .label))
                     .offset(x: width - marker)
-                BusMark()
-                    .fill(Color.onChoice)
-                    .frame(width: 14, height: 14)
-                    .frame(width: marker, height: marker)
-                    .background(Color.choice, in: Circle())
+                symbol("bus.fill", foreground: .onChoice, background: .choice)
                     .offset(x: (width - marker) * progress)
             }
             .frame(maxHeight: .infinity)

@@ -324,19 +324,9 @@ private struct TripStrip: View {
                     }
                     marker("bell.fill", foreground: .night, background: .sunrise)
                         .offset(x: position(viewModel.alarmProgressMark, in: width))
-                    Group {
-                        if vehicle == .bus {
-                            BusMark()
-                                .fill(Color.night)
-                                .frame(width: 19, height: 19)
-                                .frame(width: 30, height: 30)
-                                .background(Color.moonlight, in: Circle())
-                        } else {
-                            marker(vehicle.symbol, foreground: .night, background: .moonlight,
-                                   rotation: vehicle == .walker ? 90 : 0)
-                        }
-                    }
-                    .offset(x: position(viewModel.tripProgress, in: width))
+                    marker(vehicle.symbol, foreground: .night, background: .moonlight,
+                           rotation: vehicle == .walker ? 90 : 0)
+                        .offset(x: position(viewModel.tripProgress, in: width))
                 }
                 .frame(maxHeight: .infinity)
             }
