@@ -7,7 +7,8 @@
 //  `-demo undo` inicia un viaje y lo termina, con la opción de deshacer.
 //  `-demo credits` abre la pantalla de créditos.
 //  `-demo arrival` inicia un viaje silencioso, hace sonar la alarma y desliza:
-//  muestra "Cae la noche" (A1), la alarma y "Llegaste" (A2) sin ruido.
+//  muestra "Cae la noche" (A1), la alarma y "Llegaste" (A5) sin ruido.
+//  `-demo alarm` hace sonar la alarma, en silencio, y espera a que se deslice (A5).
 //  `-demo gpslost` inicia un viaje y muestra el aviso "Perdí el GPS" (B19).
 //  `-demo habitual` muestra Casa como viaje habitual; `-demo search` busca "64" (B5).
 //  `-demo guide` muestra la guía rápida (B6).
@@ -95,8 +96,8 @@ enum DemoLaunch {
             viewModel.searchText = "64"
             return
         }
-        guard ["trip", "undo", "arrival", "gpslost", "missed", "milestone"].contains(mode) else { return }
-        if mode == "arrival" || mode == "missed" || mode == "milestone" {
+        guard ["trip", "undo", "alarm", "arrival", "gpslost", "missed", "milestone"].contains(mode) else { return }
+        if mode == "alarm" || mode == "arrival" || mode == "missed" || mode == "milestone" {
             viewModel.settings.alarmMode = .silent
             // Cada grabación empieza como la primera llegada: con pregunta.
             UserDefaults.standard.removeObject(forKey: "busnap.arrival.feedback")
@@ -119,6 +120,10 @@ enum DemoLaunch {
             try? await Task.sleep(for: .seconds(1))
             viewModel.completeArrival()
             viewModel.demoMilestone(300)
+        }
+        if mode == "alarm" {
+            try? await Task.sleep(for: .seconds(3))
+            viewModel.demoTriggerArrival()
         }
         if mode == "missed" {
             viewModel.demoTriggerArrival()

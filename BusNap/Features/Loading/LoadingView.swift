@@ -45,32 +45,11 @@ private struct LoadingScene: UIViewRepresentable {
 
 final class LoadingSceneView: UIView {
 
-    // MARK: Medidas (puntos por metro, igual que en `scene.js`)
-
-    /// 30 m de calle miden 559 pt a lo ancho.
-    private static let tileWidth: CGFloat = 559
-    private static let unit: CGFloat = 559 / (30 * 0.866_025_4)
-
-    /// De metros a pantalla: `s` hacia adelante, `r` hacia la banqueta, `z` arriba.
-    private static func point(_ s: CGFloat, _ r: CGFloat, _ z: CGFloat = 0) -> CGPoint {
-        CGPoint(x: (s - r) * 0.866_025_4 * unit, y: (s + r) * 0.5 * unit - z * unit)
-    }
-
-    /// El costado del autobús, visto en perspectiva isométrica.
-    private static let sidePlane = CGAffineTransform(a: 0.866_025_4, b: 0.5, c: 0, d: -1, tx: 0, ty: 0)
-
     // MARK: Capas
 
     private let background = CALayer()
-    /// Origen: el centro de la calle, a la mitad del autobús.
-    private let world = CALayer()
-    private let farStreet = CALayer()
-    private let nearStreet = CALayer()
-    private let bus = CALayer()
-    private var wheels: [CALayer] = []
-    private let door = CALayer()
-    private var doorLeaves: [CALayer] = []
-    private let sign = CALayer()
+    private let street = StreetScene(folder: "Loading")
+    private var world: CALayer { street.layer }
     private let track = CALayer()
     private let fill = CALayer()
 
@@ -97,36 +76,12 @@ final class LoadingSceneView: UIView {
 
     // MARK: Construcción
 
-    private func image(_ name: String) -> CALayer {
-        let layer = CALayer()
-        if let image = UIImage(named: "Loading/\(name)") {
-            layer.contents = image.cgImage
-            layer.contentsScale = image.scale
-            layer.bounds.size = image.size
-        }
-        layer.anchorPoint = .zero
-        return layer
-    }
-
     private func buildScene() {
         let backdrop = UIImage(named: "Loading/background")
         background.contents = backdrop?.cgImage
         background.contentsGravity = .resizeAspectFill
         layer.addSublayer(background)
         layer.addSublayer(world)
-
-        world.addSublayer(farStreet)
-        let shadow = image("shadow")
-        shadow.position = CGPoint(x: -151, y: -130)
-        world.addSublayer(shadow)
-        world.addSublayer(bus)
-        world.addSublayer(nearStreet)
-
-        let body = image("bus")
-        body.position = CGPoint(x: -151, y: -130)
-        bus.addSublayer(body)
-        buildWheels()
-        buildDoor()
 
         track.backgroundColor = UIColor.white.withAlphaComponent(0.28).cgColor
         fill.backgroundColor = UIColor.white.cgColor
@@ -135,72 +90,6 @@ final class LoadingSceneView: UIView {
             bar.cornerRadius = 3.5
             layer.addSublayer(bar)
         }
-    }
-
-    private func buildWheels() {
-        for s: CGFloat in [-3.05, 2.35] {
-            let plane = CALayer()
-            plane.position = Self.point(s, 2.94, 0.52)
-            plane.setAffineTransform(Self.sidePlane)
-            let wheel = image("wheel")
-            wheel.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-            plane.addSublayer(wheel)
-            // Fuera de `bus`: la carrocería se mece, las llantas no.
-            world.insertSublayer(plane, above: bus)
-            wheels.append(wheel)
-        }
-    }
-
-    /// Puerta delantera: luz ámbar detrás de dos hojas que se recogen.
-    private func buildDoor() {
-        let u = Self.unit
-        door.position = Self.point(3.22, 2.92, 0.55)
-        door.setAffineTransform(Self.sidePlane)
-        let light = CALayer()
-        light.frame = CGRect(x: 0, y: 0, width: 1.12 * u, height: 2 * u)
-        light.backgroundColor = UIColor(red: 1, green: 0.78, blue: 0.4, alpha: 1).cgColor
-        door.addSublayer(light)
-        for isRight in [false, true] {
-            let leaf = CALayer()
-            leaf.anchorPoint = CGPoint(x: isRight ? 1 : 0, y: 0)
-            leaf.bounds.size = CGSize(width: 0.56 * u, height: 2 * u)
-            leaf.position = CGPoint(x: isRight ? 1.12 * u : 0, y: 0)
-            leaf.backgroundColor = UIColor(red: 0.137, green: 0.114, blue: 0.482, alpha: 1).cgColor
-            door.addSublayer(leaf)
-            doorLeaves.append(leaf)
-        }
-        door.isHidden = true
-        bus.addSublayer(door)
-    }
-
-    /// Repite la calle hasta cubrir el ancho de la pantalla durante todo el recorrido.
-    private func layStreet(width: CGFloat) {
-        guard farStreet.sublayers == nil else { return }
-        let step = CGPoint(x: Self.tileWidth, y: Self.tileWidth * 0.577_350_3)
-        let last = Int((width / Self.tileWidth).rounded(.up)) + 1
-        for index in -1...last {
-            let offset = CGPoint(x: step.x * CGFloat(index), y: step.y * CGFloat(index))
-            let far = image("back")
-            far.position = CGPoint(x: offset.x - 216, y: offset.y - 380)
-            farStreet.addSublayer(far)
-            let near = image("front")
-            near.position = CGPoint(x: offset.x - 216, y: offset.y - 135)
-            nearStreet.addSublayer(near)
-        }
-        for index in -1...last {
-            let car = image("car")
-            car.name = "car"
-            let at = Self.point(9, 0)
-            car.position = CGPoint(x: at.x + step.x * CGFloat(index) - 36, y: at.y + step.y * CGFloat(index) - 95)
-            farStreet.addSublayer(car)
-        }
-        // El letrero de la parada donde se detiene.
-        let badge = image("sign")
-        badge.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-        sign.addSublayer(badge)
-        sign.position = Self.point(7.7, 3.75, 2.95)
-        sign.opacity = 0
-        nearStreet.addSublayer(sign)
     }
 
     override func layoutSubviews() {
@@ -215,7 +104,7 @@ final class LoadingSceneView: UIView {
         background.position = CGPoint(x: bounds.midX, y: bounds.midY)
         world.position = CGPoint(x: bounds.midX + 9 * scale, y: bounds.height * 0.446)
         world.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
-        layStreet(width: bounds.width / scale)
+        street.layStreet(width: bounds.width / scale)
 
         let barWidth = 240 * scale
         track.bounds.size = CGSize(width: barWidth, height: 7)
@@ -263,49 +152,20 @@ final class LoadingSceneView: UIView {
         fill.bounds.size = CGSize(width: 7, height: 7)
         fill.add(bar, forKey: "progress")
 
-        if !isStill { drive() }
+        if !isStill {
+            street.drive(from: LoadingDrive.start)
+            driftBackground()
+        }
         after(isMapReady ? LoadingDrive.minimumTime : LoadingDrive.timeout) { [weak self] in self?.arrive() }
     }
 
-    private func drive() {
-        let lap = LoadingDrive.period / LoadingDrive.speed
-        let end = Self.point(-LoadingDrive.period, 0)
-        let scroll = loop("position", from: CGPoint.zero, to: end, duration: lap)
-        scroll.timeOffset = LoadingDrive.start / LoadingDrive.speed
-        farStreet.add(scroll, forKey: "drive")
-        nearStreet.add(scroll, forKey: "drive")
-
-        for wheel in wheels {
-            // Radio de 0.52 m; el eje vertical del costado está invertido.
-            wheel.add(loop("transform.rotation.z", from: 0, to: -2 * CGFloat.pi,
-                           duration: 2 * .pi * 0.52 / LoadingDrive.speed), forKey: "roll")
-        }
-        for car in farStreet.sublayers ?? [] where car.name == "car" {
-            let move = loop("transform.translation", from: CGSize.zero,
-                            to: CGSize(width: end.x, height: end.y), duration: LoadingDrive.period / 7)
-            car.add(move, forKey: "move")
-        }
-        let sway = loop("position.y", from: -0.45, to: 0.45, duration: 0.25)
-        sway.autoreverses = true
-        sway.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        bus.add(sway, forKey: "sway")
-
-        let drift = loop("transform", from: CATransform3DMakeTranslation(-bounds.width * 0.03, bounds.height * 0.02, 0),
+    private func driftBackground() {
+        let drift = StreetScene.loop("transform", from: CATransform3DMakeTranslation(-bounds.width * 0.03, bounds.height * 0.02, 0),
                          to: CATransform3DRotate(CATransform3DMakeTranslation(bounds.width * 0.03, -bounds.height * 0.02, 0), 0.03, 0, 0, 1),
                          duration: 5)
         drift.autoreverses = true
         drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         background.add(drift, forKey: "drift")
-    }
-
-    private func loop(_ keyPath: String, from: Any, to: Any, duration: Double) -> CABasicAnimation {
-        let animation = CABasicAnimation(keyPath: keyPath)
-        animation.fromValue = from
-        animation.toValue = to
-        animation.duration = duration
-        animation.repeatCount = .infinity
-        animation.isRemovedOnCompletion = false
-        return animation
     }
 
     /// El mapa apareció: se frena en la siguiente parada.
@@ -324,7 +184,7 @@ final class LoadingSceneView: UIView {
         let elapsed = startedAt.map { CACurrentMediaTime() - $0 } ?? 0
         let stop = LoadingDrive.arrival(from: LoadingDrive.start + LoadingDrive.speed * elapsed)
         let duration = isStill ? 0.3 : stop.duration
-        if !isStill { brake(stop) }
+        if !isStill { street.brake(stop) }
 
         let finish = CABasicAnimation(keyPath: "bounds.size.width")
         finish.fromValue = fill.presentation()?.bounds.width ?? fill.bounds.width
@@ -335,67 +195,9 @@ final class LoadingSceneView: UIView {
 
         after(duration) { [weak self] in
             guard let self else { return }
-            if !isStill { openDoor() }
+            if !isStill { street.openDoor() }
             after(isStill ? 0.1 : LoadingDrive.hold) { [weak self] in self?.onFinish() }
         }
-    }
-
-    private func brake(_ stop: LoadingDrive.Arrival) {
-        let curve = CAMediaTimingFunction(controlPoints: 1 / 3, Float(stop.firstControlY), 2 / 3, 1)
-        // En la parada la calle queda en −30 m, que se ve igual que en 0.
-        let end = Self.point(-LoadingDrive.period, 0)
-        let from = Self.point(-(LoadingDrive.period - stop.distance), 0)
-        for street in [farStreet, nearStreet] {
-            let slow = CABasicAnimation(keyPath: "position")
-            slow.fromValue = from
-            slow.duration = stop.duration
-            slow.timingFunction = curve
-            setWithoutAnimation { street.position = end }
-            street.add(slow, forKey: "drive")
-        }
-        // El letrero dorado es el de esta parada: un periodo más adelante.
-        setWithoutAnimation {
-            let at = Self.point(7.7, 3.75, 2.95)
-            sign.position = CGPoint(x: at.x - end.x, y: at.y - end.y)
-        }
-        for wheel in wheels {
-            let angle = (wheel.presentation()?.value(forKeyPath: "transform.rotation.z") as? CGFloat) ?? 0
-            let roll = CABasicAnimation(keyPath: "transform.rotation.z")
-            roll.fromValue = angle
-            roll.toValue = angle - stop.distance / 0.52
-            roll.duration = stop.duration
-            roll.timingFunction = curve
-            roll.fillMode = .forwards
-            roll.isRemovedOnCompletion = false
-            wheel.add(roll, forKey: "roll")
-        }
-    }
-
-    private func openDoor() {
-        bus.removeAnimation(forKey: "sway")
-        setWithoutAnimation {
-            door.isHidden = false
-            sign.opacity = 1
-        }
-        for leaf in doorLeaves {
-            let open = CABasicAnimation(keyPath: "transform.scale.x")
-            open.fromValue = 1
-            open.duration = 0.3
-            open.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            setWithoutAnimation { leaf.transform = CATransform3DMakeScale(0.2, 1, 1) }
-            leaf.add(open, forKey: "open")
-        }
-        let pop = CASpringAnimation(perceptualDuration: 0.35, bounce: 0.4)
-        pop.keyPath = "transform.scale"
-        pop.fromValue = 0.645 // el tamaño del letrero blanco que tapa
-        pop.toValue = 1
-        sign.add(pop, forKey: "pop")
-        let rise = CASpringAnimation(perceptualDuration: 0.35, bounce: 0.4)
-        rise.keyPath = "position.y"
-        rise.fromValue = sign.position.y
-        rise.toValue = sign.position.y - 8
-        setWithoutAnimation { sign.position.y -= 8 }
-        sign.add(rise, forKey: "rise")
     }
 
     private func setWithoutAnimation(_ change: () -> Void) {

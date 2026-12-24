@@ -20,6 +20,9 @@ struct TripView: View {
     @State private var startHaptic = false
     @State private var choreography: Task<Void, Never>?
     @State private var appearedAt = Date.now
+    /// Lo último que se vio del arco: al sonar, la app ya borró la distancia.
+    @State private var gaugeFrame: CGRect?
+    @State private var alarmMark = 0.5
     /// Los primeros segundos del viaje: la única ventana para la háptica del GPS.
     private var isJustStarted: Bool { Date.now.timeIntervalSince(appearedAt) < 30 }
 
@@ -27,22 +30,7 @@ struct TripView: View {
     private var hasArrived: Bool { viewModel.showsWakeScreen }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !hasArrived { topBar }
-            banners
-            Spacer(minLength: 0)
-            if showsLiveMap && !hasArrived {
-                liveMapCard
-            } else {
-                hero
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.bottom, 8)
-        .foregroundStyle(hasArrived ? Color.night : .white)
-        .background {
-            if hasArrived { AlarmBackground(daylight: viewModel.arrival != nil) }
-        }
+        screen
         // Siempre va sobre satélite oscurecido, también con el tema Claro.
         .environment(\.colorScheme, .dark)
         .sensoryFeedback(.start, trigger: startHaptic)
@@ -55,6 +43,46 @@ struct TripView: View {
             if hasArrived { entrance = .shown } else { playEntrance() }
         }
         .onDisappear { choreography?.cancel() }
+    }
+
+    /// El cambio lo hace el amanecer, no una transición de SwiftUI.
+    @ViewBuilder
+    private var screen: some View {
+        if hasArrived {
+            WakeHero(viewModel: viewModel, dot: alarmDot)
+                .foregroundStyle(Color.night)
+                .transition(.identity)
+        } else {
+            trip.transition(.identity)
+        }
+    }
+
+    private var trip: some View {
+        VStack(spacing: 0) {
+            topBar
+            banners
+            Spacer(minLength: 0)
+            if showsLiveMap {
+                liveMapCard
+            } else {
+                tripHero
+                    .animation(.busnapSpring, value: viewModel.distanceToStop)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 8)
+        .foregroundStyle(.white)
+        .onChange(of: viewModel.alarmProgressMark, initial: true) { _, mark in
+            alarmMark = mark
+        }
+    }
+
+    /// Dónde se ve el punto que marca la alarma; con el mapa vivo, la orilla de
+    /// la tarjeta. De ahí sale el sol. `nil` si nunca se vio el viaje.
+    private var alarmDot: CGPoint? {
+        guard let gaugeFrame else { return nil }
+        guard !showsLiveMap else { return CGPoint(x: gaugeFrame.midX, y: gaugeFrame.minY) }
+        return ArcGauge<EmptyView>.markPosition(alarmMark, in: gaugeFrame)
     }
 
     /// Tiempos de A1 (`Design/animaciones/A1-cae-la-noche.mp4`): se dibuja el
@@ -112,12 +140,12 @@ struct TripView: View {
 
     @ViewBuilder
     private var banners: some View {
-        if !hasArrived, viewModel.notificationPermission == .denied {
+        if viewModel.notificationPermission == .denied {
             ErrorBanner(message: "La alarma sonará, pero no verás el aviso en la pantalla bloqueada.",
                         needsSettings: true, style: .warning, surface: .trip)
                 .padding(.top, 12)
         }
-        if !hasArrived, let place = viewModel.quickStartNotice {
+        if let place = viewModel.quickStartNotice {
             // B5: se inició con un toque; por si fue sin querer.
             UndoToast(title: "Viaje a \(place) iniciado", window: 5) {
                 viewModel.undoQuickStart()
@@ -128,7 +156,7 @@ struct TripView: View {
                 viewModel.dismissQuickStartNotice()
             }
         }
-        if !hasArrived, viewModel.isOffline {
+        if viewModel.isOffline {
             NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
                          message: "La alarma sigue activa: funciona con GPS, no con internet.",
                          surface: .trip)
@@ -137,17 +165,6 @@ struct TripView: View {
     }
 
     // MARK: - Arco y frase
-
-    private var hero: some View {
-        VStack(spacing: 0) {
-            if hasArrived {
-                WakeHero(viewModel: viewModel)
-            } else {
-                tripHero
-            }
-        }
-        .animation(.busnapSpring, value: viewModel.distanceToStop)
-    }
 
     private var tripHero: some View {
         VStack(spacing: 0) {
@@ -178,6 +195,7 @@ struct TripView: View {
                 .scaleEffect(entrance.figureIn || reduceMotion ? 1 : 0.92)
             }
             .accessibilityElement(children: .combine)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
 
             Text(headline)
                 .font(.largeTitle.weight(.bold))
@@ -227,6 +245,7 @@ struct TripView: View {
             }
             .padding(18)
             .nightGlass(in: .rect(cornerRadius: 30))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
             HStack(spacing: 10) {
                 finishButton
                 shareArrivalButton
@@ -275,25 +294,21 @@ struct TripView: View {
 
     /// "2.4 km" separado en número y unidad.
     private var figure: (value: String, unit: String) {
-        if hasArrived { return ("Ya", "es hora") }
         guard let distance = viewModel.distanceToStop ?? viewModel.routeDistance else { return ("···", "ubicando") }
         let parts = viewModel.settings.formattedDistance(distance).split(whereSeparator: \.isWhitespace)
         return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " "))
     }
 
     private var headline: String {
-        if hasArrived { return "Despierta, ya casi llegas" }
         if viewModel.isGPSLost { return "Perdí el GPS" }
         return viewModel.isApproachingStop ? "Ya falta muy poco" : "Todo va bien, duerme"
     }
 
     private var detail: String {
-        if !hasArrived, viewModel.isGPSLost {
+        if viewModel.isGPSLost {
             return TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
         }
-        return hasArrived
-            ? "Prepárate para bajar en \(destinationName)."
-            : "Rumbo a \(destinationName)"
+        return "Rumbo a \(destinationName)"
     }
 }
 
@@ -387,6 +402,12 @@ struct ArcGauge<Content: View>: View {
 
     private let width: CGFloat = 300
 
+    /// Centro del punto ámbar, con `frame` como el marco de todo el arco.
+    static func markPosition(_ mark: Double, in frame: CGRect) -> CGPoint {
+        let radius: CGFloat = 150
+        return CGPoint(x: frame.midX - radius * cos(.pi * mark), y: frame.minY + radius - radius * sin(.pi * mark))
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             ZStack {
@@ -474,31 +495,7 @@ struct SlideToStop: View {
     }
 }
 
-// MARK: - Alarm Background
-
-/// Amanecer: despierta sin alarmar. Al llegar, el cielo se aclara a día desde
-/// abajo (0.6 s). Texto azul noche encima en los dos (≥ 8.9:1).
-private struct AlarmBackground: View {
-    var daylight = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color.sunrise, Color.sunriseDeep],
-                           startPoint: .top, endPoint: .bottom)
-            LinearGradient(stops: [.init(color: .sunrise, location: 0),
-                                   .init(color: .sunrise, location: 0.18),
-                                   .init(color: .morning, location: 0.4),
-                                   .init(color: .day, location: 0.72),
-                                   .init(color: .day, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .opacity(daylight ? 1 : 0)
-        }
-        .animation(.easeInOut(duration: reduceMotion ? 0.3 : 0.6), value: daylight)
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-}
+// MARK: - Entrada
 
 /// Cada parte del viaje, encendida en su momento (A1).
 private struct TripEntrance {
@@ -512,16 +509,4 @@ private struct TripEntrance {
 
     static let shown = TripEntrance(started: true, trackShown: true, arcDrawn: true,
                                     figureIn: true, headlineIn: true, detailIn: true, stripIn: true)
-}
-
-/// La campana se sacude en iOS 18+. En iOS 17 no existe `.wiggle`:
-/// las ondas de la campana laten en su lugar.
-struct RingingBellEffect: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.symbolEffect(.wiggle, options: .repeat(.continuous))
-        } else {
-            content.symbolEffect(.variableColor.iterative.reversing, options: .repeating)
-        }
-    }
 }

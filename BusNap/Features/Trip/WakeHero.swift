@@ -2,81 +2,117 @@
 //  WakeHero.swift
 //  BusNap
 //
-//  Alarma y llegada en una sola pieza, para que una se convierta en la otra
-//  (A2, `Design/animaciones/A2-amanecer-llegaste.mp4`): la campana que te
-//  despertó sube y se vuelve la palomita de "Llegaste". Todo dura 0.6 s;
-//  con "Reducir movimiento" es un fundido de 0.3 s.
+//  Alarma y llegada en una sola pantalla, para que una se convierta en la otra
+//  (A5, `Design/animaciones/A5-llega-la-alarma.mp4`). Al sonar, el punto del
+//  arco se vuelve el sol y tu autobús rueda de amanecer; al deslizar, la campana
+//  se vuelve la palomita de "Llegaste" y el autobús frena en la parada.
+//
+//  El deslizador responde desde el primer instante, aunque siga la animación.
+//  Con "Reducir movimiento" todo son fundidos de 0.3 s.
 //
 
 import SwiftUI
+import UIKit
 
 struct WakeHero: View {
     let viewModel: MapDashboardViewModel
+    /// Dónde estaba el punto ámbar del arco; `nil` si no se venía de un viaje.
+    var dot: CGPoint?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// La pantalla del viaje, mientras la luz la borra.
+    @State private var night: UIView?
+    /// Reloj del amanecer, en segundos. Al final ya es de día en toda la pantalla.
+    @State private var clock = Dawn.duration
+    @State private var wake = WakeStage.shown
     @State private var stage = ArrivalStage()
     @State private var choreography: Task<Void, Never>?
 
+    private static let medalSize = Dawn.sunRadius * 2
+    private static let medalTop: CGFloat = 12
+
     private var arrival: Arrival? { viewModel.arrival }
+    private var isMissed: Bool { viewModel.missedStop != nil }
+    /// "Te pasaste" no enseña un autobús llegando a la parada. Con letra muy
+    /// grande, el texto necesita ese lugar.
+    private var showsStreet: Bool { !isMissed && !typeSize.isAccessibilitySize }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 24)
-            medal
-            textSlot
-                .padding(.top, 26)
-            if let milestone = arrival?.milestone {
-                // B10/B14: el hito se dice una vez, con la opción de compartirlo.
-                VStack(spacing: 12) {
-                    Text(CalmMinutes.milestoneLine(milestone))
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                    CalmShareButton(milestone: milestone)
-                }
-                .padding(.top, 18)
-                .opacity(stage.detailIn ? 1 : 0)
-                .offset(y: stage.detailIn || reduceMotion ? 0 : 8)
+        GeometryReader { proxy in
+            let slot = CGPoint(x: proxy.safeAreaInsets.leading + proxy.size.width / 2,
+                               y: proxy.safeAreaInsets.top + Self.medalTop + Dawn.sunRadius)
+            let start = dot ?? slot
+            ZStack {
+                scenery(from: start, to: slot)
+                content(from: start, to: slot)
             }
-            if stage.medalUp, let arrival, arrival.asksFeedback {
-                FeedbackBand(arrival: arrival) { viewModel.answerArrival($0) }
-                    .padding(.top, 30)
-                    .opacity(stage.questionIn ? 1 : 0)
-                    .offset(y: stage.questionIn || reduceMotion ? 0 : 24)
-            }
-            Spacer(minLength: 40)
-            bottomSlot
         }
-        .frame(maxHeight: .infinity)
-        .onAppear {
-            if arrival != nil { stage = .finished }
-        }
+        .onAppear(perform: appear)
         .onChange(of: arrival != nil) { _, arrived in
-            if arrived { play() } else { stage = ArrivalStage() }
+            if arrived { arrive() } else { settle() }
         }
         .onDisappear { choreography?.cancel() }
         // B3: éxito al llegar; nada mientras suena la alarma.
         .sensoryFeedback(trigger: arrival != nil) { _, arrived in arrived ? .success : nil }
     }
 
-    // MARK: - Campana → palomita
+    // MARK: - Cielo y calle
+
+    private func scenery(from dot: CGPoint, to slot: CGPoint) -> some View {
+        ZStack {
+            if let night {
+                NightShot(shot: night)
+                if !reduceMotion { SunGlow(time: clock, dot: dot, slot: slot) }
+            }
+            ZStack {
+                DawnSky(daylight: arrival != nil)
+                if showsStreet {
+                    DawnStreet(isArriving: arrival != nil, isStill: reduceMotion, enters: !wake.streetUp) {
+                        showSheet(after: 0.45)
+                    }
+                    .offset(y: (wake.streetUp ? 0 : 260) - (stage.streetRaised ? 23 : 0))
+                }
+            }
+            .clipShape(Daylight(time: clock, dot: dot, slot: slot))
+            .opacity(wake.skyIn ? 1 : 0)
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - Texto y controles
+
+    private func content(from dot: CGPoint, to slot: CGPoint) -> some View {
+        VStack(spacing: 0) {
+            if isMissed { Spacer(minLength: 0) }
+            VStack(spacing: 0) {
+                medal
+                    .modifier(SunRise(time: clock, dot: dot, slot: slot))
+                    .padding(.top, Self.medalTop)
+                textSlot
+                    .padding(.top, 18)
+            }
+            .padding(.horizontal, 18)
+            Spacer(minLength: 16)
+            bottomSlot
+        }
+    }
 
     private var medal: some View {
-        let size: CGFloat = stage.medalUp ? 88 : 104
-        return ZStack {
+        ZStack {
             Circle()
-                .fill(stage.medalGreen ? Color.safe : Color.night.opacity(0.1))
-                .frame(width: size, height: size)
-            Image(systemName: "bell.and.waves.left.and.right.fill")
-                .font(.system(size: 44, weight: .semibold))
-                .modifier(RingingBellEffect())
-                .scaleEffect(stage.bellGone && !reduceMotion ? 0.5 : 1)
-                .opacity(stage.bellGone ? 0 : 1)
+                .fill(stage.medalGreen ? Color.safe : wake.sunIsCream ? Color.moonCream : Color.sunrise)
+            RingingBell(isStill: reduceMotion)
+                .scaleEffect(wake.bellIn ? (stage.bellGone && !reduceMotion ? 0.5 : 1) : 0.01)
+                .opacity(stage.bellGone || !wake.bellIn ? 0 : 1)
             CheckShape()
                 .trim(from: 0, to: stage.checkDrawn ? 1 : 0)
-                .stroke(Color.night, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
-                .frame(width: 88, height: 88)
+                .stroke(Color.night, style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
         }
-        .frame(width: 104, height: size)
+        .frame(width: Self.medalSize, height: Self.medalSize)
         .keyframeAnimator(initialValue: 1.0, trigger: stage.popped) { content, scale in
             content.scaleEffect(scale)
         } keyframes: { _ in
@@ -85,8 +121,6 @@ struct WakeHero: View {
         }
         .accessibilityHidden(true)
     }
-
-    // MARK: - Textos
 
     /// Los dos textos ocupan el mismo lugar: uno se va mientras llega el otro,
     /// sin que el resto de la pantalla salte.
@@ -106,24 +140,24 @@ struct WakeHero: View {
 
     private var alarmText: some View {
         VStack(spacing: 0) {
-            Text("Bájate en la siguiente")
+            // La alarma suena minutos antes: "bájate en la siguiente" solo es
+            // cierto cuando ya te pasaste.
+            Text(isMissed ? "Bájate en la siguiente" : "Despierta,\nya casi llegas")
                 .font(.system(size: 44, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
+                .accessibilityLabel(isMissed ? "Bájate en la siguiente" : "Despierta, ya casi llegas")
+                .modifier(Rise(isShown: wake.titleIn, distance: 14))
 
             Text(viewModel.missedStop.map { "Te pasaste de \($0.name ?? "tu parada")" }
                  ?? arrival?.placeName ?? viewModel.selectedDestination?.name ?? "tu parada")
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
-                .padding(.top, 10)
-
-            if arrival == nil, let distance = viewModel.distanceToStop {
-                Text("A \(viewModel.settings.formattedDistance(distance)) de tu parada")
-                    .font(.body)
-                    .foregroundStyle(Color.night.opacity(0.8))
-                    .padding(.top, 4)
-            }
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .padding(.top, 8)
+                .modifier(Rise(isShown: wake.placeIn, distance: 14))
         }
     }
 
@@ -132,15 +166,14 @@ struct WakeHero: View {
             Text("Llegaste a \(arrival.placeName)")
                 .font(.system(size: 34, weight: .bold))
                 .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
             if let traveled = Self.traveledLine(minutes: arrival.minutesTraveled) {
                 Text(traveled)
                     .font(.body)
                     .foregroundStyle(Color.night.opacity(0.75))
                     .multilineTextAlignment(.center)
-                    .opacity(stage.detailIn ? 1 : 0)
-                    .offset(y: stage.detailIn || reduceMotion ? 0 : 8)
+                    .modifier(Rise(isShown: stage.detailIn, distance: 8))
             }
         }
         .accessibilityElement(children: .combine)
@@ -158,74 +191,142 @@ struct WakeHero: View {
         return "Viajaste \(span) sin vigilar tu parada."
     }
 
-    // MARK: - Abajo: deslizar → Listo
+    // MARK: - Abajo: deslizar → hoja con "Listo"
 
     private var bottomSlot: some View {
-        ZStack {
-            SlideToStop(title: "Desliza: ya desperté") {
-                if viewModel.missedStop != nil {
-                    viewModel.dismissMissedStop()
-                } else {
-                    viewModel.completeArrival()
-                }
+        ZStack(alignment: .bottom) {
+            if !stage.sheetIn {
+                slider
             }
-                // "Te pasaste" necesita la perilla otra vez al inicio.
-                .id(viewModel.missedStop != nil)
-                .opacity(stage.sliderGone ? 0 : 1)
-                .offset(y: stage.sliderGone && !reduceMotion ? 30 : 0)
-                .allowsHitTesting(!stage.sliderGone)
-                .accessibilityHidden(stage.sliderGone)
-            if let arrival {
-                // Con un hito no se cierra sola: da tiempo de leerlo o compartirlo.
-                DoneButton(seconds: arrival.feedback == nil ? 6 : 4,
-                           restartToken: arrival.feedback,
-                           autoCloses: arrival.milestone == nil) { viewModel.finishArrival() }
-                    .opacity(stage.doneIn ? 1 : 0)
-                    .offset(y: stage.doneIn || reduceMotion ? 0 : 16)
+            if stage.sheetIn, let arrival {
+                ArrivalSheet(arrival: arrival, answer: { viewModel.answerArrival($0) },
+                             finish: { viewModel.finishArrival() })
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
+    }
+
+    private var slider: some View {
+        SlideToStop(title: "Desliza: ya desperté") {
+            if isMissed {
+                viewModel.dismissMissedStop()
+            } else {
+                viewModel.completeArrival()
+            }
+        }
+        // "Te pasaste" necesita la perilla otra vez al inicio.
+        .id(isMissed)
+        .modifier(Rise(isShown: wake.sliderIn, distance: 30))
+        .opacity(stage.sliderGone ? 0 : 1)
+        .offset(y: stage.sliderGone && !reduceMotion ? 30 : 0)
+        // Mientras aparece ya se puede deslizar: apagarla no espera.
+        .allowsHitTesting(!stage.sliderGone)
+        .accessibilityHidden(stage.sliderGone)
+        .padding(.horizontal, 18)
+        .padding(.bottom, 8)
     }
 
     // MARK: - Coreografía
 
-    /// Tiempos de A2: el deslizador se va (0–0.25 s), la campana sube y se
-    /// vuelve verde (0–0.3 s), la palomita se dibuja (0.18–0.4 s) y late
-    /// (0.32 s); "Llegaste…" (0.22–0.45 s), el dato (0.3–0.5 s), la pregunta
-    /// (0.32–0.6 s) y "Listo" (0.38–0.6 s). El cielo se aclara en `TripView`.
-    private func play() {
-        choreography?.cancel()
+    private func appear() {
+        if arrival != nil {
+            stage = .finished
+            return
+        }
+        guard dot != nil, !isMissed, let shot = NightShot.take() else { return }
+        night = shot
+        wake = WakeStage()
         if reduceMotion {
+            wake = .shown
+            wake.skyIn = false
             choreography = Choreography.play([
-                .init(at: 0, .easeInOut(duration: 0.3)) { stage = .finished }
+                .init(at: Choreography.frame, .easeInOut(duration: 0.3)) { wake.skyIn = true },
+                .init(at: 0.4, .linear(duration: 0)) { night = nil },
             ])
             return
         }
+        clock = 0
         choreography = Choreography.play([
-            .init(at: 0, .easeInOut(duration: 0.3)) {
-                stage.sliderGone = true
-                stage.medalUp = true
-            },
+            .init(at: Choreography.frame, .linear(duration: Dawn.duration)) { clock = Dawn.duration },
+            .init(at: 0.02, .easeOut(duration: 0.2)) { wake.sunIsCream = true },
+            .init(at: 0.20, .easeOut(duration: 0.95)) { wake.streetUp = true },
+            .init(at: 0.52, .easeOut(duration: 0.15)) { wake.sliderIn = true },
+            .init(at: 0.55, .spring(duration: 0.45, bounce: 0.35)) { wake.bellIn = true },
+            .init(at: 0.62, .easeOut(duration: 0.32)) { wake.titleIn = true },
+            .init(at: 0.78, .easeOut(duration: 0.32)) { wake.placeIn = true },
+            .init(at: 1.05, .linear(duration: 0)) { night = nil },
+        ])
+    }
+
+    /// Tiempos desde que se suelta el deslizador. El autobús frena por su
+    /// cuenta y avisa al detenerse; entonces sube la hoja.
+    private func arrive() {
+        choreography?.cancel()
+        // Si se deslizó antes de terminar el amanecer, se completa de una vez.
+        withAnimation(.easeOut(duration: 0.2)) {
+            clock = Dawn.duration
+            wake = .shown
+        }
+        night = nil
+        if reduceMotion || voiceOver || !showsStreet { showSheet(after: 0.3) }
+        if reduceMotion {
+            withAnimation(.easeInOut(duration: 0.3)) {
+                let hasSheet = stage.sheetIn
+                stage = .finished
+                stage.sheetIn = hasSheet
+            }
+            return
+        }
+        choreography = Choreography.play([
+            .init(at: 0, .easeInOut(duration: 0.25)) { stage.sliderGone = true },
             .init(at: Choreography.frame, .easeOut(duration: 0.15)) {
                 stage.bellGone = true
                 stage.oldTitleGone = true
             },
-            .init(at: 0.05, .easeInOut(duration: 0.2)) { stage.medalGreen = true },
-            .init(at: 0.18, .easeOut(duration: 0.22)) { stage.checkDrawn = true },
-            .init(at: 0.22, .easeOut(duration: 0.23)) { stage.titleIn = true },
-            .init(at: 0.30, .easeOut(duration: 0.2)) { stage.detailIn = true },
-            .init(at: 0.32, .easeOut(duration: 0.28)) {
-                stage.questionIn = true
-                stage.popped = true
-            },
-            .init(at: 0.38, .easeOut(duration: 0.22)) { stage.doneIn = true },
+            .init(at: 0.05, .easeInOut(duration: 0.25)) { stage.medalGreen = true },
+            .init(at: 0.10, .easeInOut(duration: 1.8)) { stage.streetRaised = true },
+            .init(at: 0.18, .easeOut(duration: 0.24)) { stage.checkDrawn = true },
+            .init(at: 0.22, .easeOut(duration: 0.25)) { stage.titleIn = true },
+            .init(at: 0.30, .easeOut(duration: 0.25)) { stage.detailIn = true },
+            .init(at: 0.32, .linear(duration: 0)) { stage.popped = true },
         ])
     }
+
+    private func showSheet(after seconds: Double) {
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard arrival != nil else { return }
+            withAnimation(.easeOut(duration: reduceMotion ? 0.3 : 0.45)) { stage.sheetIn = true }
+        }
+    }
+
+    /// La llegada terminó, o la alarma volvió a sonar por "Te pasaste".
+    private func settle() {
+        choreography?.cancel()
+        stage = ArrivalStage()
+        wake = .shown
+        clock = Dawn.duration
+        night = nil
+    }
+}
+
+/// Cada parte de la alarma, encendida en su momento.
+private struct WakeStage {
+    var skyIn = true
+    var sunIsCream = false
+    var streetUp = false
+    var sliderIn = false
+    var bellIn = false
+    var titleIn = false
+    var placeIn = false
+
+    static let shown = WakeStage(sunIsCream: true, streetUp: true, sliderIn: true,
+                                 bellIn: true, titleIn: true, placeIn: true)
 }
 
 /// Cada parte de la llegada, encendida en su momento.
 private struct ArrivalStage {
     var sliderGone = false
-    var medalUp = false
     var bellGone = false
     var medalGreen = false
     var checkDrawn = false
@@ -233,12 +334,140 @@ private struct ArrivalStage {
     var oldTitleGone = false
     var titleIn = false
     var detailIn = false
-    var questionIn = false
-    var doneIn = false
+    var streetRaised = false
+    var sheetIn = false
 
-    static let finished = ArrivalStage(sliderGone: true, medalUp: true, bellGone: true, medalGreen: true,
-                                       checkDrawn: true, popped: false, oldTitleGone: true, titleIn: true,
-                                       detailIn: true, questionIn: true, doneIn: true)
+    static let finished = ArrivalStage(sliderGone: true, bellGone: true, medalGreen: true, checkDrawn: true,
+                                       oldTitleGone: true, titleIn: true, detailIn: true, streetRaised: true,
+                                       sheetIn: true)
+}
+
+/// Aparece subiendo un poco. Con "Reducir movimiento" solo aparece.
+private struct Rise: ViewModifier {
+    let isShown: Bool
+    let distance: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isShown ? 1 : 0)
+            .offset(y: isShown || reduceMotion ? 0 : distance)
+    }
+}
+
+// MARK: - Cielo
+
+/// Amanecer: despierta sin alarmar. Al llegar, el cielo se aclara a día desde
+/// abajo (0.6 s). Texto azul noche encima en los dos (≥ 8.9:1).
+private struct DawnSky: View {
+    let daylight: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color.sunrise, Color.sunriseDeep],
+                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .sunrise, location: 0),
+                                   .init(color: .sunrise, location: 0.12),
+                                   .init(color: .morning, location: 0.4),
+                                   .init(color: .day, location: 0.72),
+                                   .init(color: .day, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .opacity(daylight ? 1 : 0)
+        }
+        .animation(.easeInOut(duration: reduceMotion ? 0.3 : 0.6), value: daylight)
+    }
+}
+
+// MARK: - Campana
+
+/// Suena a compás de un segundo, como el tono "Clásica": se sacude, suelta una
+/// onda y descansa.
+private struct RingingBell: View {
+    let isStill: Bool
+
+    private struct Beat {
+        var angle = 0.0
+        var wave = 0.0
+    }
+
+    var body: some View {
+        if isStill {
+            bell
+        } else {
+            Color.clear
+                .keyframeAnimator(initialValue: Beat(), repeating: true) { content, beat in
+                    content
+                        .overlay {
+                            Circle()
+                                .stroke(Color.moonCream, lineWidth: 2.5)
+                                .scaleEffect(1 + beat.wave)
+                                .opacity(0.5 * pow(1 - beat.wave, 1.6))
+                        }
+                        .overlay { bell.rotationEffect(.degrees(beat.angle), anchor: .top) }
+                } keyframes: { _ in
+                    KeyframeTrack(\.angle) {
+                        CubicKeyframe(9, duration: 0.07)
+                        CubicKeyframe(-12, duration: 0.09)
+                        CubicKeyframe(12, duration: 0.09)
+                        CubicKeyframe(-11, duration: 0.09)
+                        CubicKeyframe(8, duration: 0.09)
+                        CubicKeyframe(-4, duration: 0.09)
+                        CubicKeyframe(0, duration: 0.09)
+                        LinearKeyframe(0, duration: 0.39)
+                    }
+                    KeyframeTrack(\.wave) {
+                        LinearKeyframe(1, duration: 1)
+                    }
+                }
+        }
+    }
+
+    private var bell: some View {
+        Image(systemName: "bell.fill")
+            .font(.system(size: 34, weight: .semibold))
+            .foregroundStyle(Color.night)
+    }
+}
+
+// MARK: - Hoja de llegada
+
+/// Sube cuando el autobús ya se detuvo: el hito, si lo hay, la pregunta y "Listo".
+private struct ArrivalSheet: View {
+    let arrival: Arrival
+    let answer: (WakeFeedback) -> Void
+    let finish: () -> Void
+
+    var body: some View {
+        VStack(spacing: 18) {
+            if let milestone = arrival.milestone {
+                // B10/B14: el hito se dice una vez, con la opción de compartirlo.
+                VStack(spacing: 12) {
+                    Text(CalmMinutes.milestoneLine(milestone))
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    CalmShareButton(milestone: milestone)
+                }
+            }
+            if arrival.asksFeedback {
+                FeedbackBand(arrival: arrival, answer: answer)
+            }
+            // Con un hito no se cierra sola: da tiempo de leerlo o compartirlo.
+            DoneButton(seconds: arrival.feedback == nil ? 6 : 4,
+                       restartToken: arrival.feedback,
+                       autoCloses: arrival.milestone == nil, action: finish)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 24)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
+                .fill(Color(red: 1, green: 0.992, blue: 0.973))
+                .shadow(color: Color.sunriseDeep.opacity(0.25), radius: 20)
+                .ignoresSafeArea(edges: .bottom)
+        }
+    }
 }
 
 // MARK: - ¿Te desperté a tiempo?

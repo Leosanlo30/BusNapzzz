@@ -100,6 +100,27 @@ final class BusNapFlowUITests: XCTestCase {
         assertResponsive(searchField, "Terminar debe volver a la búsqueda")
     }
 
+    /// A5: la alarma se apaga deslizando aunque la animación no haya terminado, y
+    /// la llegada se cierra con "Listo".
+    @MainActor
+    func testSlideStopsAlarmDuringDawn() {
+        app.launchArguments += ["-demo", "alarm"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        tapSystemAlert(["Cambiar a Permitir siempre", "Change to Always Allow", "Permitir siempre", "Always Allow"], timeout: 2)
+
+        let slider = app.buttons["Detener alarma: ya desperté"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 12), "Debe sonar la alarma")
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
+
+        let done = app.buttons["Listo"]
+        assertResponsive(done, "Al llegar a la parada sube la hoja con Listo", timeout: 6)
+        XCTAssertFalse(slider.exists, "El deslizador ya no debe estar")
+        done.tap()
+        assertResponsive(searchField, "Listo vuelve al mapa")
+    }
+
     /// B6: la guía se aprende haciendo: buscar, iniciar, elegir modo y deslizar.
     @MainActor
     func testStartGuideIsInteractive() {
