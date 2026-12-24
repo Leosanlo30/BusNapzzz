@@ -429,7 +429,7 @@ struct BottomSheetContent: View {
 
             AlarmModePickerView(settings: viewModel.settings)
 
-            PrimaryButton(title: "Iniciar viaje", icon: "bell.and.waves.left.and.right.fill") {
+            PrimaryButton(title: "Iniciar viaje") {
                 isNameFocused = false
                 viewModel.confirmDestinationName()
                 viewModel.activateTrip()
@@ -470,24 +470,18 @@ struct BottomSheetContent: View {
         .choiceBand()
     }
 
-    /// La hora en que despiertas manda; viaje y llegada la acompañan.
     private var routeSummary: some View {
+        // Sin horarios oficiales el tiempo sale de la distancia: "unos" lo dice sin otra línea.
         WakeTimeSummary(alarm: viewModel.estimatedAlarm,
                         arrival: viewModel.estimatedArrival,
                         leadMinutes: viewModel.leadTime.minutes,
-                        place: viewModel.destinationName.isEmpty ? "tu parada" : viewModel.destinationName,
-                        journey: journeyText,
+                        place: viewModel.destinationName.isEmpty ? "En tu parada" : viewModel.destinationName,
+                        journey: viewModel.simulatedETA.map {
+                            "Viajas \(viewModel.isETAApproximate ? "unos " : "")\(formattedMinutes($0))"
+                        },
+                        distance: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) },
                         isLoading: viewModel.isLoadingETA,
-                        alarmMark: viewModel.alarmProgressMark,
                         vehicle: VehicleKind(viewModel.settings.travelMode))
-    }
-
-    /// Sin horarios oficiales el tiempo sale de la distancia: "unos" lo dice sin otra línea.
-    private var journeyText: String? {
-        let time = viewModel.simulatedETA.map { "Viajas \(viewModel.isETAApproximate ? "unos " : "")\(formattedMinutes($0))" }
-        let distance = viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) }
-        let parts = [time, distance].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var cancelPinButton: some View {
@@ -578,25 +572,14 @@ struct BottomSheetContent: View {
 
 // MARK: - Sheet Background
 
-/// Con los colores de siempre, el tema Noche usa el vidrio nativo de iOS 26 (o
-/// material en iOS 17–25). Con una paleta, un velo de su noche: el mapa apenas
-/// se adivina y el texto conserva su contraste.
+/// Noche usa el vidrio nativo de iOS 26 (o material en iOS 17–25); claro y
+/// oscuro, el fondo del sistema.
 private struct SheetBackgroundModifier: ViewModifier {
     @Environment(ThemeManager.self) private var theme
 
     func body(content: Content) -> some View {
-        if PaletteValues.current.isImmersive {
-            content
-                .environment(\.colorScheme, .dark)
-                .presentationBackground {
-                    LinearGradient(colors: (PaletteValues.current.sky ?? []).map { Color(uiColor: UIColor(hex: $0)) }
-                                   + (PaletteValues.current.sky == nil ? [.sheet] : []),
-                                   startPoint: .top, endPoint: .bottom)
-                }
-        } else if theme.mode != .liquidGlass {
-            content.presentationBackground(Color.sheet)
-        } else if PaletteValues.current.sheet != nil {
-            content.presentationBackground(Color.sheet.opacity(0.96))
+        if theme.mode != .liquidGlass {
+            content.presentationBackground(Color(uiColor: .systemBackground))
         } else if #available(iOS 26.0, *) {
             content
         } else {

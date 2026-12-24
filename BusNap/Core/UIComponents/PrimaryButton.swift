@@ -1,25 +1,22 @@
 import SwiftUI
 
-/// El botón que hace avanzar: uno por pantalla, siempre la misma cápsula.
-/// Crema de luna sobre la noche; azul noche en el tema claro.
+/// El botón que inicia el viaje: uno por pantalla, siempre la misma cápsula y
+/// siempre con el autobús de la luna. Crema sobre la noche; azul noche en claro.
 struct PrimaryButton: View {
     let title: String
-    var icon: String?
     let action: () -> Void
 
-    init(title: String, icon: String? = nil, action: @escaping () -> Void) {
+    init(title: String, action: @escaping () -> Void) {
         self.title = title
-        self.icon = icon
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if let icon {
-                    Image(systemName: icon)
-                        .accessibilityHidden(true)
-                }
+                BusMark()
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
                 Text(title)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -38,7 +35,7 @@ struct PrimaryButton: View {
 
 #Preview {
     VStack(spacing: 20) {
-        PrimaryButton(title: "Iniciar viaje", icon: "bell.and.waves.left.and.right.fill") {}
+        PrimaryButton(title: "Iniciar viaje") {}
         PrimaryButton(title: "Iniciar viaje a Casa") {}
     }
     .padding()

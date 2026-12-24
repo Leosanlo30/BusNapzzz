@@ -27,7 +27,7 @@ private struct GlassSurfaceModifier: ViewModifier {
                 content.background(.regularMaterial, in: shape)
             }
         case .light, .dark:
-            content.background(PaletteValues.current.sheet == nil || PaletteValues.current.isImmersive ? Color(UIColor.secondarySystemBackground) : .sheet, in: shape)
+            content.background(Color(UIColor.secondarySystemBackground), in: shape)
         }
     }
 }

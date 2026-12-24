@@ -2,7 +2,7 @@
 //  PaletteTests.swift
 //  BusNapTests
 //
-//  Toda paleta se tiene que poder leer: texto ≥ 4.5:1 y lo elegido ≥ 3:1.
+//  Los colores se tienen que poder leer: texto ≥ 4.5:1.
 //
 
 import Foundation
@@ -23,42 +23,14 @@ struct PaletteTests {
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
 
-    @Test("Los textos de cada paleta se leen en claro y en oscuro", arguments: PaletteOption.allCases)
-    func readable(_ option: PaletteOption) {
-        let p = PaletteValues.values(for: option)
-        let sheet = p.sheet ?? Tone(0x1C1C1E, 0xFFFFFF)
-        // En las hojas de color pleno el lado claro solo pinta los controles sobre el mapa claro.
-        for side in p.isImmersive ? [\Tone.dark] : [\Tone.dark, \Tone.light] {
-            #expect(Self.contrast(p.onAction[keyPath: side], p.action[keyPath: side]) >= 4.5)
-            #expect(Self.contrast(p.onChoice[keyPath: side], p.choice[keyPath: side]) >= 4.5)
-            for text in [p.link, p.wake, p.safe, p.danger, p.muted] {
-                #expect(Self.contrast(text[keyPath: side], sheet[keyPath: side]) >= 4.5)
-            }
-            if let card = p.card {
-                #expect(Self.contrast(p.muted[keyPath: side], card[keyPath: side]) >= 4.5)
-                #expect(Self.contrast(p.choice[keyPath: side], card[keyPath: side]) >= 3)
-            }
+    @Test("Los textos se leen en claro y en oscuro", arguments: [\Tone.dark, \Tone.light])
+    func readable(_ side: KeyPath<Tone, Int> & Sendable) {
+        let background = Tone(0x1C1C1E, 0xFFFFFF)[keyPath: side]
+        #expect(Self.contrast(Tones.onAction[keyPath: side], Tones.action[keyPath: side]) >= 7)
+        #expect(Self.contrast(Tones.onChoice[keyPath: side], Tones.choice[keyPath: side]) >= 4.5)
+        for text in [Tones.muted, Tones.choice, Tones.wake, Tones.safe, Tones.danger] {
+            #expect(Self.contrast(text[keyPath: side], background) >= 4.5)
         }
-        for sky in [p.sunrise, p.sunriseDeep, p.morning, p.day, p.moonCream] {
-            #expect(Self.contrast(p.night, sky) >= 7)
-        }
-        #expect(Self.contrast(p.moonlight, p.night) >= 7)
-        if let ink = p.wakeInk { #expect(Self.contrast(ink, p.sunrise) >= 7) }
-    }
-
-    @Test("El cielo deja leer a cualquier hora", arguments: SkyPhase.allCases)
-    func skyIsReadable(_ phase: SkyPhase) {
-        let p = PaletteValues.values(for: .cielo)
-        for stop in phase.stops {
-            for text in [0xFFFFFF, p.muted.dark, p.wake.dark, p.safe.dark, p.danger.dark] {
-                #expect(Self.contrast(text, stop) >= 4.5)
-            }
-        }
-    }
-
-    @Test("Cada hora tiene su cielo", arguments: [(4, SkyPhase.noche), (6, .amanecer), (12, .dia), (18, .atardecer), (20, .noche)])
-    func skyByHour(_ hour: Int, _ phase: SkyPhase) {
-        #expect(SkyPhase.at(hour: hour) == phase)
     }
 }
 
