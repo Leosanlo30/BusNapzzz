@@ -42,6 +42,8 @@ struct WakeHero: View {
             if arrived { play() } else { stage = ArrivalStage() }
         }
         .onDisappear { choreography?.cancel() }
+        // B3: éxito al llegar; nada mientras suena la alarma.
+        .sensoryFeedback(trigger: arrival != nil) { _, arrived in arrived ? .success : nil }
     }
 
     // MARK: - Campana → palomita

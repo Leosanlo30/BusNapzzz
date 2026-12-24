@@ -17,6 +17,8 @@ final class BusNapFlowUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
+        // La guía rápida (B6) tiene sus propias pruebas; aquí se salta.
+        app.launchArguments += ["-busnap.guide.done", "YES"]
         app.resetAuthorizationStatus(for: .location)
     }
 

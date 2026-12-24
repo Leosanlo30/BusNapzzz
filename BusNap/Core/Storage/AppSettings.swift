@@ -86,6 +86,15 @@ final class AppSettings {
     /// "Si no respondo en 1 min, que suene". Activado por defecto: ante la duda, alarma.
     var escalatesSilentAlarm: Bool { didSet { defaults.set(escalatesSilentAlarm, forKey: Keys.escalatesSilentAlarm) } }
 
+    // MARK: Primera vez y reseña
+
+    /// B6: la guía rápida ya se vio (o se saltó).
+    var hasSeenStartGuide: Bool { didSet { defaults.set(hasSeenStartGuide, forKey: Keys.startGuide) } }
+    /// B7: llegadas marcadas "Justo a tiempo".
+    var onTimeArrivals: Int { didSet { defaults.set(onTimeArrivals, forKey: Keys.onTimeArrivals) } }
+    /// B7: versión en la que ya se pidió la reseña (una vez por versión).
+    var reviewRequestedVersion: String? { didSet { defaults.set(reviewRequestedVersion, forKey: Keys.reviewVersion) } }
+
     // MARK: Ruta
 
     /// Cómo viaja el usuario: define el cálculo de la ruta y el radio de alarma.
@@ -109,6 +118,9 @@ final class AppSettings {
         customLeadTimeMinutes = defaults.object(forKey: Keys.customLeadTime) as? Int ?? 10
         alarmMode = defaults.string(forKey: Keys.alarmMode).flatMap(AlarmMode.init) ?? .normal
         escalatesSilentAlarm = defaults.object(forKey: Keys.escalatesSilentAlarm) as? Bool ?? true
+        hasSeenStartGuide = defaults.bool(forKey: Keys.startGuide)
+        onTimeArrivals = defaults.integer(forKey: Keys.onTimeArrivals)
+        reviewRequestedVersion = defaults.string(forKey: Keys.reviewVersion)
         travelMode = defaults.string(forKey: Keys.travelMode).flatMap(TravelMode.init) ?? .transit
         mapStyle = defaults.string(forKey: Keys.mapStyle).flatMap(MapStyleOption.init) ?? .standard
         showsTraffic = defaults.object(forKey: Keys.traffic) as? Bool ?? false
@@ -143,6 +155,9 @@ final class AppSettings {
         static let customLeadTime = "customLeadTime"
         static let alarmMode = "busnap.alarm.mode"
         static let escalatesSilentAlarm = "busnap.alarm.escalatesSilent"
+        static let startGuide = "busnap.guide.done"
+        static let onTimeArrivals = "busnap.review.onTime"
+        static let reviewVersion = "busnap.review.version"
         static let travelMode = "busnap.route.travelMode"
         static let mapStyle = "busnap.map.style"
         static let traffic = "busnap.map.traffic"

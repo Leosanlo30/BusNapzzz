@@ -22,6 +22,8 @@ protocol AlarmPlaying: AnyObject {
     /// Dos toques cortos, una vez: "Pide tu parada" con el teléfono en uso.
     func nudge()
     func stopAlarm()
+    /// Campanita corta de llegada (B1). Respeta el interruptor de silencio.
+    func playArrivalChime()
 }
 
 @MainActor
@@ -30,6 +32,7 @@ final class AudioManager: AlarmPlaying {
 
     private var audioPlayer: AVAudioPlayer?
     private var previewPlayer: AVAudioPlayer?
+    private var chimePlayer: AVAudioPlayer?
     private var vibrationTask: Task<Void, Never>?
     private var previewVibrationTask: Task<Void, Never>?
     private var previewStopTask: Task<Void, Never>?
@@ -116,6 +119,27 @@ final class AudioManager: AlarmPlaying {
         player.stop()
         audioPlayer = nil
         deactivateSession()
+    }
+
+    // MARK: - Llegada
+
+    func playArrivalChime() {
+        guard let url = Bundle.main.url(forResource: "arrival", withExtension: "caf") else {
+            Log.audio.error("No se encontró arrival.caf")
+            return
+        }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            // Ambiente: si el teléfono está en silencio, la campanita no suena.
+            try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.volume = 0.8
+            player.play()
+            chimePlayer = player
+        } catch {
+            Log.audio.error("No se pudo tocar la campanita: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     // MARK: - Preview

@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import MapKit
 import CoreLocation
 
@@ -10,6 +11,18 @@ struct MapDashboardView: View {
 
     @Bindable var viewModel: MapDashboardViewModel
     @Environment(ThemeManager.self) private var theme
+    @Environment(\.requestReview) private var requestReview
+    /// B6: la guía rápida tapa todo la primera vez; la hoja espera a que termine.
+    @State private var showsGuide: Bool
+
+    init(viewModel: MapDashboardViewModel) {
+        self.viewModel = viewModel
+        var shows = StartGuide.shouldShow(viewModel.settings)
+        #if DEBUG
+        if let mode = DemoLaunch.mode { shows = mode == "guide" }
+        #endif
+        _showsGuide = State(initialValue: shows)
+    }
     @Namespace private var mapScope
 
     /// El usuario pidió ver el mapa vivo durante el viaje.
@@ -46,11 +59,30 @@ struct MapDashboardView: View {
             }
         }
         .mapScope(mapScope)
-        .onAppear { viewModel.onAppear() }
+        .overlay {
+            if showsGuide {
+                StartGuideView(settings: viewModel.settings) {
+                    withAnimation(.easeInOut(duration: 0.3)) { showsGuide = false }
+                    // Los permisos se piden después de la guía, no encima de ella.
+                    viewModel.onAppear()
+                }
+                .transition(.opacity)
+            }
+        }
+        .onAppear { if !showsGuide { viewModel.onAppear() } }
+        .onChange(of: viewModel.wantsReview) { _, wants in
+            guard wants else { return }
+            Task {
+                // Que primero termine de cerrarse la llegada.
+                try? await Task.sleep(for: .seconds(1))
+                requestReview()
+                viewModel.reviewRequested()
+            }
+        }
         .onChange(of: viewModel.isTripActive) { _, isActive in
             if !isActive { showsLiveMap = false }
         }
-        .sheet(isPresented: .init(get: { viewModel.showSheet }, set: { _ in })) {
+        .sheet(isPresented: .init(get: { viewModel.showSheet && !showsGuide }, set: { _ in })) {
             BottomSheetContent(viewModel: viewModel)
                 .presentationDetents(
                     viewModel.currentDetents,

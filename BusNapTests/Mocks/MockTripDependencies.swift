@@ -113,6 +113,11 @@ final class MockAlarmPlayer: AlarmPlaying {
         nudgeCount += 1
     }
 
+    private(set) var chimeCount = 0
+    func playArrivalChime() {
+        chimeCount += 1
+    }
+
     func vibrateOnly() {
         vibrateOnlyCount += 1
         isPlaying = true
@@ -144,6 +149,18 @@ final class InMemoryArrivalFeedbackStore: ArrivalFeedbackStoring {
 
     func save(_ record: PlaceFeedback, for destination: Destination) {
         records[PlaceFeedback.key(for: destination)] = record
+    }
+}
+
+final class InMemoryTripHistory: TripHistoryStoring {
+    private var starts: [String: [Date]] = [:]
+
+    func starts(for destination: Destination) -> [Date] {
+        starts[PlaceFeedback.key(for: destination)] ?? []
+    }
+
+    func recordStart(_ date: Date, for destination: Destination) {
+        starts[PlaceFeedback.key(for: destination), default: []].append(date)
     }
 }
 
@@ -195,6 +212,7 @@ struct TestEnvironment {
     let search = MockPlaceSearch()
     let stops = MockStopDirectory()
     let arrivalFeedback = InMemoryArrivalFeedbackStore()
+    let tripHistory = InMemoryTripHistory()
     let settings = AppSettings(defaults: UserDefaults(suiteName: "BusNapTests.\(UUID().uuidString)")!)
 
     init(permission: LocationPermissionState = .authorizedAlways, storedTrip: ActiveTrip? = nil) {
@@ -222,6 +240,7 @@ struct TestEnvironment {
             stopDirectory: stops,
             settings: settings,
             arrivalFeedback: arrivalFeedback,
+            tripHistory: tripHistory,
             gpsLostTimeout: gpsLostTimeout
         )
     }

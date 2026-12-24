@@ -19,6 +19,9 @@ struct TripView: View {
     /// Háptica de inicio: solo cuando el viaje empieza, no al reabrir con la alarma sonando.
     @State private var startHaptic = false
     @State private var choreography: Task<Void, Never>?
+    @State private var appearedAt = Date.now
+    /// Los primeros segundos del viaje: la única ventana para la háptica del GPS.
+    private var isJustStarted: Bool { Date.now.timeIntervalSince(appearedAt) < 30 }
 
     /// Alarma sonando o llegada en pantalla.
     private var hasArrived: Bool { viewModel.showsWakeScreen }
@@ -43,6 +46,11 @@ struct TripView: View {
         // Siempre va sobre satélite oscurecido, también con el tema Claro.
         .environment(\.colorScheme, .dark)
         .sensoryFeedback(.start, trigger: startHaptic)
+        // B3: un toque leve cuando el GPS te encuentra al empezar. Después,
+        // silencio hasta la alarma.
+        .sensoryFeedback(trigger: viewModel.trackingStatus) { old, new in
+            old == .searching && new == .following && isJustStarted ? .selection : nil
+        }
         .onAppear {
             if hasArrived { entrance = .shown } else { playEntrance() }
         }
@@ -108,6 +116,17 @@ struct TripView: View {
             ErrorBanner(message: "La alarma sonará, pero no verás el aviso en la pantalla bloqueada.",
                         needsSettings: true, style: .warning, surface: .trip)
                 .padding(.top, 12)
+        }
+        if !hasArrived, let place = viewModel.quickStartNotice {
+            // B5: se inició con un toque; por si fue sin querer.
+            UndoToast(title: "Viaje a \(place) iniciado", window: 5) {
+                viewModel.undoQuickStart()
+            }
+            .padding(.top, 12)
+            .task {
+                try? await Task.sleep(for: .seconds(5))
+                viewModel.dismissQuickStartNotice()
+            }
         }
         if !hasArrived, viewModel.isOffline {
             NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",

@@ -234,6 +234,7 @@ final class MapDashboardViewModel {
     @ObservationIgnored private let routeEstimator: RouteEstimating
     @ObservationIgnored private let preferencesStore: UserPreferencesStoring
     @ObservationIgnored private let arrivalFeedback: ArrivalFeedbackStoring
+    @ObservationIgnored private let tripHistory: TripHistoryStoring
     @ObservationIgnored private let networkMonitor: NetworkMonitoring
     @ObservationIgnored private let locationManager: LocationManaging
     @ObservationIgnored private let tripEngine: TripEngine
@@ -266,9 +267,11 @@ final class MapDashboardViewModel {
         stopDirectory: StopSearching? = nil,
         settings: AppSettings? = nil,
         arrivalFeedback: ArrivalFeedbackStoring? = nil,
+        tripHistory: TripHistoryStoring? = nil,
         gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout
     ) {
         self.arrivalFeedback = arrivalFeedback ?? UserDefaultsArrivalFeedbackStore()
+        self.tripHistory = tripHistory ?? UserDefaultsTripHistory()
         self.gpsLostTimeout = gpsLostTimeout
         self.routeEstimator = routeEstimator ?? MapKitRouteEstimator()
         self.preferencesStore = preferencesStore ?? UserDefaultsPreferencesStore()
@@ -476,6 +479,67 @@ final class MapDashboardViewModel {
         updateDestination(dest)
     }
 
+    // MARK: - Reseña (B7)
+
+    /// La vista pide la reseña del sistema cuando esto se vuelve `true`.
+    private(set) var wantsReview = false
+
+    /// Al cerrar la tercera llegada "Justo a tiempo": el pico de una experiencia
+    /// buena y completa. Nunca desde un botón, nunca tras "Muy tarde".
+    private func noteOnTimeArrival() {
+        settings.onTimeArrivals += 1
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        if settings.onTimeArrivals >= 3, settings.reviewRequestedVersion != version {
+            wantsReview = true
+        }
+    }
+
+    /// La vista ya mostró el aviso: no se repite en esta versión.
+    func reviewRequested() {
+        wantsReview = false
+        settings.reviewRequestedVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    }
+
+    // MARK: - Un toque (B5)
+
+    /// Viaje iniciado con "Iniciar": se ofrece deshacer unos segundos.
+    private(set) var quickStartNotice: String?
+
+    /// "Iniciar" en una fila de "Mis viajes": arranca con lo que la app recuerda
+    /// de ese lugar, sin pasar por la configuración.
+    func quickStart(_ favorite: Destination) {
+        updateDestination(favorite)
+        activateTrip()
+        if isTripActive { quickStartNotice = favorite.name ?? "tu viaje" }
+    }
+
+    /// "Deshacer": por un toque accidental, de pie en un camión.
+    func undoQuickStart() {
+        guard quickStartNotice != nil else { return }
+        quickStartNotice = nil
+        cancelTrip()
+    }
+
+    func dismissQuickStartNotice() {
+        quickStartNotice = nil
+    }
+
+    /// Lo que pasará al tocar "Iniciar", debajo del nombre del favorito.
+    func planSummary(for favorite: Destination) -> String {
+        let minutes = arrivalFeedback.record(for: favorite).leadTimeMinutes ?? preferencesStore.loadLeadTime().minutes
+        let summary = "Te aviso \(minutes) min antes"
+        return settings.alarmMode == .silent ? summary + ", sin sonido" : summary
+    }
+
+    /// El favorito al que más se viaja, si es habitual (3 viajes en 2 semanas).
+    var habitualFavorite: Destination? {
+        savedFavorites
+            .map { ($0, HabitualTripPolicy.recentCount(tripHistory.starts(for: $0))) }
+            .filter { $0.1 >= HabitualTripPolicy.minimumTrips }
+            .max { $0.1 < $1.1 }?
+            .0
+    }
+
     // MARK: - Favorites & Recents
 
     /// Guarda el destino actual como favorito con el ícono dado (upsert por ubicación).
@@ -581,6 +645,7 @@ final class MapDashboardViewModel {
             updateDetentForCurrentState()
         }
         locationManager.startTracking(to: destination.coordinate)
+        tripHistory.recordStart(.now, for: destination)
         watchGPS()
         if let eta = simulatedETA { tripEngine.armSafetyNet(expectedTravelTime: eta) }
         addRecent(destination)
@@ -658,6 +723,8 @@ final class MapDashboardViewModel {
                           leadTimeMinutes: trip.leadTimeMinutes,
                           asksFeedback: ArrivalFeedbackPolicy.shouldAsk(record))
         cancelTrip()
+        // El final del viaje suena, salvo que el usuario eligió no hacer ruido.
+        if trip.alarmMode != .silent { tripEngine.playArrivalChime() }
     }
 
     /// "¿Te desperté a tiempo?": ajusta el aviso de ese lugar para la próxima vez.
@@ -678,6 +745,7 @@ final class MapDashboardViewModel {
     /// como ignorada: a la segunda seguida, la app deja de preguntar.
     func finishArrival() {
         guard let current = arrival else { return }
+        if current.feedback == .onTime { noteOnTimeArrival() }
         if current.asksFeedback && current.feedback == nil {
             var record = arrivalFeedback.record(for: current.destination)
             record.ignoredInARow += 1
@@ -824,6 +892,7 @@ final class MapDashboardViewModel {
 
     /// Estado común de cancelar el viaje o quitar el destino.
     private func resetTrip() {
+        quickStartNotice = nil
         etaTask?.cancel()
         etaTask = nil
         pendingActivation = false
@@ -858,6 +927,7 @@ final class MapDashboardViewModel {
     }
 
     private func handleAlarmTriggered() {
+        quickStartNotice = nil
         etaTask?.cancel()
         stopTracking()
         updateDetentForCurrentState()

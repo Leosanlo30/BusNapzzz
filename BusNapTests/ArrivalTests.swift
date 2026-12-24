@@ -112,6 +112,29 @@ struct ArrivalTests {
         #expect(viewModel.showSheet == false)
     }
 
+    @Test("Al llegar suena una campanita corta")
+    func arrivalPlaysChime() {
+        let env = TestEnvironment()
+        let viewModel = env.makeViewModel()
+        ringAlarm(env, viewModel, to: casa)
+
+        viewModel.completeArrival()
+
+        #expect(env.alarm.chimeCount == 1)
+    }
+
+    @Test("En modo silencioso la llegada no suena")
+    func silentArrivalHasNoChime() {
+        let env = TestEnvironment()
+        env.settings.alarmMode = .silent
+        let viewModel = env.makeViewModel()
+        ringAlarm(env, viewModel, to: casa)
+
+        viewModel.completeArrival()
+
+        #expect(env.alarm.chimeCount == 0)
+    }
+
     @Test("'Listo' cierra la llegada y vuelve al mapa")
     func finishingArrivalReturnsToMap() {
         let env = TestEnvironment()

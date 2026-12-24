@@ -9,6 +9,8 @@
 //  `-demo arrival` inicia un viaje silencioso, hace sonar la alarma y desliza:
 //  muestra "Cae la noche" (A1), la alarma y "Llegaste" (A2) sin ruido.
 //  `-demo gpslost` inicia un viaje y muestra el aviso "Perdí el GPS" (B19).
+//  `-demo habitual` muestra Casa como viaje habitual; `-demo search` busca "64" (B5).
+//  `-demo guide` muestra la guía rápida (B6).
 //
 
 #if DEBUG
@@ -22,6 +24,22 @@ enum DemoLaunch {
     @MainActor
     static func apply(to viewModel: MapDashboardViewModel) async {
         if mode == "home" { seedFavorites(viewModel); return }
+        if mode == "habitual" {
+            // Casa con 3 viajes esta semana: aparece como viaje habitual (B5).
+            let casa = Destination(name: "Casa", latitude: 21.035199, longitude: -89.654278)
+            let history = UserDefaultsTripHistory()
+            if HabitualTripPolicy.recentCount(history.starts(for: casa)) < 3 {
+                for day in [1.0, 3, 6] { history.recordStart(.now.addingTimeInterval(-day * 86_400), for: casa) }
+            }
+            seedFavorites(viewModel)
+            return
+        }
+        if mode == "search" {
+            seedFavorites(viewModel)
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.searchText = "64"
+            return
+        }
         guard ["trip", "undo", "arrival", "gpslost"].contains(mode) else { return }
         if mode == "arrival" {
             viewModel.settings.alarmMode = .silent

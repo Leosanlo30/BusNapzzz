@@ -181,6 +181,11 @@ final class TripEngine {
         currentDestination = dest
     }
 
+    /// Campanita de llegada, después de apagar la alarma.
+    func playArrivalChime() {
+        alarmPlayer.playArrivalChime()
+    }
+
     // MARK: - Red de seguridad (B19)
 
     /// Programa o mueve el respaldo del viaje activo. Se llama al iniciar y con

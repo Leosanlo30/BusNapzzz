@@ -35,8 +35,8 @@ struct BottomSheetContent: View {
     private var initialState: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
-                if let ended = viewModel.undoableTrip {
-                    UndoToast(destinationName: ended.name ?? "tu parada") {
+                if viewModel.undoableTrip != nil {
+                    UndoToast(title: "Viaje terminado", message: "Aquí estaré para el siguiente.") {
                         viewModel.undoEndTrip()
                     }
                 }
@@ -129,7 +129,8 @@ struct BottomSheetContent: View {
                                  subtitle: "Favorito", tint: .yellow)
                     case .stop(let stop):
                         PlaceRow(icon: "bus.fill", title: stop.displayName,
-                                 subtitle: stop.detail, tint: AppConstants.Colors.primaryAccent)
+                                 subtitle: stop.detail, tint: AppConstants.Colors.primaryAccent,
+                                 highlight: viewModel.searchText)
                     case .point(let dest):
                         PlaceRow(icon: "scope", title: "Bajar en este punto exacto",
                                  subtitle: "\(dest.latitude), \(dest.longitude)", tint: .red)
@@ -161,41 +162,111 @@ struct BottomSheetContent: View {
     }
 
     private var favoritesSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let habitual = viewModel.habitualFavorite
+        let others = viewModel.savedFavorites.filter { favorite in
+            habitual.map { !favorite.isSamePlace(as: $0) } ?? true
+        }
+        return VStack(alignment: .leading, spacing: 14) {
             SectionHeader(title: "Mis viajes")
 
+            if let habitual {
+                habitualTrip(habitual)
+                    .padding(.bottom, others.isEmpty ? 0 : 8)
+            }
+
             LazyVStack(spacing: 0) {
-                ForEach(Array(viewModel.savedFavorites.enumerated()), id: \.element) { index, favorite in
+                ForEach(Array(others.enumerated()), id: \.element) { index, favorite in
                     Button {
                         viewModel.selectFavorite(favorite)
                     } label: {
                         TimelineRow(icon: favorite.icon ?? "star.fill",
                                     color: favorite.tripColor.color,
                                     title: favorite.name ?? "Favorito",
-                                    nextColor: viewModel.savedFavorites.indices.contains(index + 1)
-                                        ? viewModel.savedFavorites[index + 1].tripColor.color : nil) {
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
+                                    subtitle: viewModel.planSummary(for: favorite),
+                                    nextColor: others.indices.contains(index + 1)
+                                        ? others[index + 1].tripColor.color : nil) {
+                            // Lugar de "Iniciar", que va encima para no anidar botones.
+                            Color.clear.frame(width: 84, height: 44)
                         }
                     }
                     .buttonStyle(.hapticLight)
-                    .contextMenu {
-                        Picker("Color", selection: Binding(
-                            get: { favorite.tripColor },
-                            set: { viewModel.setColor($0, for: favorite) }
-                        )) {
-                            ForEach(TripColor.allCases) { Text($0.label).tag($0) }
-                        }
-                        .pickerStyle(.menu)
-                        Button(role: .destructive) {
-                            viewModel.removeFavorite(favorite)
-                        } label: {
-                            Label("Eliminar favorito", systemImage: "trash")
-                        }
+                    .overlay(alignment: .topTrailing) {
+                        startButton(for: favorite)
+                            .padding(.top, 4)
                     }
+                    .contextMenu { favoriteMenu(favorite) }
                 }
             }
+        }
+    }
+
+    /// B5: el destino al que más se viaja va primero, con un solo botón dominante.
+    private func habitualTrip(_ favorite: Destination) -> some View {
+        let name = favorite.name ?? "Favorito"
+        return VStack(alignment: .leading, spacing: 12) {
+            Button {
+                viewModel.selectFavorite(favorite)
+            } label: {
+                TimelineRow(icon: favorite.icon ?? "star.fill", color: favorite.tripColor.color,
+                            title: name, subtitle: viewModel.planSummary(for: favorite)) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .accessibilityLabel("Cambiar el viaje a \(name)")
+                }
+            }
+            .buttonStyle(.hapticLight)
+            .contextMenu { favoriteMenu(favorite) }
+
+            Button {
+                viewModel.quickStart(favorite)
+            } label: {
+                Text("Iniciar viaje a \(name)")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(favorite.tripColor.color, in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.hapticLight)
+        }
+    }
+
+    /// "Iniciar": arranca con lo que la app recuerda de ese lugar (B5).
+    private func startButton(for favorite: Destination) -> some View {
+        Button {
+            viewModel.quickStart(favorite)
+        } label: {
+            Text("Iniciar")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(minWidth: 56)
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(favorite.tripColor.color, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.hapticLight)
+        .accessibilityLabel("Iniciar viaje a \(favorite.name ?? "este favorito")")
+    }
+
+    @ViewBuilder
+    private func favoriteMenu(_ favorite: Destination) -> some View {
+        Picker("Color", selection: Binding(
+            get: { favorite.tripColor },
+            set: { viewModel.setColor($0, for: favorite) }
+        )) {
+            ForEach(TripColor.allCases) { Text($0.label).tag($0) }
+        }
+        .pickerStyle(.menu)
+        Button(role: .destructive) {
+            viewModel.removeFavorite(favorite)
+        } label: {
+            Label("Eliminar favorito", systemImage: "trash")
         }
     }
 
@@ -477,6 +548,8 @@ private struct PlaceRow: View {
     let title: String
     let subtitle: String?
     let tint: Color
+    /// Lo que se buscó: se resalta en el nombre y en las rutas (B5).
+    var highlight = ""
 
     var body: some View {
         HStack(spacing: 12) {
@@ -487,12 +560,12 @@ private struct PlaceRow: View {
                 .background(tint.gradient, in: Circle())
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(title)
+                Text(Self.marked(title, highlight))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 if let subtitle {
-                    Text(subtitle)
+                    Text(Self.marked(subtitle, highlight))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -504,12 +577,30 @@ private struct PlaceRow: View {
         .padding(.horizontal, 12)
         .contentShape(Rectangle())
     }
+
+    /// Pone en negritas cada palabra buscada, sin importar acentos ni mayúsculas.
+    static func marked(_ text: String, _ query: String) -> AttributedString {
+        var result = AttributedString(text)
+        for word in query.split(separator: " ") where word.count >= 2 {
+            var searchStart = text.startIndex
+            while let range = text.range(of: word, options: [.caseInsensitive, .diacriticInsensitive],
+                                         range: searchStart..<text.endIndex) {
+                if let attributed = Range(range, in: result) {
+                    result[attributed].inlinePresentationIntent = .stronglyEmphasized
+                }
+                searchStart = range.upperBound
+            }
+        }
+        return result
+    }
 }
 
 /// "Viaje terminado · Deshacer". Cuenta atrás visible para que se entienda
 /// que la opción desaparece.
-private struct UndoToast: View {
-    let destinationName: String
+struct UndoToast: View {
+    let title: String
+    var message: String?
+    var window: Double = MapDashboardViewModel.undoWindow
     let undo: () -> Void
 
     @State private var start = Date.now
@@ -518,13 +609,13 @@ private struct UndoToast: View {
         HStack(spacing: 12) {
             TimelineView(.animation(minimumInterval: 0.1)) { context in
                 let elapsed = context.date.timeIntervalSince(start)
-                let remaining = max(0, 1 - elapsed / MapDashboardViewModel.undoWindow)
+                let remaining = max(0, 1 - elapsed / window)
                 ZStack {
                     Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 3)
                     Circle().trim(from: 0, to: remaining)
                         .stroke(Color.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    Text("\(Int(ceil(remaining * MapDashboardViewModel.undoWindow)))")
+                    Text("\(Int(ceil(remaining * window)))")
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                 }
@@ -533,12 +624,15 @@ private struct UndoToast: View {
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("Viaje terminado")
+                Text(title)
                     .font(.subheadline.weight(.semibold))
-                Text("Aquí estaré para el siguiente.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if let message {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             Button("Deshacer", action: undo)

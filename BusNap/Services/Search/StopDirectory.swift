@@ -50,13 +50,14 @@ actor StopDirectory: StopSearching {
         guard !words.isEmpty, words.joined().count >= 2 else { return [] }
 
         let matches = entries().filter { entry in words.allSatisfy(entry.haystack.contains) }
+        let first = words[0]
         let ranked = matches.map { entry in
             (stop: entry.stop,
-             startsWith: entry.name.hasPrefix(words[0]) || entry.stop.code == words[0],
+             rank: Self.rank(entry.stop, name: entry.name, for: first),
              distance: Self.distance(entry.stop, latitude, longitude))
         }
         return ranked
-            .sorted { $0.startsWith != $1.startsWith ? $0.startsWith : $0.distance < $1.distance }
+            .sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.distance < $1.distance }
             .prefix(limit)
             .map(\.stop)
     }
@@ -88,6 +89,17 @@ actor StopDirectory: StopSearching {
         }
         cached = loaded
         return loaded
+    }
+
+    /// Orden: número de parada exacto, después las paradas de la ruta escrita
+    /// ("64" o "r64" → R64, B5), después los nombres que empiezan así.
+    private nonisolated static func rank(_ stop: BusStop, name: String, for word: String) -> Int {
+        if stop.code == word { return 0 }
+        let isRoute = stop.routeNames.contains { route in
+            normalize(route) == word || (word.allSatisfy(\.isNumber) && route.filter(\.isNumber) == word)
+        }
+        if isRoute { return 1 }
+        return name.hasPrefix(word) ? 2 : 3
     }
 
     private nonisolated static func normalize(_ text: String) -> String {

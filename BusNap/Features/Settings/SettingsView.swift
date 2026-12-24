@@ -13,6 +13,7 @@ let ringtones: [Ringtone] = [
 ]
 
 struct SettingsView: View {
+    @State private var showsGuide = false
     @Bindable var viewModel: MapDashboardViewModel
     @Environment(ThemeManager.self) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -220,6 +221,15 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section {
+            Button {
+                showsGuide = true
+            } label: {
+                SettingsLabel("Guía rápida", icon: "sparkles", color: .indigo)
+            }
+            .foregroundStyle(.primary)
+            .fullScreenCover(isPresented: $showsGuide) {
+                StartGuideView(settings: viewModel.settings) { showsGuide = false }
+            }
             NavigationLink {
                 CreditsView()
             } label: {
