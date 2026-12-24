@@ -106,19 +106,27 @@ struct WakeHero: View {
 
     private var alarmText: some View {
         VStack(spacing: 0) {
-            Text("Bájate en la siguiente")
+            Text(viewModel.missedStop == nil ? viewModel.wakeTitle : "Bájate en la siguiente")
                 .font(.system(size: 44, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
 
             Text(viewModel.missedStop.map { "Te pasaste de \($0.name ?? "tu parada")" }
+                 ?? viewModel.ringingTransfer?.from.alight.displayName
                  ?? arrival?.placeName ?? viewModel.selectedDestination?.name ?? "tu parada")
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .padding(.top, 10)
 
-            if arrival == nil, let distance = viewModel.distanceToStop {
+            if let transfer = viewModel.ringingTransfer {
+                // La distancia sería a tu destino, no a esta parada: mejor qué hacer al bajarte.
+                Text(transfer.instruction)
+                    .font(.body)
+                    .foregroundStyle(Color.night.opacity(0.8))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 4)
+            } else if arrival == nil, let distance = viewModel.distanceToStop {
                 Text("A \(viewModel.settings.formattedDistance(distance)) de tu parada")
                     .font(.body)
                     .foregroundStyle(Color.night.opacity(0.8))

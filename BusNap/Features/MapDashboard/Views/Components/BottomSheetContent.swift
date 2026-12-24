@@ -519,7 +519,7 @@ struct BottomSheetContent: View {
                     }
                 }
                 TimelineRow(icon: "bell.fill", color: alarm, title: "Te despierto",
-                            subtitle: "A unos \(viewModel.settings.formattedDistance(viewModel.alarmRadius)) de tu parada",
+                            subtitle: viewModel.alarmPlanLine,
                             nextColor: arrival) {
                     TimelineTime(date: viewModel.estimatedAlarm)
                 }

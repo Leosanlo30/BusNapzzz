@@ -12,7 +12,7 @@ import CoreLocation
 /// Rutas, paradas y recorridos, sin conexión.
 nonisolated struct TransitNetwork: Sendable {
 
-    nonisolated struct Route: Equatable, Hashable, Sendable {
+    nonisolated struct Route: Equatable, Hashable, Sendable, Codable {
         /// "R50"
         let name: String
         /// "60 - Penal - Hospital O'Horán"

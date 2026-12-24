@@ -9,7 +9,7 @@ import Foundation
 import CoreLocation
 
 /// Una forma de llegar: súbete en `board`, bájate en `alight`.
-nonisolated struct RouteOption: Identifiable, Equatable, Sendable {
+nonisolated struct RouteOption: Identifiable, Equatable, Sendable, Codable {
     let id: String
     let route: TransitNetwork.Route
     let headsign: String
@@ -34,6 +34,36 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable {
         max(1, Int((walkToBoard * RoutePlanner.streetFactor / RoutePlanner.walkingSpeed).rounded(.up)))
     }
 
+    /// Estás junto al trazo de este camión.
+    func isNear(_ coordinate: CLLocationCoordinate2D) -> Bool {
+        Geometry.nearest(to: coordinate, on: ridePath, alongs: rideAlongs).distance <= RoutePlanner.offRoute
+    }
+
+    /// Paradas que faltan hasta la de bajada, contándola. `nil` si estás lejos del
+    /// trazo o aún en la parada de subida: ahí todavía no vas en el camión.
+    func stopsLeft(from coordinate: CLLocationCoordinate2D) -> Int? {
+        let here = Geometry.nearest(to: coordinate, on: ridePath, alongs: rideAlongs)
+        guard here.distance <= RoutePlanner.offRoute, here.along >= RoutePlanner.boardedDistance else { return nil }
+        return rideStopAlongs.filter { $0 > here.along + RoutePlanner.passingStop }.count
+    }
+
+    /// Metros por la ruta desde donde suena el aviso hasta la parada de bajada:
+    /// al pasar la parada anterior a las `stopsBefore` últimas. Si el tramo es más
+    /// corto, desde la subida.
+    func wakeDistance(stopsBefore: Int) -> CLLocationDistance {
+        let length = rideAlongs.last ?? 0
+        let index = rideStopAlongs.count - 1 - stopsBefore
+        return length - (rideStopAlongs.indices.contains(index) ? rideStopAlongs[index] : 0)
+    }
+
+    /// Radio de la geocerca de respaldo alrededor de la parada de bajada. En línea
+    /// recta se llega antes que por la ruta: si falla, avisa de más, no de menos.
+    /// Deja fuera la parada de subida para no sonar mientras esperas el camión.
+    func wakeRadius(stopsBefore: Int) -> CLLocationDistance {
+        let length = rideAlongs.last ?? 0
+        return max(200, min(wakeDistance(stopsBefore: stopsBefore), length - RoutePlanner.boardedDistance))
+    }
+
     /// Posición (0…1) de cada parada que falta, en lo que queda del viaje.
     /// `nil` si estás lejos del trazo: ahí no se puede saber.
     func stopsAhead(from coordinate: CLLocationCoordinate2D) -> [Double]? {
@@ -49,7 +79,7 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable {
 }
 
 /// Cómo llegar: una ruta, o dos con un transbordo.
-nonisolated struct Journey: Identifiable, Equatable, Sendable {
+nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
     let legs: [RouteOption]
 
     var id: String { legs.map(\.id).joined(separator: "+") }
@@ -60,6 +90,22 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable {
     var routeNames: String { legs.map(\.route.name).joined(separator: " + ") }
 }
 
+/// Dónde bajarte de un camión para tomar el siguiente.
+nonisolated struct Transfer: Equatable, Sendable {
+    /// Cuántos cambios van antes de este.
+    let index: Int
+    /// El camión del que te bajas, en su parada de bajada.
+    let from: RouteOption
+    /// El que tomas después.
+    let to: RouteOption
+
+    /// "Ahí tomas la R907", o "Camina 4 min a TAME 68 y toma la R907".
+    var instruction: String {
+        guard to.walkToBoard >= 40 else { return "Ahí tomas la \(to.route.name)" }
+        return "Camina \(to.walkMinutesToBoard) min a \(to.board.displayName) y toma la \(to.route.name)"
+    }
+}
+
 nonisolated enum RoutePlanner {
     /// Lo más que se camina a una parada.
     static let maxWalk: CLLocationDistance = 500
@@ -67,6 +113,10 @@ nonisolated enum RoutePlanner {
     static let offRoute: CLLocationDistance = 150
     /// Una parada a menos de esto ya quedó atrás: el camión está en ella.
     static let passingStop: CLLocationDistance = 15
+    /// Ya avanzaste esto desde la parada de subida: vas en el camión.
+    static let boardedDistance: CLLocationDistance = 60
+    /// "Despiértame 1 o 2 paradas antes de bajarme".
+    static let stopsBeforeOptions = [1, 2]
     /// Metros por minuto.
     static let walkingSpeed = 75.0
     static let busSpeed = 300.0

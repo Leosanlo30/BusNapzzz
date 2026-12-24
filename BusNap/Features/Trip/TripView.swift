@@ -295,8 +295,8 @@ struct TripView: View {
         guard viewModel.settings.travelMode == .transit, let journey = viewModel.selectedJourney else {
             return "Rumbo a \(destinationName)"
         }
-        // "En la R105, luego la R907, rumbo a Paseo 60"
-        let routes = journey.legs.map { "la \($0.route.name)" }
+        // "En la R105, luego la R907, rumbo a Paseo 60"; ya en la R907, solo esa.
+        let routes = journey.legs.dropFirst(viewModel.transfersDone).map { "la \($0.route.name)" }
         return "En \(routes.joined(separator: ", luego ")), rumbo a \(destinationName)"
     }
 }
@@ -360,7 +360,7 @@ private struct TripStrip: View {
 
     /// "10:03 p.m."; sin estimación todavía, cuántos minutos antes.
     private var alarmText: String {
-        guard let alarm = viewModel.estimatedAlarm else { return "\(viewModel.leadTime.minutes) min antes" }
+        guard let alarm = viewModel.estimatedAlarm else { return viewModel.alarmLeadShort }
         return time(alarm)
     }
 
