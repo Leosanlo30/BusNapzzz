@@ -7,8 +7,8 @@
 //
 //  Es un modelo 3D (SceneKit), pero no se renderiza en vivo: cada ángulo se
 //  dibuja una sola vez a una imagen y se guarda. Moverlo después cuesta lo
-//  mismo que mostrar una foto. Con el modo de ahorro de batería de iOS se
-//  usa un autobús plano en 2D y no se crea nada en 3D.
+//  mismo que mostrar una foto, así que se usa también con el modo de ahorro
+//  de batería. El vehículo plano en 2D queda solo por si el 3D no se puede dibujar.
 //
 
 import SwiftUI
@@ -61,7 +61,6 @@ struct VehicleMarker: View {
 
     @State private var lastAngle: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let power = PowerMonitor.shared
 
     var body: some View {
         let current = angle ?? lastAngle
@@ -81,8 +80,7 @@ struct VehicleMarker: View {
             // Del tamaño del punto azul de Mapas, no del de un vehículo.
             WalkerArrow(size: size * 0.38)
                 .rotationEffect(.degrees(angle))
-        } else if !power.isLowPower,
-                  let sprite = BusSpriteRenderer.shared.sprite(kind: kind, heading: angle, pitch: pitch) {
+        } else if let sprite = BusSpriteRenderer.shared.sprite(kind: kind, heading: angle, pitch: pitch) {
             // La imagen está hecha cada 10°: el resto se gira en 2D (≤ 5°, no se nota).
             Image(uiImage: sprite.image)
                 .resizable()
@@ -126,7 +124,7 @@ extension VehicleMarker {
 
 // MARK: - Flat fallback
 
-/// Vehículo visto desde arriba, en 2D. Para el modo de ahorro de batería.
+/// Vehículo visto desde arriba, en 2D. Solo si el 3D no se puede dibujar.
 /// Sin claraboya es un coche.
 private struct FlatBus: View {
     var windows = true
@@ -150,25 +148,6 @@ private struct FlatBus: View {
                     .padding(.top, h * 0.32)
             }
             .overlay(RoundedRectangle(cornerRadius: w * 0.3, style: .continuous).stroke(Color.night, lineWidth: 1.5))
-        }
-    }
-}
-
-// MARK: - Power
-
-/// Sigue el modo de ahorro de batería de iOS.
-@MainActor
-@Observable
-final class PowerMonitor {
-    static let shared = PowerMonitor()
-
-    private(set) var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-
-    private init() {
-        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                PowerMonitor.shared.isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-            }
         }
     }
 }
