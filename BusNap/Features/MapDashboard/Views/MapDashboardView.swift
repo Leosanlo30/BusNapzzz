@@ -394,11 +394,16 @@ private struct MapCanvas: View {
     @State private var cameraHeading: CLLocationDirection = 0
     @State private var cameraPitch: Double = 0
 
+    @Environment(\.colorScheme) private var colorScheme
+
     private var isCartoon: Bool { appearance.style == .cartoon }
 
     private var accent: Color {
         if isCartoon { return .cartoonRed }
-        return appearance.style.isImagery ? .dusk : AppConstants.Colors.primaryAccent
+        if appearance.style.isImagery { return .dusk }
+        // `MapPolyline` no sigue el tema de la ventana: se le da el color ya resuelto.
+        let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+        return Color(uiColor: UIColor(Color.link).resolvedColor(with: UITraitCollection(userInterfaceStyle: style)))
     }
 
     var body: some View {

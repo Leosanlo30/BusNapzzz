@@ -31,7 +31,7 @@ struct PrimaryButton: View {
             .background(Color.action, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(.hapticLight)
+        .buttonStyle(.hapticWide)
         .accessibilityLabel(title)
     }
 }

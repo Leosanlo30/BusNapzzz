@@ -4,8 +4,8 @@ import SwiftUI
 /// luna para que no se confunda con `PrimaryButton`.
 extension View {
     func choiceBand() -> some View {
-        padding(4)
-            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        padding(Space.xs)
+            .background(Color.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     /// Una opción de la banda. Con la banda mide al menos 56 pt.
@@ -15,7 +15,7 @@ extension View {
             .frame(maxWidth: .infinity, minHeight: 48)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.choice)
+                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Color.choice)
                 }
             }
             .contentShape(Rectangle())

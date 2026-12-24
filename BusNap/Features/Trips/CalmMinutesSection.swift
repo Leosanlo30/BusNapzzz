@@ -24,7 +24,7 @@ struct CalmMinutesSection: View {
             .padding(.vertical, 6)
             .accessibilityElement(children: .combine)
             if let reached = CalmMinutes.reached(total) {
-                CalmShareButton(milestone: reached, tint: .accentColor)
+                CalmShareButton(milestone: reached, tint: .link)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         } header: {

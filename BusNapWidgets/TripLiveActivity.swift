@@ -20,7 +20,7 @@ struct TripLiveActivity: Widget {
             let state = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    islandTime("Te despierto", state.alarmAt, color: .orange)
+                    islandTime("Te despierto", state.alarmAt, color: .sunrise)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     islandTime("Llegas", state.arriveAt, color: .white)
@@ -39,7 +39,7 @@ struct TripLiveActivity: Widget {
                                     Text("Terminar")
                                         .font(.footnote.weight(.semibold))
                                 }
-                                .tint(.red)
+                                .tint(.danger)
                             }
                         }
                     } else {
@@ -49,7 +49,7 @@ struct TripLiveActivity: Widget {
                 }
             } compactLeading: {
                 Image(systemName: state.phase == .arrived ? "checkmark.circle.fill" : "alarm.fill")
-                    .foregroundStyle(state.phase == .arrived ? Color.green : Color.orange)
+                    .foregroundStyle(state.phase == .arrived ? Color.safe : Color.sunrise)
             } compactTrailing: {
                 Text(state.phase == .riding
                      ? state.alarmAt.map { $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? state.distanceText
@@ -58,9 +58,9 @@ struct TripLiveActivity: Widget {
                     .monospacedDigit()
             } minimal: {
                 Image(systemName: state.phase == .arrived ? "checkmark" : "alarm.fill")
-                    .foregroundStyle(state.phase == .arrived ? Color.green : Color.orange)
+                    .foregroundStyle(state.phase == .arrived ? Color.safe : Color.sunrise)
             }
-            .keylineTint(.orange)
+            .keylineTint(.sunrise)
         }
     }
 

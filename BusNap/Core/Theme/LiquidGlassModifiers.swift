@@ -27,14 +27,14 @@ private struct GlassSurfaceModifier: ViewModifier {
                 content.background(.regularMaterial, in: shape)
             }
         case .light, .dark:
-            content.background(Color(UIColor.secondarySystemBackground), in: shape)
+            content.background(PaletteValues.current.sheet == nil ? Color(UIColor.secondarySystemBackground) : .sheet, in: shape)
         }
     }
 }
 
 extension View {
     /// Solo para controles sobre el mapa, nunca dentro de la hoja.
-    func glassSurface(cornerRadius: CGFloat = 16) -> some View {
+    func glassSurface(cornerRadius: CGFloat = Radius.card) -> some View {
         modifier(GlassSurfaceModifier(cornerRadius: cornerRadius))
     }
 

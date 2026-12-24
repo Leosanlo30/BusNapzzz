@@ -125,7 +125,7 @@ struct TripsWidgetView: View {
         VStack(alignment: .leading, spacing: 0) {
             Label("Te despierto", systemImage: "alarm.fill")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(Color.wake)
             Text(trip.alarmAt.map { $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? "--:--")
                 .font(.system(size: 44, weight: .semibold))
                 .monospacedDigit()

@@ -228,9 +228,7 @@ struct StartGuideView: View {
     }
 
     private var background: some View {
-        LinearGradient(colors: [Color.night, Color(red: 0.03, green: 0.06, blue: 0.16)],
-                       startPoint: .top, endPoint: .bottom)
-            .ignoresSafeArea()
+        Color.night.ignoresSafeArea()
     }
 
     private func finish() {
@@ -257,5 +255,5 @@ private struct AlarmPattern: View {
 
 extension Color {
     /// Panel sólido sobre la noche, sin transparencias.
-    static let guidePanel = Color(red: 0.094, green: 0.137, blue: 0.298)
+    static let guidePanel = nightMid
 }

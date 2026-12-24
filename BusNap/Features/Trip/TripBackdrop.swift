@@ -247,7 +247,7 @@ struct DuskOverlay: View {
         LinearGradient(
             colors: isSunrise
                 ? [Color.sunriseDeep, Color.sunrise]
-                : [Color.night, Color(red: 0.07, green: 0.15, blue: 0.32), Color(red: 0.05, green: 0.11, blue: 0.24)],
+                : [Color.night, .nightMid, .night],
             startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.6)
         )
         .opacity(isSunrise ? 0.36 : strength)

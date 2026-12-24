@@ -23,6 +23,9 @@ struct TripView: View {
     /// Los primeros segundos del viaje: la única ventana para la háptica del GPS.
     private var isJustStarted: Bool { Date.now.timeIntervalSince(appearedAt) < 30 }
 
+    /// Crece con el tamaño de letra del sistema; el arco pone el límite.
+    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 96
+
     /// Alarma sonando o llegada en pantalla.
     private var hasArrived: Bool { viewModel.showsWakeScreen }
 
@@ -157,7 +160,7 @@ struct TripView: View {
                      trackOpacity: entrance.trackShown ? 1 : 0) {
                 VStack(spacing: -2) {
                     Text(figure.value)
-                        .font(.system(size: 96, weight: .bold).width(.condensed))
+                        .font(.system(size: figureSize, weight: .bold).width(.condensed))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .lineLimit(1)
@@ -199,7 +202,7 @@ struct TripView: View {
             Group {
                 TripStrip(viewModel: viewModel)
                     .padding(.top, 22)
-                HStack(spacing: 10) {
+                HStack(spacing: Space.m) {
                     finishButton
                     shareArrivalButton
                 }
@@ -226,8 +229,8 @@ struct TripView: View {
                 TripStrip(viewModel: viewModel, hasBackground: false)
             }
             .padding(18)
-            .nightGlass(in: .rect(cornerRadius: 30))
-            HStack(spacing: 10) {
+            .nightGlass(in: .rect(cornerRadius: Radius.floating))
+            HStack(spacing: Space.m) {
                 finishButton
                 shareArrivalButton
             }
@@ -240,7 +243,7 @@ struct TripView: View {
         } label: {
             Text("Terminar viaje")
                 .font(.headline)
-                .foregroundStyle(Color(UIColor.systemRed))
+                .foregroundStyle(Color.danger)
                 .frame(maxWidth: .infinity)
                 .frame(height: 56)
                 .contentShape(Capsule())
@@ -344,7 +347,7 @@ private struct TripStrip: View {
             .minimumScaleFactor(0.8)
         }
         .padding(hasBackground ? 16 : 0)
-        .background(.black.opacity(hasBackground ? 0.45 : 0), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(.black.opacity(hasBackground ? 0.45 : 0), in: RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 

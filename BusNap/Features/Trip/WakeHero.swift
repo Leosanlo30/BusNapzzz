@@ -14,6 +14,7 @@ struct WakeHero: View {
     let viewModel: MapDashboardViewModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var alarmTitleSize: CGFloat = 44
     @State private var stage = ArrivalStage()
     @State private var choreography: Task<Void, Never>?
 
@@ -107,7 +108,7 @@ struct WakeHero: View {
     private var alarmText: some View {
         VStack(spacing: 0) {
             Text("Bájate en la siguiente")
-                .font(.system(size: 44, weight: .bold))
+                .font(.system(size: alarmTitleSize, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
@@ -130,7 +131,7 @@ struct WakeHero: View {
     private func arrivalText(_ arrival: Arrival) -> some View {
         VStack(spacing: 10) {
             Text("Llegaste a \(arrival.placeName)")
-                .font(.system(size: 34, weight: .bold))
+                .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
