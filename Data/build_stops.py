@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Genera BusNap/Resources/Navigation/paradas_merida.json a partir de OpenStreetMap.
+"""Genera BusNap/Resources/Navigation/paradas_merida.json, las paradas del buscador.
 
 Uso (desde la raíz del repo):  python3 Data/build_stops.py
+Antes: python3 Data/build_gtfs.py --descargar  (las paradas oficiales).
 
+Las paradas oficiales salen del GTFS de la ATY (rutas_merida.json), con las
+rutas que pasan por cada una. De OpenStreetMap quedan solo las que no tienen
+una parada oficial a menos de 25 m (colectivos y paradas sin registrar).
 Filtra Mérida, Yucatán (los GeoJSON originales incluyen Mérida, España),
 une las rutas a cada parada y elimina duplicados.
-Datos © colaboradores de OpenStreetMap, licencia ODbL.
+Datos © colaboradores de OpenStreetMap, licencia ODbL; paradas oficiales de la ATY.
 """
 import json
 import math
@@ -15,6 +19,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "BusNap/Resources/Navigation/paradas_merida.json"
+NETWORK = HERE.parent / "BusNap/Resources/Navigation/rutas_merida.json"
+# Una parada de OpenStreetMap a esta distancia de una oficial es la misma.
+SAME_STOP_METERS = 25
 WEST, EAST, SOUTH, NORTH = -90.0, -89.3, 20.7, 21.4
 
 
@@ -81,7 +88,23 @@ for s in sorted(stops.values(), key=lambda s: s["id"]):
     if twin is None:
         kept.append(s)
 
-rows = [{**s, "r": sorted(s["r"])} for s in kept]
+# Paradas oficiales (ATY) con sus rutas; sustituyen a las de OpenStreetMap cercanas.
+official = []
+if NETWORK.exists():
+    network = json.loads(NETWORK.read_text(encoding="utf-8"))
+    served = [set() for _ in network["stops"]]
+    for pattern in network["patterns"]:
+        for index in pattern["s"]:
+            served[index].add(network["routes"][pattern["r"]]["n"])
+    official = [{"id": f"aty/{s['id']}", "n": s["n"], "c": s["c"], "a": s["a"], "o": s["o"], "r": served[i]}
+                for i, s in enumerate(network["stops"])]
+
+def near_official(stop):
+    return any(abs(o["a"] - stop["a"]) < 0.0005 and abs(o["o"] - stop["o"]) < 0.0005
+               and meters((o["a"], o["o"]), (stop["a"], stop["o"])) < SAME_STOP_METERS for o in official)
+
+kept = official + [s for s in kept if not near_official(s)]
+rows = [{**s, "r": sorted(s["r"], key=lambda r: (len(r), r))} for s in kept]
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
 out.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 print(f"{len(rows)} paradas, {out.stat().st_size / 1024:.0f} KB, {sum(1 for r in rows if r['r'])} con ruta, {sum(1 for r in rows if not r['n'])} sin nombre")

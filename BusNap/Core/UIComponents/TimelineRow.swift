@@ -15,16 +15,31 @@ struct TimelineRow<Trailing: View>: View {
     var capsuleHeight: CGFloat = 52
     /// Color de la fila siguiente, o `nil` si es la última.
     var nextColor: Color?
+    /// Texto en lugar del ícono, como el número de ruta ("R64").
+    var label: String?
+    var labelColor: Color = .white
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 52, height: capsuleHeight)
-                    .background(color, in: Capsule())
+                Group {
+                    if let label {
+                        Text(label)
+                            .font(.subheadline.weight(.heavy))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .padding(.horizontal, 4)
+                            .foregroundStyle(labelColor)
+                    } else {
+                        Image(systemName: icon)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 52, height: capsuleHeight)
+                .background(color, in: Capsule())
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)

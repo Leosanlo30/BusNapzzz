@@ -220,21 +220,67 @@ final class MapDashboardViewModel {
     /// Posición (0…1) en lo que falta de ruta de cada parada por delante.
     /// `nil` si no se puede contar con confianza: se oculta.
     private(set) var stopsAhead: [Double]?
+    /// El conteo sale de la ruta del Va y Ven elegida, no de la de coche de MapKit.
+    private(set) var isStopCountExact = false
+    /// En qué camión vas, si la ruta tiene transbordo.
+    private(set) var currentLegIndex: Int?
+
+    // MARK: Qué ruta tomar (GTFS de la ATY)
+
+    /// Formas de llegar en camión desde donde estás, la mejor primero.
+    private(set) var journeys: [Journey] = []
+    private(set) var selectedJourney: Journey?
+    /// Ya se buscó ruta para este destino (aunque no haya ninguna).
+    private(set) var hasSearchedJourneys = false
+    @ObservationIgnored private var journeysTask: Task<Void, Never>?
+
+    /// Elige una ruta: su trazo pasa a ser el del viaje y el conteo es exacto.
+    func chooseJourney(_ journey: Journey) {
+        selectedJourney = journey
+        routePath = journey.legs.flatMap(\.ridePath)
+        clearRouteStops()
+    }
+
+    private func loadJourneys(for destination: Destination) {
+        clearJourneys()
+        guard settings.travelMode == .transit, let origin = locationManager.lastKnownCoordinate else { return }
+        let planner = transitPlanner
+        journeysTask = Task { [weak self] in
+            let found = await planner.journeys(from: origin, to: destination.coordinate)
+            guard !Task.isCancelled, let self else { return }
+            journeys = found
+            hasSearchedJourneys = true
+            if let best = found.first { chooseJourney(best) }
+        }
+    }
+
+    private func clearJourneys() {
+        journeysTask?.cancel()
+        journeysTask = nil
+        journeys = []
+        selectedJourney = nil
+        hasSearchedJourneys = false
+    }
     /// Paradas alrededor de la ruta actual; se piden una vez por ruta.
     @ObservationIgnored private var routeStops: [BusStop] = []
     @ObservationIgnored private var routeStopsTask: Task<Void, Never>?
 
-    /// "≈ 6 paradas", siempre aproximado: la ruta de MapKit es la de un coche.
+    /// "3 paradas" con la ruta del Va y Ven; "≈ 3 paradas" con la ruta de coche de MapKit.
     var stopsAheadLine: String? {
         guard let count = stopsAhead?.count, count > 0 else { return nil }
-        return count == 1 ? "≈ 1 parada" : "≈ \(count) paradas"
+        let text = count == 1 ? "1 parada" : "\(count) paradas"
+        guard isStopCountExact else { return "≈ \(text)" }
+        if let journey = selectedJourney, let leg = currentLegIndex, leg + 1 < journey.legs.count {
+            return "Cambias a la \(journey.legs[leg + 1].route.name) en \(text)"
+        }
+        return text
     }
 
     private func loadRouteStops() {
         routeStopsTask?.cancel()
         routeStops = []
         stopsAhead = nil
-        guard settings.travelMode == .transit, routePath.count >= 2 else { return }
+        guard settings.travelMode == .transit, routePath.count >= 2, selectedJourney == nil else { return }
         // El rectángulo de la ruta, con ~50 m de margen.
         let margin = 0.0005
         let latitudes = routePath.map(\.latitude), longitudes = routePath.map(\.longitude)
@@ -257,6 +303,18 @@ final class MapDashboardViewModel {
     }
 
     private func updateStopsAhead(from coordinate: CLLocationCoordinate2D) {
+        if isTripActive, settings.travelMode == .transit, let journey = selectedJourney {
+            // El tramo en el que vas: el primero que todavía tiene paradas por delante.
+            let current = journey.legs.indices.lazy
+                .compactMap { index in journey.legs[index].stopsAhead(from: coordinate).map { (index, $0) } }
+                .first { !$0.1.isEmpty }
+            isStopCountExact = current != nil
+            currentLegIndex = current?.0
+            stopsAhead = current?.1
+            return
+        }
+        isStopCountExact = false
+        currentLegIndex = nil
         guard isTripActive, settings.travelMode == .transit, !routeStops.isEmpty else {
             if stopsAhead != nil { stopsAhead = nil }
             return
@@ -360,6 +418,7 @@ final class MapDashboardViewModel {
     @ObservationIgnored private let tripEngine: TripEngine
     @ObservationIgnored private let placeSearch: PlaceSearching
     @ObservationIgnored private let stopDirectory: StopSearching
+    @ObservationIgnored private let transitPlanner: TransitPlanning
 
     @ObservationIgnored private var stopSearchTask: Task<Void, Never>?
     @ObservationIgnored private var etaTask: Task<Void, Never>?
@@ -389,7 +448,8 @@ final class MapDashboardViewModel {
         arrivalFeedback: ArrivalFeedbackStoring? = nil,
         tripHistory: TripHistoryStoring? = nil,
         gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout,
-        overshootWindow: Duration = MapDashboardViewModel.overshootWindow
+        overshootWindow: Duration = MapDashboardViewModel.overshootWindow,
+        transitPlanner: TransitPlanning? = nil
     ) {
         self.overshootWindow = overshootWindow
         self.arrivalFeedback = arrivalFeedback ?? UserDefaultsArrivalFeedbackStore()
@@ -407,6 +467,7 @@ final class MapDashboardViewModel {
         self.tripEngine = tripEngine ?? TripEngine()
         self.placeSearch = placeSearch ?? PlaceSearchService()
         self.stopDirectory = stopDirectory ?? StopDirectory()
+        self.transitPlanner = transitPlanner ?? TransitDirectory()
         self.settings = settings ?? AppSettings()
 
         leadTime = self.preferencesStore.loadLeadTime()
@@ -577,6 +638,7 @@ final class MapDashboardViewModel {
             clearRouteStops()
             errorMessage = nil
             fetchETA(for: destination)
+            loadJourneys(for: destination)
             updateDetentForCurrentState()
         }
         if wasTracking { stopTracking() }
@@ -804,9 +866,38 @@ final class MapDashboardViewModel {
     /// Inicia un viaje a Walmart Paseo de Montejo y recorre la ruta real sin moverse.
     func simulateRide(speed: CLLocationSpeed = RideSimulator.rideSpeed) {
         guard let simulator = locationManager as? RideSimulator, !isTripActive else { return }
-        simulator.arm(route: RideSimulator.meridaRoute, speed: speed)
-        updateDestination(RideSimulator.meridaStop)
-        activateTrip()
+        Task { [weak self] in
+            await self?.prepareSimulatedRide(simulator, speed: speed)
+            self?.activateTrip()
+        }
+    }
+
+    /// El viaje de prueba listo para iniciar, sin iniciarlo: para ver qué ruta sugiere.
+    func previewSimulatedRide() async {
+        guard let simulator = locationManager as? RideSimulator, !isTripActive else { return }
+        await prepareSimulatedRide(simulator, speed: RideSimulator.rideSpeed)
+    }
+
+    /// En camión, el recorrido de prueba es el de la ruta del Va y Ven sugerida,
+    /// de la parada de subida a la de bajada; si no hay ruta, el de siempre.
+    private func prepareSimulatedRide(_ simulator: RideSimulator, speed: CLLocationSpeed) async {
+        var route = RideSimulator.meridaRoute
+        var destination = RideSimulator.meridaStop
+        let found = settings.travelMode == .transit
+            ? await transitPlanner.journeys(from: route[0], to: destination.coordinate) : []
+        if let best = found.first {
+            route = best.legs.flatMap(\.ridePath).map(\.coordinate)
+            destination = Destination(stop: best.last.alight)
+        }
+        simulator.arm(route: route, speed: speed)
+        updateDestination(destination)
+        if let best = found.first {
+            // La misma ruta que recorre la simulación, aunque desde la parada de subida salgan otras.
+            clearJourneys()
+            journeys = found
+            hasSearchedJourneys = true
+            chooseJourney(best)
+        }
     }
     #endif
 
@@ -1151,6 +1242,7 @@ final class MapDashboardViewModel {
         routePath = []
         clearRouteStops()
         fetchETA(for: destination)
+        loadJourneys(for: destination)
     }
 
     func updateLeadTime(_ newTime: AlertLeadTime) {
@@ -1256,6 +1348,7 @@ final class MapDashboardViewModel {
             etaUpdatedAt = nil
             routePath = []
             clearRouteStops()
+            clearJourneys()
             isLoadingETA = false
             errorMessage = nil
             isPaused = false
@@ -1304,7 +1397,7 @@ final class MapDashboardViewModel {
                 routeDistance = estimate.distance
                 isETAApproximate = estimate.isApproximate
                 etaUpdatedAt = .now
-                if !estimate.path.isEmpty, estimate.path != routePath {
+                if !estimate.path.isEmpty, estimate.path != routePath, selectedJourney == nil {
                     routePath = estimate.path
                     loadRouteStops()
                 }

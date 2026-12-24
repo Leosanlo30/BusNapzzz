@@ -199,6 +199,7 @@ struct MapDashboardView: View {
                 destination: viewModel.selectedDestination,
                 alarmRadius: viewModel.alarmRadius,
                 routePath: viewModel.routePath,
+                journey: viewModel.settings.travelMode == .transit ? viewModel.selectedJourney : nil,
                 isTripActive: viewModel.isTripActive,
                 vehicle: VehicleKind(viewModel.settings.travelMode),
                 simulatedUser: viewModel.simulatedUserCoordinate,
@@ -372,6 +373,8 @@ private struct MapCanvas: View {
     let destination: Destination?
     let alarmRadius: CLLocationDistance
     let routePath: [RouteCoordinate]
+    /// La ruta del Va y Ven elegida: cada camión se dibuja con su color.
+    let journey: Journey?
     let isTripActive: Bool
     /// Camión, coche o flecha a pie, según la forma de viajar.
     let vehicle: VehicleKind
@@ -430,9 +433,27 @@ private struct MapCanvas: View {
                         MapPolyline(coordinates: routePath.map(\.coordinate))
                             .stroke(.white, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
                     }
-                    MapPolyline(coordinates: routePath.map(\.coordinate))
-                        .stroke(accent,
-                                style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
+                    if let journey {
+                        ForEach(journey.legs) { leg in
+                            MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
+                                .stroke(Color(routeHex: leg.route.color),
+                                        style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
+                        }
+                    } else {
+                        MapPolyline(coordinates: routePath.map(\.coordinate))
+                            .stroke(accent,
+                                    style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
+                    }
+                }
+
+                if let leg = journey?.first, !isTripActive {
+                    // Dónde subirte. El transbordo ya lo marca el cambio de color de la línea.
+                    Annotation("", coordinate: leg.board.coordinate, anchor: .bottom) {
+                        RouteBadge(route: leg.route)
+                            .overlay(Capsule().strokeBorder(.white, lineWidth: 2))
+                            .accessibilityLabel("Súbete a la \(leg.route.name) aquí")
+                    }
+                    .annotationTitles(.hidden)
                 }
 
                 if let destination {

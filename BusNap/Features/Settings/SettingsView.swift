@@ -250,7 +250,7 @@ struct SettingsView: View {
         } header: {
             Text("Pruebas")
         } footer: {
-            Text("Recorre de San Juan a Walmart Paseo de Montejo sin moverte. La alarma suena en poco más de un minuto. Bloquea el teléfono para ver la Live Activity. Solo aparece en versiones de prueba.")
+            Text("Recorre de San Juan a Paseo de Montejo sin moverte. En camión sigue la ruta real del Va y Ven. Bloquea el teléfono para ver la Live Activity. Solo aparece en versiones de prueba.")
         }
     }
     #endif
@@ -275,7 +275,7 @@ struct SettingsView: View {
         } header: {
             Text("Acerca de")
         } footer: {
-            Text("El tiempo estimado usa rutas en coche de Apple Maps como aproximación del recorrido del autobús. Paradas © colaboradores de OpenStreetMap.")
+            Text("Rutas y paradas: datos de la Agencia de Transporte de Yucatán (ATY). Otras paradas © colaboradores de OpenStreetMap. El tiempo estimado usa Apple Maps.")
         }
     }
 

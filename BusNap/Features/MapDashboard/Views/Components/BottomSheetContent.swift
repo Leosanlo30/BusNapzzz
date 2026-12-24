@@ -496,11 +496,27 @@ struct BottomSheetContent: View {
         let mode = viewModel.settings.travelMode
         let trip = TripColor.coral.color, alarm = TripColor.ambar.color, arrival = TripColor.verde.color
 
+        let journey = mode == .transit ? viewModel.selectedJourney : nil
+
         return VStack(alignment: .leading, spacing: 12) {
             VStack(spacing: 0) {
-                TimelineRow(icon: mode.icon, color: trip, title: travelTitle, subtitle: travelSubtitle,
-                            capsuleHeight: 68, nextColor: alarm) {
-                    if viewModel.isLoadingETA { ProgressView() }
+                if let journey {
+                    // Qué camión tomar y dónde: una fila por camión, con su número y color.
+                    ForEach(Array(journey.legs.enumerated()), id: \.element.id) { index, leg in
+                        let next = index + 1 < journey.legs.count ? Color(routeHex: journey.legs[index + 1].route.color) : alarm
+                        TimelineRow(icon: mode.icon, color: Color(routeHex: leg.route.color),
+                                    title: index == 0 ? "Toma la \(leg.route.name)" : "Cambia a la \(leg.route.name)",
+                                    subtitle: boardingLine(leg, first: index == 0),
+                                    capsuleHeight: 60, nextColor: next,
+                                    label: leg.route.name, labelColor: Color(routeHex: leg.route.textColor)) {
+                            if index == 0, viewModel.isLoadingETA { ProgressView() }
+                        }
+                    }
+                } else {
+                    TimelineRow(icon: mode.icon, color: trip, title: travelTitle, subtitle: travelSubtitle,
+                                capsuleHeight: 68, nextColor: alarm) {
+                        if viewModel.isLoadingETA { ProgressView() }
+                    }
                 }
                 TimelineRow(icon: "bell.fill", color: alarm, title: "Te despierto",
                             subtitle: "A unos \(viewModel.settings.formattedDistance(viewModel.alarmRadius)) de tu parada",
@@ -508,9 +524,13 @@ struct BottomSheetContent: View {
                     TimelineTime(date: viewModel.estimatedAlarm)
                 }
                 TimelineRow(icon: "flag.fill", color: arrival, title: "Bajas",
-                            subtitle: viewModel.destinationName) {
+                            subtitle: journey.map { alightingLine($0.last) } ?? viewModel.destinationName) {
                     TimelineTime(date: viewModel.estimatedArrival)
                 }
+            }
+
+            if mode == .transit {
+                journeyChoices
             }
 
             if viewModel.isETAApproximate, viewModel.simulatedETA != nil {
@@ -521,6 +541,58 @@ struct BottomSheetContent: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "En Parque de San Juan, a 4 min a pie"
+    private func boardingLine(_ leg: RouteOption, first: Bool) -> String {
+        let stop = leg.board.displayName
+        if first { return "En \(stop), a \(leg.walkMinutesToBoard) min a pie" }
+        return leg.walkToBoard < 40 ? "En \(stop)" : "Camina \(leg.walkMinutesToBoard) min a \(stop)"
+    }
+
+    /// "Walmart Paseo de Montejo, a 8 paradas"
+    private func alightingLine(_ leg: RouteOption) -> String {
+        "\(leg.alight.displayName), a \(leg.stopCount == 1 ? "1 parada" : "\(leg.stopCount) paradas")"
+    }
+
+    /// Las otras rutas posibles, para cambiar con un toque; o por qué no hay ninguna.
+    @ViewBuilder
+    private var journeyChoices: some View {
+        if viewModel.journeys.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Text("Otras rutas")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    ForEach(viewModel.journeys) { option in
+                        let isSelected = option == viewModel.selectedJourney
+                        Button {
+                            viewModel.chooseJourney(option)
+                        } label: {
+                            HStack(spacing: 4) {
+                                ForEach(option.legs) { leg in
+                                    RouteBadge(route: leg.route, font: .footnote.weight(.heavy))
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 44)
+                            .background {
+                                Capsule().strokeBorder(isSelected ? Color.primary : Color.secondary.opacity(0.3),
+                                                       lineWidth: isSelected ? 2 : 1)
+                            }
+                        }
+                        .buttonStyle(.hapticLight)
+                        .accessibilityLabel("Tomar \(option.routeNames)")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
+                }
+            }
+        } else if viewModel.hasSearchedJourneys, viewModel.journeys.isEmpty {
+            Label("No hay ruta del Va y Ven con paradas a menos de 500 m de ti y de tu destino. Te aviso igual al llegar.",
+                  systemImage: "bus")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var travelTitle: String {

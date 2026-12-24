@@ -291,9 +291,13 @@ struct TripView: View {
         if !hasArrived, viewModel.isGPSLost {
             return TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
         }
-        return hasArrived
-            ? "Prepárate para bajar en \(destinationName)."
-            : "Rumbo a \(destinationName)"
+        if hasArrived { return "Prepárate para bajar en \(destinationName)." }
+        guard viewModel.settings.travelMode == .transit, let journey = viewModel.selectedJourney else {
+            return "Rumbo a \(destinationName)"
+        }
+        // "En la R105, luego la R907, rumbo a Paseo 60"
+        let routes = journey.legs.map { "la \($0.route.name)" }
+        return "En \(routes.joined(separator: ", luego ")), rumbo a \(destinationName)"
     }
 }
 

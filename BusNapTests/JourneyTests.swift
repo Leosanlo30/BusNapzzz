@@ -1,0 +1,157 @@
+//
+//  JourneyTests.swift
+//  BusNapTests
+//
+//  Al elegir destino en camión: qué ruta tomar, su trazo en el mapa y el
+//  conteo exacto de paradas durante el viaje.
+//
+
+import CoreLocation
+import Foundation
+import Testing
+@testable import BusNap
+
+@MainActor
+struct JourneyTests {
+
+    private let nearA = TransitFixture.coordinate(0, north: -30)
+    private let nearE = TransitFixture.coordinate(4, north: -40)
+    private var destinationE: Destination {
+        Destination(name: "Parada E", latitude: nearE.latitude, longitude: nearE.longitude)
+    }
+
+    private func makeViewModel(_ env: TestEnvironment, carPath: [RouteCoordinate] = []) -> MapDashboardViewModel {
+        env.location.lastKnownCoordinate = nearA
+        return env.makeViewModel(routeEstimator: MockRouteEstimator(delay: .milliseconds(5), path: carPath),
+                                 transitPlanner: TransitDirectory(network: TransitFixture.network))
+    }
+
+    @Test("En camión, al elegir destino sugiere la ruta y dibuja su trazo")
+    func suggestsRoute() async {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+
+        viewModel.updateDestination(destinationE)
+        await waitUntil { viewModel.selectedJourney != nil }
+
+        #expect(viewModel.journeys.map(\.first.route.name) == ["R1", "R3"])
+        #expect(viewModel.selectedJourney == viewModel.journeys.first)
+        #expect(viewModel.routePath == viewModel.journeys.first?.first.ridePath)
+    }
+
+    @Test("La ruta de coche de MapKit no reemplaza el trazo del camión")
+    func carRouteDoesNotReplaceJourney() async {
+        let env = TestEnvironment()
+        let carPath = [RouteCoordinate(latitude: 20.9, longitude: -89.7), RouteCoordinate(latitude: 20.91, longitude: -89.71)]
+        let viewModel = makeViewModel(env, carPath: carPath)
+
+        viewModel.updateDestination(destinationE)
+        await waitUntil { viewModel.selectedJourney != nil && viewModel.simulatedETA != nil }
+        try? await Task.sleep(for: .milliseconds(50))
+
+        #expect(viewModel.routePath == viewModel.selectedJourney?.first.ridePath)
+    }
+
+    @Test("Tocar otra ruta la elige y cambia el trazo")
+    func choosesAnother() async throws {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        viewModel.updateDestination(destinationE)
+        await waitUntil { viewModel.journeys.count == 2 }
+
+        let other = try #require(viewModel.journeys.last)
+        viewModel.chooseJourney(other)
+
+        #expect(viewModel.selectedJourney == other)
+        #expect(viewModel.routePath == other.first.ridePath)
+    }
+
+    @Test("En coche no sugiere rutas de camión")
+    func carModeHasNoJourneys() async {
+        let env = TestEnvironment()
+        env.settings.travelMode = .automobile
+        let viewModel = makeViewModel(env)
+
+        viewModel.updateDestination(destinationE)
+        try? await Task.sleep(for: .milliseconds(150))
+
+        #expect(viewModel.journeys.isEmpty)
+        #expect(viewModel.selectedJourney == nil)
+    }
+
+    @Test("Cambiar a coche quita la ruta; volver a camión la sugiere otra vez")
+    func switchingModes() async {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        viewModel.updateDestination(destinationE)
+        await waitUntil { viewModel.selectedJourney != nil }
+
+        viewModel.updateTravelMode(.automobile)
+        #expect(viewModel.selectedJourney == nil)
+
+        viewModel.updateTravelMode(.transit)
+        await waitUntil { viewModel.selectedJourney != nil }
+        #expect(viewModel.selectedJourney?.first.route.name == "R1")
+    }
+
+    @Test("Con la ruta elegida, el viaje cuenta las paradas exactas, sin ≈")
+    func exactStopCount() async {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        viewModel.updateDestination(destinationE)
+        await waitUntil { viewModel.selectedJourney != nil }
+        viewModel.activateTrip()
+
+        // Entre C y D: faltan D y E.
+        env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.0, longitude: TransitFixture.lon(2) + 0.001),
+                                      distanceToDestination: 900)
+
+        #expect(viewModel.stopsAhead?.count == 2)
+        #expect(viewModel.stopsAheadLine == "2 paradas")
+    }
+
+    @Test("Con transbordo, el conteo dice cuántas paradas faltan para cambiar de camión")
+    func transferCount() async {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        let far = Destination(name: "Subida 2", latitude: 21.012, longitude: TransitFixture.lon(5))
+        viewModel.updateDestination(far)
+        await waitUntil { viewModel.selectedJourney != nil }
+        viewModel.activateTrip()
+
+        // En la R1 entre C y D: faltan D, E y F, donde se cambia a la R2.
+        env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.0, longitude: TransitFixture.lon(2) + 0.001),
+                                      distanceToDestination: 2_000)
+        #expect(viewModel.stopsAheadLine == "Cambias a la R2 en 3 paradas")
+
+        // Ya en la R2: el conteo es hasta tu parada.
+        env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.003, longitude: TransitFixture.lon(5)),
+                                      distanceToDestination: 1_000)
+        #expect(viewModel.stopsAheadLine == "2 paradas")
+    }
+
+    @Test("Quitar el destino borra las rutas sugeridas")
+    func clearing() async {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        viewModel.updateDestination(destinationE)
+        await waitUntil { viewModel.selectedJourney != nil }
+
+        viewModel.clearDestination()
+
+        #expect(viewModel.journeys.isEmpty)
+        #expect(viewModel.selectedJourney == nil)
+    }
+
+    @Test("Sin saber dónde estás, no sugiere nada")
+    func unknownLocation() async {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        env.location.lastKnownCoordinate = nil
+
+        viewModel.updateDestination(destinationE)
+        try? await Task.sleep(for: .milliseconds(150))
+
+        #expect(viewModel.journeys.isEmpty)
+    }
+}

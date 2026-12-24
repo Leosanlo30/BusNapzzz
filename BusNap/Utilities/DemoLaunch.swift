@@ -60,6 +60,12 @@ enum DemoLaunch {
             viewModel.selectedDetent = .large
             return
         }
+        if mode == "route" {
+            try? await Task.sleep(for: .seconds(1.5))
+            if viewModel.isTripActive { viewModel.cancelTrip() }
+            await viewModel.previewSimulatedRide()
+            return
+        }
         if mode == "ride" {
             try? await Task.sleep(for: .seconds(1.5))
             // Si se restauró el viaje de la corrida anterior, se empieza de cero.

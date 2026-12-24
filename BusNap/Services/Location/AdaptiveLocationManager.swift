@@ -62,6 +62,8 @@ final class AdaptiveLocationManager: NSObject, LocationManaging {
 
     // MARK: - Energy
 
+    var lastKnownCoordinate: CLLocationCoordinate2D? { clManager.location?.coordinate }
+
     func enableEcoMode() {
         isInBackground = true
         reevaluate(clManager.location)
