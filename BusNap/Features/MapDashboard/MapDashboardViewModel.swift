@@ -873,9 +873,9 @@ final class MapDashboardViewModel {
     }
 
     /// El viaje de prueba listo para iniciar, sin iniciarlo: para ver qué ruta sugiere.
-    func previewSimulatedRide() async {
+    func previewSimulatedRide(speed: CLLocationSpeed = RideSimulator.rideSpeed) async {
         guard let simulator = locationManager as? RideSimulator, !isTripActive else { return }
-        await prepareSimulatedRide(simulator, speed: RideSimulator.rideSpeed)
+        await prepareSimulatedRide(simulator, speed: speed)
     }
 
     /// En camión, el recorrido de prueba es el de la ruta del Va y Ven sugerida,
