@@ -127,9 +127,10 @@ final class BusNapFlowUITests: XCTestCase {
         app.buttons["Siguiente"].tap()
 
         // 4. Deslizar para apagar.
-        let slider = app.buttons["Detener alarma: ya me bajé"]
+        let slider = app.buttons["Detener alarma: ya desperté"]
         assertResponsive(slider, "El riel para deslizar")
-        let from = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5))
+        // Desde el riel, fuera de la perilla: medio dormido no se le atina.
+        let from = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.5))
         from.press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
         assertResponsive(app.buttons["Empezar"], "Empezar tras deslizar")
         app.buttons["Empezar"].tap()

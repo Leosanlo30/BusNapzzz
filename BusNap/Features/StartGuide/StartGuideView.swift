@@ -186,7 +186,7 @@ struct StartGuideView: View {
                 .foregroundStyle(.white.opacity(0.75))
             Spacer()
             if !triedSlide {
-                SlideToStop(title: "Desliza: ya me bajé") {
+                SlideToStop(title: "Desliza: ya desperté") {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.3) : .busnapSpring) { triedSlide = true }
                     complete(3)
                 }
@@ -212,11 +212,12 @@ struct StartGuideView: View {
                 Image(systemName: "arrow.right")
                     .accessibilityHidden(true)
             }
-            .font(.title3.weight(.semibold))
+            .font(.headline)
             .foregroundStyle(Color.night)
-            .padding(.horizontal, 20)
-            .frame(height: 58)
-            .background(Color.moonCream, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 24)
+            .frame(minHeight: AppConstants.Layout.buttonHeight)
+            .background(Color.moonCream, in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.hapticLight)
         .accessibilityLabel(isLast ? "Empezar" : "Siguiente")
@@ -255,8 +256,6 @@ private struct AlarmPattern: View {
 }
 
 extension Color {
-    /// Crema de la luna del ícono: el botón que avanza.
-    static let moonCream = Color(red: 0.992, green: 0.965, blue: 0.878)
     /// Panel sólido sobre la noche, sin transparencias.
     static let guidePanel = Color(red: 0.094, green: 0.137, blue: 0.298)
 }

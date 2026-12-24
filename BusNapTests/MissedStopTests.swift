@@ -17,7 +17,7 @@ struct MissedStopTests {
     private let busSpeed = 8.0
     private let walkingSpeed = 1.4
 
-    /// Suena la alarma y la persona desliza "ya me bajé".
+    /// Suena la alarma y la persona desliza "ya desperté".
     private func slideAtStop(_ env: TestEnvironment, _ viewModel: MapDashboardViewModel) {
         viewModel.updateDestination(casa)
         viewModel.activateTrip()

@@ -1005,7 +1005,7 @@ final class MapDashboardViewModel {
 
     // MARK: - Llegada (B1, B2)
 
-    /// "Desliza: ya me bajé". Apaga la alarma y muestra la llegada antes de
+    /// "Desliza: ya desperté". Apaga la alarma y muestra la llegada antes de
     /// volver al mapa: el final del viaje es el momento que más se recuerda.
     func completeArrival() {
         guard tripUIState == .finished, let trip = tripEngine.alarmedTrip else {
@@ -1069,7 +1069,7 @@ final class MapDashboardViewModel {
         return true
     }
 
-    /// "Desliza: ya me bajé" en la alarma de "Te pasaste".
+    /// "Desliza: ya desperté" en la alarma de "Te pasaste".
     func dismissMissedStop() {
         guard missedStop != nil else { return }
         tripEngine.stopMissedStop()

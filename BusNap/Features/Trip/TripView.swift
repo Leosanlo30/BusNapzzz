@@ -416,7 +416,8 @@ struct ArcGauge<Content: View>: View {
 
 // MARK: - Slide To Stop
 
-/// Deslizar evita apagar la alarma medio dormido. Con VoiceOver es un botón normal.
+/// Deslizar evita apagar la alarma medio dormido. Se arrastra desde cualquier
+/// parte del riel, con el mismo recorrido, y avisa cuando ya se puede soltar. Con VoiceOver es un botón normal.
 struct SlideToStop: View {
     var title = "Desliza para detener"
     let action: () -> Void
@@ -428,6 +429,7 @@ struct SlideToStop: View {
     var body: some View {
         GeometryReader { proxy in
             let travel = proxy.size.width - knob - 14
+            let isArmed = offset > travel * 0.75
             ZStack(alignment: .leading) {
                 Text(title)
                     .font(.title3.weight(.medium))
@@ -435,34 +437,38 @@ struct SlideToStop: View {
                     .padding(.leading, knob - 10)
                     .opacity(1 - offset / max(travel, 1) * 1.5)
 
-                Image(systemName: "chevron.right.2")
+                Image(systemName: isArmed ? "checkmark" : "chevron.right.2")
                     .font(.title2.weight(.bold))
-                    .foregroundStyle(.black)
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(Color.night)
                     .frame(width: knob, height: knob)
-                    .background(.white, in: Circle())
+                    .background(Color.moonCream, in: Circle())
+                    .animation(.easeOut(duration: 0.15), value: isArmed)
                     .offset(x: offset)
                     .padding(7)
-                    .gesture(
-                        DragGesture()
-                            .onChanged { offset = min(max(0, $0.translation.width), travel) }
-                            .onEnded { _ in
-                                if offset > travel * 0.75 {
-                                    isDone = true
-                                    action()
-                                } else {
-                                    withAnimation(.busnapSnap) { offset = 0 }
-                                }
-                            }
-                    )
             }
             .frame(maxHeight: .infinity)
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture()
+                    .onChanged { offset = min(max(0, $0.translation.width), travel) }
+                    .onEnded { _ in
+                        if isArmed {
+                            isDone = true
+                            action()
+                        } else {
+                            withAnimation(.busnapSnap) { offset = 0 }
+                        }
+                    }
+            )
+            .sensoryFeedback(trigger: isArmed) { _, armed in armed ? .impact(weight: .medium) : nil }
         }
         .frame(height: knob + 14)
         .background(Color.night.opacity(0.92), in: Capsule())
         .foregroundStyle(.white)
         .sensoryFeedback(.success, trigger: isDone)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Detener alarma: ya me bajé")
+        .accessibilityLabel("Detener alarma: ya desperté")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, action)
     }

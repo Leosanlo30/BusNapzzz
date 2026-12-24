@@ -237,16 +237,8 @@ struct GuideTripDemo: View {
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.6))
             }
-            Button(action: start) {
-                Text("Iniciar viaje")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(TripColor.azul.color, in: Capsule())
-            }
-            .buttonStyle(.hapticLight)
-            .tapHint(true)
+            PrimaryButton(title: "Iniciar viaje", action: start)
+                .tapHint(true)
         }
     }
 

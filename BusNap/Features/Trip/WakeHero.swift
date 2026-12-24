@@ -162,7 +162,7 @@ struct WakeHero: View {
 
     private var bottomSlot: some View {
         ZStack {
-            SlideToStop(title: "Desliza: ya me bajé") {
+            SlideToStop(title: "Desliza: ya desperté") {
                 if viewModel.missedStop != nil {
                     viewModel.dismissMissedStop()
                 } else {

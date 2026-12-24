@@ -12,6 +12,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 extension Color {
     /// Azul noche del fondo del viaje.
@@ -28,6 +29,25 @@ extension Color {
     static let morning = Color(red: 1.0, green: 0.847, blue: 0.616)        // #FFD89D
     /// Día: el cielo de "Llegaste". Solo después de deslizar.
     static let day = Color(red: 1.0, green: 0.965, blue: 0.910)            // #FFF6E8
+
+    /// Crema de la luna del ícono: el botón que avanza y la perilla que apaga.
+    static let moonCream = Color(red: 0.992, green: 0.965, blue: 0.878)    // #FDF6E0
+
+    /// Botón principal y su texto (16.7:1 en los dos temas).
+    nonisolated static let action = themed(dark: 0xFDF6E0, light: 0x0B1530)
+    nonisolated static let onAction = themed(dark: 0x0B1530, light: 0xFDF6E0)
+    /// Opción elegida y su texto (9.9:1 en oscuro, 6.5:1 en claro).
+    nonisolated static let choice = themed(dark: 0x9CC2FF, light: 0x2456C7)
+    nonisolated static let onChoice = themed(dark: 0x0B1530, light: 0xFFFFFF)
+
+    /// SwiftUI puede pedir el color fuera del hilo principal: por eso `@Sendable`.
+    private nonisolated static func themed(dark: Int, light: Int) -> Color {
+        Color(uiColor: UIColor { @Sendable traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
 
     /// Ruta y autobús. Nombre heredado: antes era el ámbar del atardecer.
     static let dusk = moonlight

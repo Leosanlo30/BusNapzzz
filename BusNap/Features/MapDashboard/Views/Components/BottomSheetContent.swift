@@ -317,20 +317,7 @@ struct BottomSheetContent: View {
             .buttonStyle(.hapticLight)
             .contextMenu { favoriteMenu(favorite) }
 
-            Button {
-                viewModel.quickStart(favorite)
-            } label: {
-                Text("Iniciar viaje a \(name)")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(favorite.tripColor.color, in: Capsule())
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.hapticLight)
+            PrimaryButton(title: "Iniciar viaje a \(name)") { viewModel.quickStart(favorite) }
         }
     }
 
@@ -341,11 +328,11 @@ struct BottomSheetContent: View {
         } label: {
             Text("Iniciar")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .frame(minWidth: 56)
                 .padding(.horizontal, 14)
                 .frame(height: 44)
-                .background(favorite.tripColor.color, in: Capsule())
+                .background(Color.primary.opacity(0.12), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.hapticLight)
@@ -461,7 +448,7 @@ struct BottomSheetContent: View {
 
     /// Selector "¿Cómo viajas?": recalcula la ruta y el radio de alarma.
     private var travelModePicker: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             ForEach(TravelMode.allCases) { mode in
                 let isSelected = viewModel.settings.travelMode == mode
                 Button {
@@ -471,17 +458,12 @@ struct BottomSheetContent: View {
                         Image(systemName: mode.icon)
                             .font(.body.weight(.semibold))
                         Text(mode.shortLabel)
-                            .font(.caption.weight(isSelected ? .semibold : .medium))
+                            .font(.caption)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(isSelected ? Color(UIColor.systemBackground) : Color.primary)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(isSelected ? AnyShapeStyle(Color(UIColor.label)) : AnyShapeStyle(Color.clear))
-                    }
-                    .innerClearContainer(cornerRadius: 12)
+                    .padding(.vertical, 6)
+                    .choiceSegment(isSelected: isSelected)
                 }
                 .buttonStyle(.hapticLight)
                 .accessibilityLabel(mode.label)
@@ -489,6 +471,7 @@ struct BottomSheetContent: View {
                 .animation(.busnapSpring, value: isSelected)
             }
         }
+        .choiceBand()
     }
 
     /// El viaje como línea de tiempo: viajas, te despierto y bajas.
