@@ -778,6 +778,14 @@ final class MapDashboardViewModel {
         preferencesStore.saveFavorites(savedFavorites)
     }
 
+    /// Distancia del GPS que dispara la alarma. En un viaje real la dispara antes
+    /// la geocerca de iOS y esto es el respaldo a 100 m; al simular, iOS no ve
+    /// el movimiento y la zona de alarma hace de geocerca.
+    private var arrivalDistance: CLLocationDistance {
+        // La ruta simulada empieza a 2.7 km: con avisos largos sonaría al salir.
+        simulatedUserCoordinate == nil ? arrivalThreshold : min(alarmRadius, 1_650)
+    }
+
     /// "Simular viaje": dónde va el viaje de prueba, para dibujarlo en el mapa vivo.
     var simulatedUserCoordinate: CLLocationCoordinate2D? {
         #if DEBUG
@@ -1333,7 +1341,7 @@ final class MapDashboardViewModel {
 
         guard isTripActive else { return }
 
-        if let distance, distance < arrivalThreshold {
+        if let distance, distance < arrivalDistance {
             tripEngine.triggerArrival()
             return
         }

@@ -106,6 +106,32 @@ struct RideSimulatorTests {
         #expect(base.isTracking == false)
     }
 
+    @Test("La alarma suena al entrar a la zona de 5 min, no hasta estar en la parada")
+    func alarmAtAlarmZone() async {
+        let env = TestEnvironment()
+        let simulator = RideSimulator(base: env.location, tick: .milliseconds(20))
+        let viewModel = env.makeViewModel(locationManager: simulator)
+
+        viewModel.simulateRide(speed: 100)
+        // Al sonar se apaga el GPS: cuenta la última distancia vista antes.
+        var lastDistance: Double?
+        var distanceAtAlarm: Double?
+        for _ in 0..<300 where distanceAtAlarm == nil {
+            if env.alarm.isPlaying || env.alarm.vibrateOnlyCount > 0 {
+                distanceAtAlarm = lastDistance
+            } else if let distance = simulator.distanceToDestination {
+                lastDistance = distance
+            }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+
+        #expect(distanceAtAlarm != nil, "Debe sonar")
+        let alarm = distanceAtAlarm ?? 0
+        #expect(alarm > 1_000, "Suena lejos de la parada, como la geocerca real")
+        // La lectura puede ir un paso (100 m) atrás de la que disparó la alarma.
+        #expect(alarm <= viewModel.alarmRadius + 100)
+    }
+
     @Test("Simular viaje: inicia el viaje a la parada y suena la alarma antes de llegar")
     func viewModelRideRingsAlarm() async {
         let env = TestEnvironment()

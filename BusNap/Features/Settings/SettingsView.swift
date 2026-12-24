@@ -244,7 +244,7 @@ struct SettingsView: View {
         } header: {
             Text("Pruebas")
         } footer: {
-            Text("Recorre de San Juan a Walmart Paseo de Montejo sin moverte, en unos 2 minutos y medio. Bloquea el teléfono para ver la Live Activity. Solo aparece en versiones de prueba.")
+            Text("Recorre de San Juan a Walmart Paseo de Montejo sin moverte. La alarma suena en poco más de un minuto. Bloquea el teléfono para ver la Live Activity. Solo aparece en versiones de prueba.")
         }
     }
     #endif
