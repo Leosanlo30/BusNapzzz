@@ -169,6 +169,8 @@ struct WakeHero: View {
                     viewModel.completeArrival()
                 }
             }
+                // "Te pasaste" necesita la perilla otra vez al inicio.
+                .id(viewModel.missedStop != nil)
                 .opacity(stage.sliderGone ? 0 : 1)
                 .offset(y: stage.sliderGone && !reduceMotion ? 30 : 0)
                 .allowsHitTesting(!stage.sliderGone)
