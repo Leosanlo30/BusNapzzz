@@ -16,6 +16,8 @@
 //  `-demo setup` guarda solo Casa, usada a esta hora: "¿Vas a Casa?" (B13) y 1 de 3 (B9).
 //  `-demo widgettip` muestra cómo poner el widget (B21).
 //  `-demo ride` inicia "Simular viaje": la ruta real de San Juan a Paseo de Montejo.
+//  `-demo loading` muestra la pantalla de carga; las demás demos se la saltan.
+//  `-busnap.map.alwaysOffline YES` abre con el mapa sin conexión, con cualquier demo.
 //  `-demo edit` muestra "Mis viajes" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
 

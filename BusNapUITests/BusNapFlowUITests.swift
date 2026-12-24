@@ -33,7 +33,8 @@ final class BusNapFlowUITests: XCTestCase {
                 let button = springboard.buttons[label]
                 if button.exists {
                     button.tap()
-                    return true
+                    // Mientras la alerta se abre, iOS ignora el toque: se insiste hasta que se cierre.
+                    if button.waitForNonExistence(timeout: 1) { return true }
                 }
             }
             usleep(200_000)
@@ -178,10 +179,26 @@ final class BusNapFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Iniciar viaje"].exists, "No debe haber puesto un pin")
     }
 
+    /// Mapa sin conexión: se puede elegir destino tocándolo y volver a tu ubicación.
+    @MainActor
+    func testOfflineMapPicksDestination() {
+        app.launchArguments += ["-busnap.map.alwaysOffline", "YES"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        assertResponsive(searchField, "Mapa listo")
+        XCTAssertTrue(app.staticTexts["© OpenStreetMap"].exists, "El mapa incluido lleva su crédito")
+        assertResponsive(app.buttons["Mi ubicación"], "Botón de ubicación del mapa incluido")
+        app.buttons["Mi ubicación"].tap()
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
+        assertResponsive(app.buttons["Iniciar viaje"], "Tocar el mapa debe abrir la configuración del viaje")
+    }
+
     /// Editar → Borrar → Deshacer en "Mis viajes", con tres viajes guardados.
     @MainActor
     func testDeleteSavedTripAndUndo() {
-        app.launchArguments += ["-demo", "home"]
+        // Sin historial: con viajes de otras pruebas, Trabajo saldría como "¿Vas a Trabajo?".
+        app.launchArguments += ["-demo", "home", "-busnap.trip.history", ""]
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
         assertResponsive(searchField, "Mapa listo")

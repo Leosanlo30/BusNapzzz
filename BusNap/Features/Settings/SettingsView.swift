@@ -152,6 +152,10 @@ struct SettingsView: View {
                 SettingsLabel("Seguir mi ubicación en el viaje", icon: "location.fill", color: .blue)
             }
 
+            Toggle(isOn: $settings.alwaysUsesOfflineMap) {
+                SettingsLabel("Usar siempre el mapa sin conexión", icon: "wifi.slash", color: .indigo)
+            }
+
             Picker(selection: $settings.distanceUnit) {
                 ForEach(DistanceUnit.allCases) { unit in
                     Text(unit.label).tag(unit)
@@ -161,6 +165,8 @@ struct SettingsView: View {
             }
         } header: {
             Text("Mapa")
+        } footer: {
+            Text("El mapa de Mérida ya viene en la app y sale solo cuando te quedas sin internet. Actívalo siempre para no gastar datos.")
         }
     }
 

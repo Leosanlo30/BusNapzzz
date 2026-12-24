@@ -113,6 +113,8 @@ final class AppSettings {
     var showsTransitStops: Bool { didSet { defaults.set(showsTransitStops, forKey: Keys.transitStops) } }
     var showsRealisticElevation: Bool { didSet { defaults.set(showsRealisticElevation, forKey: Keys.elevation) } }
     var followsUserDuringTrip: Bool { didSet { defaults.set(followsUserDuringTrip, forKey: Keys.follow) } }
+    /// Usa el mapa incluido aunque haya internet, para no gastar datos.
+    var alwaysUsesOfflineMap: Bool { didSet { defaults.set(alwaysUsesOfflineMap, forKey: Keys.offlineMap) } }
     var distanceUnit: DistanceUnit { didSet { defaults.set(distanceUnit.rawValue, forKey: Keys.distanceUnit) } }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -136,6 +138,7 @@ final class AppSettings {
         showsTransitStops = defaults.object(forKey: Keys.transitStops) as? Bool ?? true
         showsRealisticElevation = defaults.object(forKey: Keys.elevation) as? Bool ?? true
         followsUserDuringTrip = defaults.object(forKey: Keys.follow) as? Bool ?? true
+        alwaysUsesOfflineMap = defaults.bool(forKey: Keys.offlineMap)
         distanceUnit = defaults.string(forKey: Keys.distanceUnit).flatMap(DistanceUnit.init) ?? .automatic
     }
 
@@ -176,6 +179,7 @@ final class AppSettings {
         static let transitStops = "busnap.map.transitStops"
         static let elevation = "busnap.map.realisticElevation"
         static let follow = "busnap.map.followUser"
+        static let offlineMap = "busnap.map.alwaysOffline"
         static let distanceUnit = "busnap.distanceUnit"
     }
 }
