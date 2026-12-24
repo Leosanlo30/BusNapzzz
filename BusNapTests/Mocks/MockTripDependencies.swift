@@ -37,6 +37,14 @@ final class MockNotificationScheduler: NotificationScheduling, @unchecked Sendab
     var grantOnRequest = true
     private(set) var requestCount = 0
     private(set) var scheduledCount = 0
+    /// Tono del último aviso; `nil` = aviso sin sonido.
+    private(set) var lastSoundName: String?
+    private(set) var stopRequestCount = 0
+    private(set) var lastStopRequestPlaysSound: Bool?
+    private(set) var backupPending = false
+    private(set) var lastBackupDelay: TimeInterval?
+    private(set) var lastBackupSoundName: String?
+    private(set) var gpsLostNoticeCount = 0
 
     func requestAuthorization() async throws -> Bool {
         requestCount += 1
@@ -46,16 +54,48 @@ final class MockNotificationScheduler: NotificationScheduling, @unchecked Sendab
 
     func authorizationStatus() async -> NotificationPermission { status }
 
-    func scheduleWakeUpAlarm(title: String, body: String, soundName: String) async throws {
+    func scheduleWakeUpAlarm(title: String, body: String, soundName: String?) async throws {
         scheduledCount += 1
+        lastSoundName = soundName
     }
 
+    func scheduleStopRequest(title: String, body: String, playsSound: Bool) async throws {
+        stopRequestCount += 1
+        lastStopRequestPlaysSound = playsSound
+    }
+
+    func scheduleBackupAlarm(title: String, body: String, soundName: String?, after delay: TimeInterval) async throws {
+        backupPending = true
+        lastBackupDelay = delay
+        lastBackupSoundName = soundName
+    }
+
+    func cancelBackupAlarm() {
+        backupPending = false
+    }
+
+    func scheduleGPSLostNotice(title: String, body: String) async throws {
+        gpsLostNoticeCount += 1
+    }
+
+    func removeGPSLostNotice() {}
+
     func cancelPendingAlarms() {}
+}
+
+/// Situación del teléfono al llegar. Por defecto bloqueado: alarma completa,
+/// como antes de B17.
+@MainActor
+final class MockAlarmSituation: AlarmSituationProviding {
+    var current: AlarmSituation = .phoneLocked
+    func currentSituation() -> AlarmSituation { current }
 }
 
 @MainActor
 final class MockAlarmPlayer: AlarmPlaying {
     private(set) var playCount = 0
+    private(set) var vibrateOnlyCount = 0
+    private(set) var nudgeCount = 0
     private(set) var lastVibrate: Bool?
     private(set) var lastSound: String?
     private(set) var isPlaying = false
@@ -66,6 +106,20 @@ final class MockAlarmPlayer: AlarmPlaying {
         playCount += 1
         lastSound = soundName
         lastVibrate = vibrate
+        isPlaying = true
+    }
+
+    func nudge() {
+        nudgeCount += 1
+    }
+
+    private(set) var chimeCount = 0
+    func playArrivalChime() {
+        chimeCount += 1
+    }
+
+    func vibrateOnly() {
+        vibrateOnlyCount += 1
         isPlaying = true
     }
 
@@ -86,6 +140,30 @@ final class InMemoryActiveTripStore: ActiveTripStoring {
     func clear() { trip = nil }
 }
 
+final class InMemoryArrivalFeedbackStore: ArrivalFeedbackStoring {
+    private var records: [String: PlaceFeedback] = [:]
+
+    func record(for destination: Destination) -> PlaceFeedback {
+        records[PlaceFeedback.key(for: destination)] ?? PlaceFeedback()
+    }
+
+    func save(_ record: PlaceFeedback, for destination: Destination) {
+        records[PlaceFeedback.key(for: destination)] = record
+    }
+}
+
+final class InMemoryTripHistory: TripHistoryStoring {
+    private var starts: [String: [Date]] = [:]
+
+    func starts(for destination: Destination) -> [Date] {
+        starts[PlaceFeedback.key(for: destination)] ?? []
+    }
+
+    func recordStart(_ date: Date, for destination: Destination) {
+        starts[PlaceFeedback.key(for: destination), default: []].append(date)
+    }
+}
+
 @MainActor
 final class MockPlaceSearch: PlaceSearching {
     var suggestions: [PlaceSuggestion] = []
@@ -95,6 +173,19 @@ final class MockPlaceSearch: PlaceSearching {
     func search(_ query: String, region: MKCoordinateRegion?) async throws -> [PlaceResult] { results }
     func resolve(_ suggestion: PlaceSuggestion) async throws -> PlaceResult? { nil }
     func name(for coordinate: CLLocationCoordinate2D) async -> String? { nil }
+}
+
+final class MockStopDirectory: StopSearching, @unchecked Sendable {
+    var results: [BusStop] = []
+    var nearest: BusStop?
+    var regionResults: [BusStop] = []
+
+    func stops(inLatitudes latitudes: ClosedRange<Double>, longitudes: ClosedRange<Double>) async -> [BusStop] {
+        regionResults.filter { latitudes.contains($0.latitude) && longitudes.contains($0.longitude) }
+    }
+
+    func stops(matching query: String, near latitude: Double?, _ longitude: Double?, limit: Int) async -> [BusStop] { results }
+    func nearestStop(toLatitude latitude: Double, longitude: Double, within meters: Double) async -> BusStop? { nearest }
 }
 
 final class MockPreferencesStore: UserPreferencesStoring, @unchecked Sendable {
@@ -119,10 +210,14 @@ struct TestEnvironment {
     let geofence = MockGeofenceMonitor()
     let notifications = MockNotificationScheduler()
     let alarm = MockAlarmPlayer()
+    let situation = MockAlarmSituation()
     let tripStore: InMemoryActiveTripStore
     let preferences = MockPreferencesStore()
     let network = MockNetworkMonitor()
     let search = MockPlaceSearch()
+    let stops = MockStopDirectory()
+    let arrivalFeedback = InMemoryArrivalFeedbackStore()
+    let tripHistory = InMemoryTripHistory()
     let settings = AppSettings(defaults: UserDefaults(suiteName: "BusNapTests.\(UUID().uuidString)")!)
 
     init(permission: LocationPermissionState = .authorizedAlways, storedTrip: ActiveTrip? = nil) {
@@ -130,12 +225,17 @@ struct TestEnvironment {
         tripStore = InMemoryActiveTripStore(trip: storedTrip)
     }
 
-    func makeEngine() -> TripEngine {
+    func makeEngine(silentEscalationDelay: Duration = TripEngine.silentEscalationDelay,
+                    stopRequestTimeout: Duration = TripEngine.stopRequestTimeout) -> TripEngine {
         TripEngine(geofenceMonitor: geofence, notificationManager: notifications,
-                   alarmPlayer: alarm, store: tripStore)
+                   alarmPlayer: alarm, store: tripStore, situationProvider: situation,
+                   silentEscalationDelay: silentEscalationDelay,
+                   stopRequestTimeout: stopRequestTimeout)
     }
 
-    func makeViewModel(routeEstimator: MockRouteEstimator = MockRouteEstimator()) -> MapDashboardViewModel {
+    func makeViewModel(routeEstimator: MockRouteEstimator = MockRouteEstimator(),
+                       gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout,
+                       overshootWindow: Duration = MapDashboardViewModel.overshootWindow) -> MapDashboardViewModel {
         MapDashboardViewModel(
             routeEstimator: routeEstimator,
             preferencesStore: preferences,
@@ -143,7 +243,12 @@ struct TestEnvironment {
             locationManager: location,
             tripEngine: makeEngine(),
             placeSearch: search,
-            settings: settings
+            stopDirectory: stops,
+            settings: settings,
+            arrivalFeedback: arrivalFeedback,
+            tripHistory: tripHistory,
+            gpsLostTimeout: gpsLostTimeout,
+            overshootWindow: overshootWindow
         )
     }
 }

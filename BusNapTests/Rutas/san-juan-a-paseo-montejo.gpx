@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Ruta simulada para probar BusNap en el simulador.
+  San Juan → Calle 60 → Plaza Grande → Calle 47 → Paseo de Montejo.
+  Destino: parada "Walmart Paseo de Montejo" (OSM node 13021449882, ruta R64),
+  20.985623, -89.616544. Trazado aproximado a mano sobre las calles.
+  Reproducir con: BusNapTests/Rutas/simular-viaje.sh
+  También sirve en Xcode: Debug ▸ Simulate Location ▸ Add GPX File.
+-->
+<gpx version="1.1" creator="BusNap">
+  <wpt lat="20.96200" lon="-89.62400"><name>San Juan</name></wpt>
+  <wpt lat="20.96500" lon="-89.62380"/>
+  <wpt lat="20.96700" lon="-89.62370"><name>Plaza Grande</name></wpt>
+  <wpt lat="20.97000" lon="-89.62330"/>
+  <wpt lat="20.97300" lon="-89.62290"/>
+  <wpt lat="20.97600" lon="-89.62260"/>
+  <wpt lat="20.97850" lon="-89.62230"><name>Calle 60 x 47</name></wpt>
+  <wpt lat="20.97870" lon="-89.62000"/>
+  <wpt lat="20.97890" lon="-89.61850"><name>Paseo de Montejo x 47</name></wpt>
+  <wpt lat="20.98100" lon="-89.61800"/>
+  <wpt lat="20.98350" lon="-89.61740"/>
+  <wpt lat="20.98560" lon="-89.61656"><name>Walmart Paseo de Montejo</name></wpt>
+</gpx>

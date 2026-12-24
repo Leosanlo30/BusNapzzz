@@ -398,4 +398,39 @@ struct MapDashboardViewModelTests {
         #expect(viewModel.selectedDestination == facultad)
         #expect(env.location.isTracking)
     }
+
+    // MARK: - Pantalla del viaje
+
+    @Test("El avance del viaje se mide desde la primera lectura")
+    func testTripProgress() {
+        let env = TestEnvironment()
+        let viewModel = env.makeViewModel()
+        viewModel.updateDestination(facultad)
+        #expect(viewModel.showSheet)
+        viewModel.activateTrip()
+        #expect(viewModel.showSheet == false)
+
+        env.location.simulateLocation(distanceToDestination: 4_000)
+        #expect(viewModel.tripProgress == 0)
+        env.location.simulateLocation(distanceToDestination: 3_000)
+        #expect(abs(viewModel.tripProgress - 0.25) < 0.01)
+        #expect(abs(viewModel.alarmProgressMark - (1 - viewModel.alarmRadius / 4_000)) < 0.01)
+
+        viewModel.cancelTrip()
+        #expect(viewModel.tripProgress == 0)
+        #expect(viewModel.userCoordinate == nil)
+    }
+
+    @Test("El color de un favorito se guarda y sobrevive a cambiar el icono")
+    func testFavoriteColor() {
+        let env = TestEnvironment()
+        let viewModel = env.makeViewModel()
+        viewModel.updateDestination(centro)
+        viewModel.saveFavorite(icon: "house.fill")
+        #expect(viewModel.savedFavorites[0].tripColor == .coral)
+
+        viewModel.setColor(.ciruela, for: viewModel.savedFavorites[0])
+        viewModel.saveFavorite(icon: "briefcase.fill")
+        #expect(env.preferences.favoriteStorage.first?.tripColor == .ciruela)
+    }
 }

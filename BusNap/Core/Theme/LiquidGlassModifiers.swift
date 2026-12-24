@@ -2,108 +2,62 @@
 //  LiquidGlassModifiers.swift
 //  BusNap
 //
-//  Custom ViewModifiers implementing the "Liquid Glass" surface system.
-//  - Outer surfaces: `.ultraThinMaterial` so the live map blurs through.
-//  - Inner grouped containers: `Color.clear` (no double-blur stacking).
-//  - Edge lighting: subtle `.white.opacity(0.15)` strokes on every glass edge.
+//  Vidrio nativo de iOS 26, solo para controles que flotan sobre el mapa.
+//  El contenido de la hoja usa rellenos sólidos (`themeCard`).
+//  En iOS 17–25 no existe `glassEffect`: se usa material translúcido.
 //
 
 import SwiftUI
 
-// MARK: - Glass Surface Modifier
+// MARK: - Glass Surface
 
-/// The primary Liquid Glass surface. Applied to cards, bars, and the sheet
-/// chrome. In Light/Dark themes this degrades gracefully to semantic colors.
-struct GlassSurfaceModifier: ViewModifier {
+/// Superficie flotante. `glassEffect` ya incluye borde, sombra y la versión
+/// opaca de "Reducir transparencia". Claro y Oscuro usan un color sólido.
+private struct GlassSurfaceModifier: ViewModifier {
     @Environment(ThemeManager.self) private var theme
-
-    var cornerRadius: CGFloat = 16
-    var padding: EdgeInsets = EdgeInsets(
-        top: AppConstants.Layout.standardPadding,
-        leading: AppConstants.Layout.standardPadding,
-        bottom: AppConstants.Layout.standardPadding,
-        trailing: AppConstants.Layout.standardPadding
-    )
+    let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         switch theme.mode {
         case .liquidGlass:
-            content
-                .background(.clear)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.12), radius: 12, x: 0, y: 6)
-        case .light:
-            content
-                .background(Color(UIColor.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        case .dark:
-            content
-                .background(Color(UIColor.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            if #available(iOS 26.0, *) {
+                content.glassEffect(.regular, in: shape)
+            } else {
+                content.background(.regularMaterial, in: shape)
+            }
+        case .light, .dark:
+            content.background(Color(UIColor.secondarySystemBackground), in: shape)
         }
     }
 }
 
-// MARK: - Floating Map Control Modifier
-
-/// Circular floating control used for map overlays (Apple Maps-style buttons).
-struct FloatingMapControlModifier: ViewModifier {
-    @Environment(ThemeManager.self) private var theme
-
-    func body(content: Content) -> some View {
-        content
-            .frame(width: 44, height: 44)
-            .modifier(GlassSurfaceModifier(cornerRadius: 22))
-            .symbolRenderingMode(.hierarchical)
-    }
-}
-
-// MARK: - View Extensions
-
 extension View {
-
-    /// Liquid Glass card. In native modes it falls back to semantic colors.
-    /// Inner grouped containers should use `.innerClearContainer()` instead
-    /// so the map blurs through without stacking materials.
+    /// Solo para controles sobre el mapa, nunca dentro de la hoja.
     func glassSurface(cornerRadius: CGFloat = 16) -> some View {
         modifier(GlassSurfaceModifier(cornerRadius: cornerRadius))
     }
 
-    /// A transparent inner container — lets the parent's material do the
-    /// work in Liquid Glass mode; semantic fill in native modes.
-    func innerClearContainer(cornerRadius: CGFloat = 12) -> some View {
-        modifier(InnerClearContainerModifier(cornerRadius: cornerRadius))
-    }
-
-    /// Floating circular map button with edge-lighting stroke.
-    func floatingMapControl() -> some View {
-        modifier(FloatingMapControlModifier())
-    }
-}
-
-// MARK: - Inner Container Modifier
-
-struct InnerClearContainerModifier: ViewModifier {
-    @Environment(ThemeManager.self) private var theme
-
-    var cornerRadius: CGFloat
-
-    func body(content: Content) -> some View {
-        switch theme.mode {
-        case .liquidGlass:
-            // Deliberately clear: the parent's .ultraThinMaterial blurs the
-            // map through this container — no stacked materials.
-            content.background(Color.clear)
-        case .light, .dark:
-            content.background(
-                Color(UIColor.tertiarySystemFill),
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            )
+    /// Vidrio oscuro para los controles del viaje, sobre la noche.
+    /// En iOS 17–25, material oscuro con el mismo tinte.
+    @ViewBuilder
+    func nightGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            let glass = Glass.regular.tint(.black.opacity(0.5))
+            glassEffect(interactive ? glass.interactive() : glass, in: shape)
+        } else {
+            background {
+                shape.fill(.ultraThinMaterial)
+                    .overlay(shape.fill(Color.black.opacity(0.35)))
+                    .environment(\.colorScheme, .dark)
+            }
         }
+    }
+
+    /// Relleno tenue para opciones no seleccionadas.
+    func innerClearContainer(cornerRadius: CGFloat = 12) -> some View {
+        background(Color(UIColor.tertiarySystemFill),
+                   in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 

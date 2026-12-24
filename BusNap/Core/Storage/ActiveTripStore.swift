@@ -17,10 +17,35 @@ struct ActiveTrip: Codable, Equatable {
     let soundName: String
     let vibrate: Bool
     let startedAt: Date
+    /// Normal o silenciosa (B16). Los viajes guardados antes de existir se leen como normal.
+    var alarmMode: AlarmMode = .normal
+    /// Si la silenciosa debe sonar cuando nadie responde.
+    var escalatesSilentAlarm: Bool = true
 
     /// Identificador de la geocerca asociada. Usamos el UUID del viaje y no el
     /// nombre del destino: el nombre puede ser privado ("Casa") o cambiar.
     var regionIdentifier: String { "BusNap.trip.\(id.uuidString)" }
+}
+
+extension ActiveTrip {
+    enum CodingKeys: String, CodingKey {
+        case id, destination, leadTimeMinutes, soundName, vibrate, startedAt
+        case alarmMode, escalatesSilentAlarm
+    }
+
+    /// Lectura tolerante: un viaje guardado por una versión anterior (sin modo
+    /// de alarma) debe seguir sonando tras actualizar la app a mitad del viaje.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        destination = try c.decode(Destination.self, forKey: .destination)
+        leadTimeMinutes = try c.decode(Int.self, forKey: .leadTimeMinutes)
+        soundName = try c.decode(String.self, forKey: .soundName)
+        vibrate = try c.decode(Bool.self, forKey: .vibrate)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+        alarmMode = try c.decodeIfPresent(AlarmMode.self, forKey: .alarmMode) ?? .normal
+        escalatesSilentAlarm = try c.decodeIfPresent(Bool.self, forKey: .escalatesSilentAlarm) ?? true
+    }
 }
 
 protocol ActiveTripStoring {

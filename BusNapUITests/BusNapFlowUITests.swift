@@ -17,6 +17,8 @@ final class BusNapFlowUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
+        // La guía rápida (B6) tiene sus propias pruebas; aquí se salta.
+        app.launchArguments += ["-busnap.guide.done", "YES"]
         app.resetAuthorizationStatus(for: .location)
     }
 
@@ -39,7 +41,7 @@ final class BusNapFlowUITests: XCTestCase {
         return false
     }
 
-    private var searchField: XCUIElement { app.textFields["¿A dónde vas?"] }
+    private var searchField: XCUIElement { app.textFields["¿Dónde te bajas?"] }
 
     private func assertResponsive(_ element: XCUIElement, _ message: String,
                                   timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
@@ -90,10 +92,33 @@ final class BusNapFlowUITests: XCTestCase {
                         "Permitir siempre", "Always Allow"])
         tapSystemAlert(["Permitir", "Allow"], timeout: 5) // notificaciones
 
-        let finish = app.buttons["Terminar"]
+        let finish = app.buttons["Terminar viaje"]
         assertResponsive(finish, "El viaje debe quedar activo", timeout: 15)
 
         finish.tap()
         assertResponsive(searchField, "Terminar debe volver a la búsqueda")
+    }
+
+    /// Editar → Borrar → Deshacer en "Mis viajes", con tres viajes guardados.
+    @MainActor
+    func testDeleteSavedTripAndUndo() {
+        app.launchArguments += ["-demo", "home"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        assertResponsive(searchField, "Mapa listo")
+        app.swipeUp()
+
+        assertResponsive(app.buttons["Editar"], "Mis viajes debe tener Editar")
+        app.buttons["Editar"].tap()
+        assertResponsive(app.buttons["Borrar Trabajo"], "Cada viaje debe tener su botón Borrar")
+        app.buttons["Borrar Trabajo"].tap()
+
+        XCTAssertTrue(app.staticTexts["Borraste Trabajo"].waitForExistence(timeout: 3), "Debe avisar qué se borró")
+        XCTAssertFalse(app.buttons["Borrar Trabajo"].exists, "Trabajo ya no debe estar en la lista")
+
+        app.buttons["Deshacer"].tap()
+        assertResponsive(app.buttons["Borrar Trabajo"], "Deshacer debe devolver Trabajo")
+        app.buttons["Listo"].tap()
+        XCTAssertTrue(app.staticTexts["Trabajo"].waitForExistence(timeout: 3), "Trabajo vuelve a Mis viajes")
     }
 }

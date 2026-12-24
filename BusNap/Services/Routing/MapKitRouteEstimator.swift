@@ -78,14 +78,22 @@ struct MapKitRouteEstimator: RouteEstimating {
                          type: MKDirectionsTransportType) -> MKDirections.Request {
         let request = MKDirections.Request()
         if let location = currentLocation {
-            request.source = MKMapItem(location: location, address: nil)
+            request.source = Self.mapItem(at: location)
         } else {
             request.source = MKMapItem.forCurrentLocation()
         }
         let destLocation = CLLocation(latitude: destination.latitude, longitude: destination.longitude)
-        request.destination = MKMapItem(location: destLocation, address: nil)
+        request.destination = Self.mapItem(at: destLocation)
         request.transportType = type
         return request
+    }
+
+    /// `MKMapItem(location:address:)` existe desde iOS 26; antes, con `MKPlacemark`.
+    private static func mapItem(at location: CLLocation) -> MKMapItem {
+        if #available(iOS 26.0, *) {
+            return MKMapItem(location: location, address: nil)
+        }
+        return MKMapItem(placemark: MKPlacemark(coordinate: location.coordinate))
     }
 
     private static func path(from polyline: MKPolyline) -> [RouteCoordinate] {

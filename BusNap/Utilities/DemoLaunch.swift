@@ -1,0 +1,136 @@
+//
+//  DemoLaunch.swift
+//  BusNap
+//
+//  Solo DEBUG: prepara estados de la app para capturas y pruebas manuales.
+//  `-demo trip` inicia un viaje a una parada real de Mérida.
+//  `-demo undo` inicia un viaje y lo termina, con la opción de deshacer.
+//  `-demo credits` abre la pantalla de créditos.
+//  `-demo arrival` inicia un viaje silencioso, hace sonar la alarma y desliza:
+//  muestra "Cae la noche" (A1), la alarma y "Llegaste" (A2) sin ruido.
+//  `-demo gpslost` inicia un viaje y muestra el aviso "Perdí el GPS" (B19).
+//  `-demo habitual` muestra Casa como viaje habitual; `-demo search` busca "64" (B5).
+//  `-demo guide` muestra la guía rápida (B6).
+//  `-demo missed` muestra "Te pasaste" (B18); `-demo milestone`, una llegada con hito (B10).
+//  `-demo settings` abre Ajustes con 5 h 12 min de viaje (B10).
+//  `-demo setup` guarda solo Casa, usada a esta hora: "¿Vas a Casa?" (B13) y 1 de 3 (B9).
+//  `-demo edit` muestra "Mis viajes" en modo Editar; `-demo deleted`, además, borra Trabajo.
+//
+
+#if DEBUG
+import Foundation
+import SwiftUI
+
+enum DemoLaunch {
+    static var mode: String? {
+        UserDefaults.standard.string(forKey: "demo")
+    }
+
+    @MainActor
+    static func apply(to viewModel: MapDashboardViewModel) async {
+        if mode == "home" { seedFavorites(viewModel); return }
+        if mode == "habitual" {
+            // Casa con 3 viajes esta semana: aparece como viaje habitual (B5).
+            let casa = Destination(name: "Casa", latitude: 21.035199, longitude: -89.654278)
+            let history = UserDefaultsTripHistory()
+            if HabitualTripPolicy.recentCount(history.starts(for: casa)) < 3 {
+                for day in [1.0, 3, 6] { history.recordStart(.now.addingTimeInterval(-day * 86_400), for: casa) }
+            }
+            seedFavorites(viewModel)
+            return
+        }
+        if mode == "setup" {
+            let casa = Destination(name: "Casa", latitude: 21.035199, longitude: -89.654278)
+            let history = UserDefaultsTripHistory()
+            if !HabitualTripPolicy.isUsualTime(history.starts(for: casa)) {
+                for day in [1, 2, 5] {
+                    history.recordStart(Calendar.current.date(byAdding: .day, value: -day, to: .now)!, for: casa)
+                }
+            }
+            if viewModel.savedFavorites.isEmpty {
+                viewModel.updateDestination(casa)
+                viewModel.saveFavorite(icon: "house.fill")
+                viewModel.clearDestination()
+            }
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.selectedDetent = .large
+            return
+        }
+        if mode == "edit" || mode == "deleted" {
+            seedFavorites(viewModel)
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.selectedDetent = .large
+            viewModel.isEditingFavorites = true
+            if mode == "deleted", let trabajo = viewModel.savedFavorites.first(where: { $0.name == "Trabajo" }) {
+                try? await Task.sleep(for: .seconds(1))
+                viewModel.deleteFavorite(trabajo)
+            }
+            return
+        }
+        if mode == "search" {
+            seedFavorites(viewModel)
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.searchText = "64"
+            return
+        }
+        guard ["trip", "undo", "arrival", "gpslost", "missed", "milestone"].contains(mode) else { return }
+        if mode == "arrival" || mode == "missed" || mode == "milestone" {
+            viewModel.settings.alarmMode = .silent
+            // Cada grabación empieza como la primera llegada: con pregunta.
+            UserDefaults.standard.removeObject(forKey: "busnap.arrival.feedback")
+        }
+        try? await Task.sleep(for: .seconds(1.5))
+        // Parada "Walmart Paseo de Montejo" (OSM node 13021449882), ruta R64.
+        let stop = Destination(name: "Walmart Paseo de Montejo", latitude: 20.985623, longitude: -89.616544, icon: "bus.fill")
+        viewModel.updateDestination(stop)
+        viewModel.activateTrip()
+        if mode == "undo" {
+            try? await Task.sleep(for: .seconds(2))
+            viewModel.endTripWithUndo()
+        }
+        if mode == "gpslost" {
+            try? await Task.sleep(for: .seconds(2))
+            viewModel.demoLoseGPS()
+        }
+        if mode == "milestone" {
+            viewModel.demoTriggerArrival()
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.completeArrival()
+            viewModel.demoMilestone(300)
+        }
+        if mode == "missed" {
+            viewModel.demoTriggerArrival()
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.completeArrival()
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.demoMissStop()
+        }
+        if mode == "arrival" {
+            try? await Task.sleep(for: .seconds(3))
+            viewModel.demoTriggerArrival()
+            try? await Task.sleep(for: .seconds(2.5))
+            viewModel.completeArrival()
+        }
+    }
+
+    /// Tres favoritos con paradas reales de Mérida (OpenStreetMap).
+    @MainActor
+    private static func seedFavorites(_ viewModel: MapDashboardViewModel) {
+        guard viewModel.savedFavorites.isEmpty else { return }
+        // Las capturas no muestran la fila "1 de 3" (B9).
+        viewModel.settings.favoriteSetupDone = true
+        let seeds: [(String, Double, Double, String, TripColor)] = [
+            ("Casa", 21.035199, -89.654278, "house.fill", .coral),
+            ("Trabajo", 20.985623, -89.616544, "briefcase.fill", .azul),
+            ("Escuela", 20.990559, -89.616556, "graduationcap.fill", .verde),
+        ]
+        for (name, lat, lon, icon, color) in seeds {
+            viewModel.updateDestination(Destination(name: name, latitude: lat, longitude: lon))
+            viewModel.confirmDestinationName()
+            viewModel.saveFavorite(icon: icon)
+            if let saved = viewModel.savedFavorites.last { viewModel.setColor(color, for: saved) }
+        }
+        viewModel.clearDestination()
+    }
+}
+#endif

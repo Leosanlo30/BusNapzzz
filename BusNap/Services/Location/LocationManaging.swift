@@ -29,6 +29,8 @@ protocol LocationManaging: AnyObject {
     func setLocationHandler(_ handler: @escaping (CLLocation) -> Void)
     /// Recibe cada cambio de permiso (p. ej. tras aceptar "Siempre").
     func setAuthorizationHandler(_ handler: @escaping (LocationPermissionState) -> Void)
+    /// Recibe cuando iOS no consigue ubicación (B19: GPS perdido).
+    func setFailureHandler(_ handler: @escaping () -> Void)
 
     /// Enciende el GPS adaptativo hacia el destino, también en segundo plano.
     func startTracking(to coordinate: CLLocationCoordinate2D)

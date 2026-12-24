@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import MapKit
 import CoreLocation
 
@@ -10,10 +11,91 @@ struct MapDashboardView: View {
 
     @Bindable var viewModel: MapDashboardViewModel
     @Environment(ThemeManager.self) private var theme
+    @Environment(\.requestReview) private var requestReview
+    /// B6: la guía rápida tapa todo la primera vez; la hoja espera a que termine.
+    @State private var showsGuide: Bool
+
+    init(viewModel: MapDashboardViewModel) {
+        self.viewModel = viewModel
+        var shows = StartGuide.shouldShow(viewModel.settings)
+        #if DEBUG
+        if let mode = DemoLaunch.mode { shows = mode == "guide" }
+        #endif
+        _showsGuide = State(initialValue: shows)
+    }
     @Namespace private var mapScope
+
+    /// El usuario pidió ver el mapa vivo durante el viaje.
+    @State private var showsLiveMap = false
+
+    /// Durante el viaje el mapa vivo se retira por completo y deja de gastar GPU.
+    private var isResting: Bool {
+        viewModel.showsWakeScreen || (viewModel.isTripActive && !showsLiveMap)
+    }
+
+    /// "Cae la noche": el mapa vivo se funde con la noche del viaje en 0.5 s.
+    private var nightfall: AnyTransition {
+        .opacity.animation(.easeInOut(duration: 0.5))
+    }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
+            if isResting {
+                TripBackdrop(destination: viewModel.selectedDestination,
+                             routePath: viewModel.routePath,
+                             userCoordinate: viewModel.userCoordinate,
+                             style: viewModel.settings.mapStyle,
+                             hasArrived: viewModel.showsWakeScreen)
+                    .transition(nightfall)
+            } else {
+                liveMap
+                    .transition(nightfall)
+            }
+
+            if viewModel.showSheet {
+                mapControls
+            } else {
+                TripView(viewModel: viewModel, showsLiveMap: $showsLiveMap)
+            }
+        }
+        .mapScope(mapScope)
+        .overlay {
+            if showsGuide {
+                StartGuideView(settings: viewModel.settings) {
+                    withAnimation(.easeInOut(duration: 0.3)) { showsGuide = false }
+                    // Los permisos se piden después de la guía, no encima de ella.
+                    viewModel.onAppear()
+                }
+                .transition(.opacity)
+            }
+        }
+        .onAppear { if !showsGuide { viewModel.onAppear() } }
+        .onChange(of: viewModel.wantsReview) { _, wants in
+            guard wants else { return }
+            Task {
+                // Que primero termine de cerrarse la llegada.
+                try? await Task.sleep(for: .seconds(1))
+                requestReview()
+                viewModel.reviewRequested()
+            }
+        }
+        .onChange(of: viewModel.isTripActive) { _, isActive in
+            if !isActive { showsLiveMap = false }
+        }
+        .sheet(isPresented: .init(get: { viewModel.showSheet && !showsGuide }, set: { _ in })) {
+            BottomSheetContent(viewModel: viewModel)
+                .presentationDetents(
+                    viewModel.currentDetents,
+                    selection: $viewModel.selectedDetent
+                )
+                .presentationDragIndicator(.visible)
+                .interactiveDismissDisabled(true)
+                .presentationBackgroundInteraction(.enabled(upThrough: .large))
+        }
+    }
+
+    private var liveMap: some View {
+        ZStack {
             MapCanvas(
                 mapScope: mapScope,
                 destination: viewModel.selectedDestination,
@@ -27,44 +109,43 @@ struct MapDashboardView: View {
             )
             .ignoresSafeArea()
 
-            VStack(alignment: .trailing, spacing: 12) {
-                if viewModel.isOffline {
-                    offlineBanner
-                        .zIndex(1)
-                }
-
-                // Columna única de controles, como en Apple Maps: los botones
-                // nativos del mapa se enlazan a través de `mapScope`.
-                VStack(spacing: 0) {
-                    floatingSettingsButton
-                    Divider().frame(width: 28)
-                    MapStyleMenu(settings: viewModel.settings)
-                }
-                .modifier(GlassSurfaceModifier(cornerRadius: 22))
-
-                VStack(spacing: 10) {
-                    MapUserLocationButton(scope: mapScope)
-                    MapPitchToggle(scope: mapScope)
-                    MapCompass(scope: mapScope)
-                }
-                .buttonBorderShape(.circle)
+            if viewModel.settings.mapStyle.isImagery {
+                DuskOverlay()
+            } else if viewModel.settings.mapStyle == .cartoon {
+                // La barra de estado es blanca y este mapa es claro.
+                LinearGradient(colors: [.ink.opacity(0.75), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.16))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
             }
-            .padding(.top, 8)
-            .padding(.trailing, 12)
-            .animation(.busnapSpring, value: viewModel.isOffline)
         }
-        .mapScope(mapScope)
-        .onAppear { viewModel.onAppear() }
-        .sheet(isPresented: $viewModel.showSheet) {
-            BottomSheetContent(viewModel: viewModel)
-                .presentationDetents(
-                    viewModel.currentDetents,
-                    selection: $viewModel.selectedDetent
-                )
-                .presentationDragIndicator(.visible)
-                .interactiveDismissDisabled(true)
-                .presentationBackgroundInteraction(.enabled(upThrough: .large))
+    }
+
+    private var mapControls: some View {
+        VStack(alignment: .trailing, spacing: 12) {
+            if viewModel.isOffline {
+                offlineBanner
+                    .zIndex(1)
+            }
+
+            // Columna única de controles, como en Apple Maps: los botones
+            // nativos del mapa se enlazan a través de `mapScope`.
+            VStack(spacing: 0) {
+                floatingSettingsButton
+                Divider().frame(width: 28)
+                MapStyleMenu(settings: viewModel.settings)
+            }
+            .glassSurface(cornerRadius: 22)
+
+            VStack(spacing: 10) {
+                MapUserLocationButton(scope: mapScope)
+                MapPitchToggle(scope: mapScope)
+                MapCompass(scope: mapScope)
+            }
+            .buttonBorderShape(.circle)
         }
+        .padding(.top, 8)
+        .padding(.trailing, 12)
+        .animation(.busnapSpring, value: viewModel.isOffline)
     }
 
     private var floatingSettingsButton: some View {
@@ -82,17 +163,10 @@ struct MapDashboardView: View {
     }
 
     private var offlineBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi.slash")
-                .symbolRenderingMode(.multicolor)
-            Text("Sin conexión. La alarma sigue activa; el tiempo estimado puede no actualizarse.")
-                .font(.footnote)
-                .fontWeight(.medium)
-        }
-        .padding(10)
-        .frame(maxWidth: 280, alignment: .leading)
-        .themeCard(cornerRadius: 14)
-        .transition(.move(edge: .top).combined(with: .opacity))
+        NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
+                     message: "La alarma sigue activa. El tiempo estimado puede no actualizarse.",
+                     surface: .map)
+            .frame(maxWidth: 300)
     }
 }
 
@@ -166,6 +240,8 @@ struct MapAppearance: Equatable {
             return .hybrid(elevation: elevation, pointsOfInterest: pointsOfInterest, showsTraffic: showsTraffic)
         case .satellite:
             return .imagery(elevation: elevation)
+        case .cartoon:
+            return .standard(elevation: elevation, pointsOfInterest: pointsOfInterest, showsTraffic: showsTraffic)
         }
     }
 }
@@ -188,19 +264,49 @@ private struct MapCanvas: View {
     let onTap: (CLLocationCoordinate2D) -> Void
     let onRegionChange: (MKCoordinateRegion) -> Void
 
-    @State private var cameraPosition: MapCameraPosition = .userLocation(fallback: .automatic)
+    /// Centro de Mérida, mientras no se conoce la ubicación.
+    private static let merida = CLLocationCoordinate2D(latitude: 20.9674, longitude: -89.6237)
 
-    private var accent: Color { AppConstants.Colors.primaryAccent }
+    @State private var cameraPosition: MapCameraPosition = .userLocation(
+        fallback: .camera(MapCamera(centerCoordinate: merida, distance: 6_000, pitch: 55)))
+    @State private var hasTilted = false
+    /// Orientación de la cámara, para que el autobús apunte a la calle correcta.
+    @State private var cameraHeading: CLLocationDirection = 0
+    @State private var cameraPitch: Double = 0
+
+    private var isCartoon: Bool { appearance.style == .cartoon }
+
+    private var accent: Color {
+        if isCartoon { return .cartoonRed }
+        return appearance.style.isImagery ? .dusk : AppConstants.Colors.primaryAccent
+    }
 
     var body: some View {
         MapReader { proxy in
             Map(position: $cameraPosition, scope: mapScope) {
-                UserAnnotation()
+                if isTripActive {
+                    // Durante el viaje eres un autobús que gira con tu rumbo.
+                    UserAnnotation { userLocation in
+                        VehicleMarker(angle: VehicleMarker.screenAngle(course: userLocation.location?.course,
+                                                                       speed: userLocation.location?.speed,
+                                                                       cameraHeading: cameraHeading),
+                                      pitch: cameraPitch)
+                    }
+                } else {
+                    UserAnnotation()
+                }
 
                 if routePath.count > 1 {
+                    if isCartoon {
+                        MapPolyline(coordinates: routePath.map(\.coordinate))
+                            .stroke(Color.ink, style: StrokeStyle(lineWidth: 15, lineCap: .round, lineJoin: .round))
+                    } else if appearance.style.isImagery {
+                        MapPolyline(coordinates: routePath.map(\.coordinate))
+                            .stroke(.white, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+                    }
                     MapPolyline(coordinates: routePath.map(\.coordinate))
-                        .stroke(accent.opacity(0.85),
-                                style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                        .stroke(accent,
+                                style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
                 }
 
                 if let destination {
@@ -216,6 +322,10 @@ private struct MapCanvas: View {
                 }
             }
             .mapStyle(appearance.mapStyle)
+            // Con los valores neutros no se aplica ningún filtro.
+            .saturation(isCartoon ? 1.9 : 1)
+            .contrast(isCartoon ? 1.12 : 1)
+            .transformEnvironment(\.colorScheme) { if isCartoon { $0 = .light } }
             .onTapGesture { position in
                 guard let coordinate = proxy.convert(position, from: .local) else { return }
                 onTap(coordinate)
@@ -226,6 +336,9 @@ private struct MapCanvas: View {
             }
             .onMapCameraChange(frequency: .onEnd) { context in
                 onRegionChange(context.region)
+                cameraHeading = context.camera.heading
+                cameraPitch = context.camera.pitch
+                tiltOnce(context.camera)
             }
             .onChange(of: routePath) { _, newPath in
                 guard !isTripActive || !followsUser else { return }
@@ -247,15 +360,30 @@ private struct MapCanvas: View {
         }
     }
 
+    /// Al encontrar al usuario, inclina la cámara una vez. Después manda él.
+    private func tiltOnce(_ camera: MapCamera) {
+        guard !hasTilted, appearance.realisticElevation, cameraPosition.followsUserLocation, destination == nil else { return }
+        let center = CLLocation(latitude: camera.centerCoordinate.latitude, longitude: camera.centerCoordinate.longitude)
+        let fallback = CLLocation(latitude: Self.merida.latitude, longitude: Self.merida.longitude)
+        guard center.distance(from: fallback) > 50 else { return }
+        hasTilted = true
+        withAnimation(.easeInOut(duration: 1)) {
+            cameraPosition = .camera(MapCamera(centerCoordinate: camera.centerCoordinate, distance: 3_200, pitch: 55))
+        }
+    }
+
     /// Encuadra la ruta completa dejando margen para la hoja inferior.
     private func frame(_ path: [RouteCoordinate]) {
         guard path.count > 1 else { return }
         let rect = path.reduce(MKMapRect.null) { partial, point in
             partial.union(MKMapRect(origin: MKMapPoint(point.coordinate), size: MKMapSize(width: 1, height: 1)))
         }
-        let padded = rect.insetBy(dx: -rect.size.width * 0.3, dy: -rect.size.height * 0.3)
-        // Desplazamos hacia abajo para que la ruta quede por encima de la hoja.
-        let shifted = padded.offsetBy(dx: 0, dy: padded.size.height * 0.35)
+        // Rectángulo con la proporción de la pantalla: la ruta ocupa la franja
+        // superior, que es la que deja libre la hoja.
+        let aspect = 2.17
+        let height = max(rect.height / 0.15, rect.width / 0.6 * aspect, 4_000)
+        let size = MKMapSize(width: height / aspect, height: height)
+        let shifted = MKMapRect(origin: MKMapPoint(x: rect.midX - size.width / 2, y: rect.midY - height * 0.16), size: size)
         withAnimation(.easeInOut(duration: 0.8)) {
             cameraPosition = .rect(shifted)
         }

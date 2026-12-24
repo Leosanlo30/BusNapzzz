@@ -23,6 +23,7 @@ final class MockLocationManager: LocationManaging {
 
     private var locationHandler: ((CLLocation) -> Void)?
     private var authorizationHandler: ((LocationPermissionState) -> Void)?
+    private var failureHandler: (() -> Void)?
 
     init(initialState: LocationPermissionState = .notDetermined) {
         self.permissionState = initialState
@@ -48,6 +49,10 @@ final class MockLocationManager: LocationManaging {
         authorizationHandler = handler
     }
 
+    func setFailureHandler(_ handler: @escaping () -> Void) {
+        failureHandler = handler
+    }
+
     func startTracking(to coordinate: CLLocationCoordinate2D) {
         isTracking = true
         trackingDestination = coordinate
@@ -68,8 +73,15 @@ final class MockLocationManager: LocationManaging {
     }
 
     /// Simula una lectura de GPS a `distance` metros del destino.
-    func simulateLocation(distanceToDestination distance: CLLocationDistance) {
+    func simulateLocation(distanceToDestination distance: CLLocationDistance, speed: CLLocationSpeed = -1) {
         distanceToDestination = distance
-        locationHandler?(CLLocation(latitude: 21.0, longitude: -89.6))
+        locationHandler?(CLLocation(coordinate: CLLocationCoordinate2D(latitude: 21.0, longitude: -89.6),
+                                    altitude: 0, horizontalAccuracy: 10, verticalAccuracy: 10,
+                                    course: -1, speed: speed, timestamp: .now))
+    }
+
+    /// Simula que iOS no consigue ubicación (`kCLErrorLocationUnknown`).
+    func simulateFailure() {
+        failureHandler?()
     }
 }

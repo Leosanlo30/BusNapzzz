@@ -12,8 +12,24 @@ import UserNotifications
 /// Gestor principal del sistema de notificaciones nativo de iOS.
 final class NotificationManager: NotificationScheduling, @unchecked Sendable {
 
+    /// Categoría y acciones de "Pide tu parada" (B17).
+    nonisolated static let stopRequestCategory = "BusNap.StopRequest"
+    nonisolated static let stopRequestedAction = "BusNap.StopRequested"
+    nonisolated static let openAction = "BusNap.Open"
+
     private let notificationCenter = UNUserNotificationCenter.current()
     private let alarmIdentifier = "BusNap.WakeUpAlarm"
+    nonisolated static let backupIdentifier = "BusNap.Backup"
+    private let gpsLostIdentifier = "BusNap.GPSLost"
+
+    /// Registra las acciones de los avisos. Llamar al arrancar la app.
+    nonisolated static func registerCategories() {
+        let stopRequested = UNNotificationAction(identifier: stopRequestedAction, title: "Ya la pedí")
+        let open = UNNotificationAction(identifier: openAction, title: "Abrir", options: [.foreground])
+        let category = UNNotificationCategory(identifier: stopRequestCategory,
+                                              actions: [stopRequested, open], intentIdentifiers: [])
+        UNUserNotificationCenter.current().setNotificationCategories([category])
+    }
 
     /// Solicita al sistema operativo los permisos para sonido y alertas.
     func requestAuthorization() async throws -> Bool {
@@ -37,7 +53,7 @@ final class NotificationManager: NotificationScheduling, @unchecked Sendable {
     }
 
     /// Dispara la alarma con prioridad máxima y sonido personalizado.
-    func scheduleWakeUpAlarm(title: String, body: String, soundName: String = "alarm") async throws {
+    func scheduleWakeUpAlarm(title: String, body: String, soundName: String?) async throws {
         // Evitamos notificaciones duplicadas en cola
         cancelPendingAlarms()
 
@@ -47,7 +63,8 @@ final class NotificationManager: NotificationScheduling, @unchecked Sendable {
         // Permite atravesar modos de concentración si el usuario lo autoriza en iOS.
         content.interruptionLevel = .timeSensitive
         // iOS buscará este archivo exactamente con este nombre dentro del bundle principal.
-        content.sound = UNNotificationSound(named: UNNotificationSoundName("\(soundName).mp3"))
+        // Sin tono (alarma silenciosa), el aviso aparece y enciende la pantalla, pero no suena.
+        content.sound = soundName.map { UNNotificationSound(named: UNNotificationSoundName("\($0).mp3")) }
 
         // La geocerca ya hizo el cálculo de tiempo/espacio: disparamos casi de inmediato.
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1.0, repeats: false)
@@ -55,6 +72,57 @@ final class NotificationManager: NotificationScheduling, @unchecked Sendable {
 
         try await notificationCenter.add(request)
         Log.notifications.info("Alarma programada")
+    }
+
+    func scheduleStopRequest(title: String, body: String, playsSound: Bool) async throws {
+        cancelPendingAlarms()
+
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.interruptionLevel = .timeSensitive
+        content.categoryIdentifier = Self.stopRequestCategory
+        // Sonido corto del sistema, no el tono de alarma: la persona está despierta.
+        content.sound = playsSound ? .default : nil
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1.0, repeats: false)
+        let request = UNNotificationRequest(identifier: alarmIdentifier, content: content, trigger: trigger)
+        try await notificationCenter.add(request)
+        Log.notifications.info("Aviso 'Pide tu parada' programado")
+    }
+
+    func scheduleBackupAlarm(title: String, body: String, soundName: String?, after delay: TimeInterval) async throws {
+        cancelBackupAlarm()
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.interruptionLevel = .timeSensitive
+        content.sound = soundName.map { UNNotificationSound(named: UNNotificationSoundName("\($0).mp3")) }
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, delay), repeats: false)
+        try await notificationCenter.add(UNNotificationRequest(identifier: Self.backupIdentifier,
+                                                               content: content, trigger: trigger))
+        Log.notifications.info("Respaldo programado en \(Int(delay)) s")
+    }
+
+    func cancelBackupAlarm() {
+        notificationCenter.removePendingNotificationRequests(withIdentifiers: [Self.backupIdentifier])
+        notificationCenter.removeDeliveredNotifications(withIdentifiers: [Self.backupIdentifier])
+    }
+
+    func scheduleGPSLostNotice(title: String, body: String) async throws {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.interruptionLevel = .active
+        content.sound = nil
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        try await notificationCenter.add(UNNotificationRequest(identifier: gpsLostIdentifier,
+                                                               content: content, trigger: trigger))
+    }
+
+    func removeGPSLostNotice() {
+        notificationCenter.removePendingNotificationRequests(withIdentifiers: [gpsLostIdentifier])
+        notificationCenter.removeDeliveredNotifications(withIdentifiers: [gpsLostIdentifier])
     }
 
     /// Elimina las alertas pendientes o que ya se entregaron en el Centro de Notificaciones.

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Ruedas -->
+  <rect x="338" y="700" width="92" height="118" rx="30" fill="#7FA6E8"/>
+  <rect x="594" y="700" width="92" height="118" rx="30" fill="#7FA6E8"/>
+  <!-- Carrocería -->
+  <rect x="282" y="226" width="460" height="530" rx="96" fill="#9CC2FF"/>
+  <!-- Letrero de ruta -->
+  <rect x="402" y="258" width="220" height="40" rx="14" fill="#0B1530"/>
+  <!-- Parabrisas de noche con la luna -->
+  <rect x="330" y="324" width="364" height="232" rx="44" fill="#0B1530"/>
+  <circle cx="600" cy="430" r="62" fill="#9CC2FF"/>
+  <circle cx="628" cy="408" r="56" fill="#0B1530"/>
+  <!-- Defensa -->
+  <rect x="352" y="676" width="320" height="22" rx="11" fill="#0B1530" opacity="0.35"/>
+</svg>

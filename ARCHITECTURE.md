@@ -8,7 +8,7 @@ BusNap follows a strict **Model–View–ViewModel** pattern with `@Observable` 
 ┌──────────────────────────────────────────────────────┐
 │  View Layer (SwiftUI)                                 │
 │  MapDashboardView → DestinationMapView               │
-│  BottomSheetContent, SettingsView                     │
+│  BottomSheetContent, TripView, SettingsView           │
 │  Reads @Bindable var viewModel                        │
 └──────────────┬───────────────────────────────────────┘
                │  observation / bindings
@@ -23,7 +23,7 @@ BusNap follows a strict **Model–View–ViewModel** pattern with `@Observable` 
        ▼                      ▼
 ┌──────────────┐   ┌──────────────────────────┐
 │ Services     │   │ Core Layer                │
-│ GeoJSON      │   │ TripEngine (state machine)│
+│ StopDirectory│   │ TripEngine (state machine)│
 │ Location     │   │ GeofenceMonitor           │
 │ Routing/ETA  │   │ NotificationManager       │
 │ Network      │   │                           │
@@ -40,28 +40,15 @@ BusNap follows a strict **Model–View–ViewModel** pattern with `@Observable` 
 
 ## Core Service Interactions
 
-### 1. GeoJSON → BusStop Pipeline
+### Trip screen
 
-```
-GeoJSON file (bundle)
-       │
-       ▼
-GeoJSONManager.loadParaderos(from:)
-       │  Decodes FeatureCollection → ParaderoFeature[]
-       │  Maps each to BusStop { id, name, coordinate, routeNames }
-       ▼
-MapDashboardViewModel.busStops
-       │
-       ├── filteredBusStops  (applies searchText + route filter)
-       ├── stopsInSight      (applies MKCoordinateRegion bounding-box)
-       └── searchSuggestions (merges routes + stops + favorites)
-```
+`MapDashboardView` shows one of two layers. While choosing and preparing, it shows `MapCanvas` and the sheet. While a trip is active or has arrived, it removes both and shows `TripBackdrop` and `TripView`. `TripBackdrop` renders one `MKMapSnapshotter` image per trip, draws the route on it, and then only moves the bus marker with `snapshot.point(for:)`. If the snapshot fails (offline), a plain background remains.
 
-The `GeoJSONManager` is a `static let shared` singleton. It exposes two parsers:
-- `loadParaderos(from:)` — Handles the flat `PARADEROS_MERIDA.geojson` format with `name`, `ref`, `operator`, `public_transport` fields.
-- `loadBusStops(from:)` — Handles the nested `RUTAS_Merida.geojson` format with `@relations` containing route names.
+### 1. Bus stop search
 
-Both use private, file-scoped `Decodable` structs (`ParaderoCollection`, `FeatureCollection`, etc.) that are never exposed outside the manager.
+`StopDirectory` is an `actor` that loads `paradas_merida.json` on the first query, off the main thread. It matches every typed word against stop name, number and routes, and ranks by proximity to the visible map. `MapDashboardViewModel` merges its results into `searchSuggestions`, between favorites and MapKit results, and snaps map taps within 35 m to the nearest stop. `CoordinateParser` turns a pasted "lat, lng" pair into an exact point.
+
+The JSON is generated from `Data/*.geojson` by `Data/build_stops.py`.
 
 ### 2. AdaptiveLocationManager
 
