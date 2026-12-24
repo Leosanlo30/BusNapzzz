@@ -18,7 +18,7 @@ struct TripStripView: View {
             let width = proxy.size.width
             let marker: CGFloat = 22
             ZStack(alignment: .leading) {
-                Capsule().fill(Color(uiColor: .systemGray3)).frame(height: 4)
+                Capsule().fill(Color.track).frame(height: 4)
                 Capsule().fill(Color.choice).frame(width: max(4, width * progress), height: 4)
                 symbol("bell.fill", foreground: .night, background: .sunrise)
                     .offset(x: (width - marker) * alarmMark)

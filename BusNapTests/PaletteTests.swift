@@ -27,7 +27,8 @@ struct PaletteTests {
     func readable(_ option: PaletteOption) {
         let p = PaletteValues.values(for: option)
         let sheet = p.sheet ?? Tone(0x1C1C1E, 0xFFFFFF)
-        for side in [\Tone.dark, \Tone.light] {
+        // En las hojas de color pleno el lado claro solo pinta los controles sobre el mapa claro.
+        for side in p.isImmersive ? [\Tone.dark] : [\Tone.dark, \Tone.light] {
             #expect(Self.contrast(p.onAction[keyPath: side], p.action[keyPath: side]) >= 4.5)
             #expect(Self.contrast(p.onChoice[keyPath: side], p.choice[keyPath: side]) >= 4.5)
             for text in [p.link, p.wake, p.safe, p.danger, p.muted] {
@@ -42,6 +43,22 @@ struct PaletteTests {
             #expect(Self.contrast(p.night, sky) >= 7)
         }
         #expect(Self.contrast(p.moonlight, p.night) >= 7)
+        if let ink = p.wakeInk { #expect(Self.contrast(ink, p.sunrise) >= 7) }
+    }
+
+    @Test("El cielo deja leer a cualquier hora", arguments: SkyPhase.allCases)
+    func skyIsReadable(_ phase: SkyPhase) {
+        let p = PaletteValues.values(for: .cielo)
+        for stop in phase.stops {
+            for text in [0xFFFFFF, p.muted.dark, p.wake.dark, p.safe.dark, p.danger.dark] {
+                #expect(Self.contrast(text, stop) >= 4.5)
+            }
+        }
+    }
+
+    @Test("Cada hora tiene su cielo", arguments: [(4, SkyPhase.noche), (6, .amanecer), (12, .dia), (18, .atardecer), (20, .noche)])
+    func skyByHour(_ hour: Int, _ phase: SkyPhase) {
+        #expect(SkyPhase.at(hour: hour) == phase)
     }
 }
 

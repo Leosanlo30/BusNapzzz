@@ -15,16 +15,16 @@
 
 import SwiftUI
 
-/// Las propuestas de color. En DEBUG se elige con `-paleta luna`, `henequen` o `farol`.
+/// Las propuestas de color. En DEBUG se elige con `-paleta cobalto`, `cielo` o `faros`.
 nonisolated enum PaletteOption: String, CaseIterable, Sendable {
     /// Los colores de siempre.
     case actual
-    /// La noche del ícono: la luna en el parabrisas, con fondos teñidos de azul.
-    case luna
-    /// El verde de la penca y el color crudo del sosquil, la fibra de las haciendas.
-    case henequen
-    /// Paseo de Montejo de noche: piedra, y una sola luz de farol. Solo la alarma tiene color.
-    case farol
+    /// El azul del ícono llena la hoja; la luna es el botón y los faros, la hora.
+    case cobalto
+    /// La hoja es el cielo a la hora que viajas: día, atardecer, noche o amanecer.
+    case cielo
+    /// Hoja limpia y un bloque del amarillo de los faros con la hora en que despiertas.
+    case faros
 
     static let current: PaletteOption = {
         #if DEBUG
@@ -80,6 +80,12 @@ nonisolated struct PaletteValues: Sendable {
     var morning: Int
     var day: Int
     var moonCream: Int
+    /// La hoja lleva color pleno en los dos temas: su texto siempre es claro.
+    var isImmersive = false
+    /// Degradado de la hoja, de arriba abajo.
+    var sky: [Int]?
+    /// Tinta sobre el bloque `sunrise` que envuelve la hora. `nil`: la hora va suelta.
+    var wakeInk: Int?
 
     static let current = values(for: .current)
 
@@ -94,33 +100,64 @@ nonisolated struct PaletteValues: Sendable {
                           night: 0x0B1530, nightMid: 0x122652, moonlight: 0x9CC2FF,
                           sunrise: 0xFFC46B, sunriseDeep: 0xFF9F5A, morning: 0xFFD89D, day: 0xFFF6E8,
                           moonCream: 0xFDF6E0)
-        case .luna:
-            PaletteValues(sheet: Tone(0x0E1628, 0xF6F7FB), card: Tone(0x1A2540, 0xE6EAF4), muted: Tone(0xA7B0C6, 0x525C75),
-                          action: Tone(0xFDF6E0, 0x0B1530), onAction: Tone(0x0B1530, 0xFDF6E0),
-                          choice: Tone(0x5074B8, 0x2456C7), onChoice: Tone(0xFFFFFF, 0xFFFFFF),
-                          link: Tone(0x9CC2FF, 0x2456C7), wake: Tone(0xFFC46B, 0x8A4B00),
-                          safe: Tone(0x7FD3A8, 0x1C7A4A), danger: Tone(0xFF8A7A, 0xB3261E),
-                          night: 0x0B1530, nightMid: 0x122652, moonlight: 0x9CC2FF,
+        case .cobalto:
+            PaletteValues(sheet: Tone(0x2C46D8, 0x2C46D8), card: Tone(0x2036B5, 0x2036B5), muted: Tone(0xD3DAFF, 0xD3DAFF),
+                          action: Tone(0xFDF6E0, 0xFDF6E0), onAction: Tone(0x14104A, 0x14104A),
+                          choice: Tone(0x9DB0FF, 0x9DB0FF), onChoice: Tone(0x100D3A, 0x100D3A),
+                          link: Tone(0xDCE2FF, 0x2C46D8), wake: Tone(0xFFD071, 0xFFD071),
+                          safe: Tone(0xA8F0C8, 0x1C7A4A), danger: Tone(0xFFD0C8, 0xB3261E),
+                          night: 0x100D3A, nightMid: 0x2C46D8, moonlight: 0x9DB0FF,
+                          sunrise: 0xFFC24D, sunriseDeep: 0xFFA63D, morning: 0xFFD98F, day: 0xFDF6E0,
+                          moonCream: 0xFDF6E0, isImmersive: true)
+        case .cielo:
+            PaletteValues(sheet: Tone(SkyPhase.current.stops[1], SkyPhase.current.stops[1]), card: nil, muted: Tone(0xEEF1FF, 0xEEF1FF),
+                          action: Tone(0xFFFFFF, 0xFFFFFF), onAction: Tone(0x14104A, 0x14104A),
+                          choice: Tone(0xFFFFFF, 0xFFFFFF), onChoice: Tone(0x14104A, 0x14104A),
+                          link: Tone(0xDCE6FF, 0x1F4FA8), wake: Tone(0xFFE3A3, 0xFFE3A3),
+                          safe: Tone(0xD9FBE6, 0x1C7A4A), danger: Tone(0xFFE4DE, 0xB3261E),
+                          night: 0x0C1036, nightMid: 0x1D3A8F, moonlight: 0xB9CBFF,
                           sunrise: 0xFFC46B, sunriseDeep: 0xFF9F5A, morning: 0xFFD89D, day: 0xFFF6E8,
-                          moonCream: 0xFDF6E0)
-        case .henequen:
-            PaletteValues(sheet: Tone(0x0E1A16, 0xF5F7F2), card: Tone(0x1B2B25, 0xE4EAE1), muted: Tone(0xA3B5AB, 0x4E5F56),
-                          action: Tone(0xEADFBD, 0x173D2F), onAction: Tone(0x10201A, 0xF6F1DC),
-                          choice: Tone(0x437F64, 0x2C6B51), onChoice: Tone(0xFFFFFF, 0xFFFFFF),
-                          link: Tone(0x9BCDB0, 0x1F6148), wake: Tone(0xF4B942, 0x825200),
-                          safe: Tone(0x9BCDB0, 0x1F6148), danger: Tone(0xFF9582, 0xAE2A1C),
-                          night: 0x0A1712, nightMid: 0x143328, moonlight: 0xA9D8BC,
-                          sunrise: 0xF7C65B, sunriseDeep: 0xEFA63A, morning: 0xFBDD94, day: 0xFBF6E3,
-                          moonCream: 0xEADFBD)
-        case .farol:
-            PaletteValues(sheet: Tone(0x151412, 0xF7F6F3), card: Tone(0x262421, 0xE9E7E1), muted: Tone(0xB5AFA3, 0x5F5A50),
-                          action: Tone(0xF3EFE6, 0x1B1916), onAction: Tone(0x171512, 0xF7F6F3),
-                          choice: Tone(0x746D61, 0x57524A), onChoice: Tone(0xFFFFFF, 0xFFFFFF),
-                          link: Tone(0xE9E3D6, 0x3A362F), wake: Tone(0xFFB454, 0x8F4A00),
-                          safe: Tone(0xE9E3D6, 0x3A362F), danger: Tone(0xFF8F7D, 0xB3261E),
-                          night: 0x0F0E0C, nightMid: 0x24211C, moonlight: 0xEDE6D6,
-                          sunrise: 0xFFBF69, sunriseDeep: 0xF79A4B, morning: 0xFFD9A0, day: 0xFFF4E4,
-                          moonCream: 0xF3EFE6)
+                          moonCream: 0xFFFFFF, isImmersive: true, sky: SkyPhase.current.stops)
+        case .faros:
+            PaletteValues(sheet: Tone(0x111018, 0xFFFFFF), card: Tone(0x23212F, 0xEEEFF6), muted: Tone(0xB4B3C4, 0x555568),
+                          action: Tone(0x4562F2, 0x2C46D8), onAction: Tone(0xFFFFFF, 0xFFFFFF),
+                          choice: Tone(0xF1F0FA, 0x14104A), onChoice: Tone(0x14104A, 0xFFFFFF),
+                          link: Tone(0xA9B8FF, 0x2C46D8), wake: Tone(0xFFC24D, 0x8A4B00),
+                          safe: Tone(0x7FD3A8, 0x1C7A4A), danger: Tone(0xFF8A7A, 0xB3261E),
+                          night: 0x0D0B24, nightMid: 0x1C1A3E, moonlight: 0xA9B8FF,
+                          sunrise: 0xFFC24D, sunriseDeep: 0xFFB02E, morning: 0xFFD98F, day: 0xFDF6E0,
+                          moonCream: 0xFDF6E0, wakeInk: 0x14104A)
+        }
+    }
+}
+
+/// El cielo según la hora. Todas sus luces dejan leer texto blanco encima.
+nonisolated enum SkyPhase: String, CaseIterable, Sendable {
+    case amanecer, dia, atardecer, noche
+
+    static let current: SkyPhase = {
+        #if DEBUG
+        if let forced = UserDefaults.standard.string(forKey: "cielo").flatMap(SkyPhase.init) { return forced }
+        #endif
+        return at(hour: Calendar.current.component(.hour, from: .now))
+    }()
+
+    static func at(hour: Int) -> SkyPhase {
+        switch hour {
+        case 5..<8: .amanecer
+        case 8..<17: .dia
+        case 17..<20: .atardecer
+        default: .noche
+        }
+    }
+
+    /// De arriba abajo.
+    var stops: [Int] {
+        switch self {
+        case .amanecer: [0x1F4C86, 0x3E5A86, 0x8C5032]
+        case .dia: [0x0A5CA8, 0x0B63A8, 0x0A6B91]
+        case .atardecer: [0x1B2C66, 0x3F3A66, 0x9E4524]
+        case .noche: [0x0A0F33, 0x14226B, 0x23409E]
         }
     }
 }
@@ -168,7 +205,9 @@ nonisolated extension Color {
 
     /// Fondo de la hoja y de lo que va encima de ella.
     static let sheet = palette.sheet?.color ?? Color(uiColor: .systemBackground)
-    static let card = palette.card?.color ?? Color(uiColor: .secondarySystemFill)
+    static let card = palette.sky != nil ? Color.black.opacity(0.2) : palette.card?.color ?? Color(uiColor: .secondarySystemFill)
+    /// Riel de la tira del viaje.
+    static let track = palette.isImmersive ? Color.white.opacity(0.35) : Color(uiColor: .systemGray3)
 
     /// Ruta y autobús. Nombre heredado: antes era el ámbar del atardecer.
     static let dusk = moonlight

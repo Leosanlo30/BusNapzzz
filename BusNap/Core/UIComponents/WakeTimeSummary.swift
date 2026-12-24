@@ -22,6 +22,8 @@ struct WakeTimeSummary: View {
 
     @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 68
 
+    private var blockInk: Color? { PaletteValues.current.wakeInk.map { Color(uiColor: UIColor(hex: $0)) } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: 0) {
@@ -30,10 +32,11 @@ struct WakeTimeSummary: View {
                 figure
                 Text(alarm == nil ? "de llegar a \(place)" : "\(leadMinutes) min antes de llegar a \(place)")
                     .font(.subheadline)
-                    .foregroundStyle(Color.muted)
+                    .foregroundStyle(blockInk ?? .muted)
                     .lineLimit(1)
                     .contentTransition(.numericText())
             }
+            .wakeBlock()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenAlarm)
 
@@ -71,7 +74,7 @@ struct WakeTimeSummary: View {
             Text(parts.unit)
                 .font(.title3.weight(.semibold))
         }
-        .foregroundStyle(Color.wake)
+        .foregroundStyle(blockInk ?? .wake)
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         .redacted(reason: isLoading && alarm == nil ? .placeholder : [])
@@ -101,5 +104,20 @@ struct WakeTimeSummary: View {
             if run.dateField == .amPM { unit += piece } else { value += piece }
         }
         return (value.trimmingCharacters(in: .whitespacesAndNewlines), unit.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
+private extension View {
+    /// El bloque amarillo de los faros, solo en la paleta que lo pide.
+    @ViewBuilder func wakeBlock() -> some View {
+        if let ink = PaletteValues.current.wakeInk {
+            padding(.horizontal, Space.l)
+                .padding(.vertical, Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(Color(uiColor: UIColor(hex: ink)))
+                .background(Color.sunrise, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        } else {
+            self
+        }
     }
 }

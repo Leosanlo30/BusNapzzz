@@ -585,7 +585,15 @@ private struct SheetBackgroundModifier: ViewModifier {
     @Environment(ThemeManager.self) private var theme
 
     func body(content: Content) -> some View {
-        if theme.mode != .liquidGlass {
+        if PaletteValues.current.isImmersive {
+            content
+                .environment(\.colorScheme, .dark)
+                .presentationBackground {
+                    LinearGradient(colors: (PaletteValues.current.sky ?? []).map { Color(uiColor: UIColor(hex: $0)) }
+                                   + (PaletteValues.current.sky == nil ? [.sheet] : []),
+                                   startPoint: .top, endPoint: .bottom)
+                }
+        } else if theme.mode != .liquidGlass {
             content.presentationBackground(Color.sheet)
         } else if PaletteValues.current.sheet != nil {
             content.presentationBackground(Color.sheet.opacity(0.96))

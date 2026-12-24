@@ -185,7 +185,9 @@ final class MapDashboardViewModel {
     /// Altura compacta: barra de búsqueda + favoritos, o el resumen del viaje.
     static let compactDetent: PresentationDetent = .fraction(0.42)
     /// Altura para preparar el viaje.
-    static let setupDetent: PresentationDetent = .fraction(0.74)
+    static let setupDetent: PresentationDetent =
+        // El bloque de la hora necesita unos 30 pt más.
+        .fraction(PaletteValues.current.wakeInk == nil ? 0.74 : 0.785)
 
     var currentDetents: Set<PresentationDetent> {
         [Self.compactDetent, Self.setupDetent, .large]
