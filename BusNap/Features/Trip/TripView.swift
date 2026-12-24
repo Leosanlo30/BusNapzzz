@@ -293,7 +293,7 @@ struct TripView: View {
         }
         return hasArrived
             ? "Prepárate para bajar en \(destinationName)."
-            : "Te despierto unos \(viewModel.leadTime.minutes) min antes de \(destinationName), aunque la pantalla esté bloqueada."
+            : "Rumbo a \(destinationName)"
     }
 }
 
@@ -321,7 +321,8 @@ private struct TripStrip: View {
                     }
                     marker("bell.fill", foreground: .night, background: .sunrise)
                         .offset(x: position(viewModel.alarmProgressMark, in: width))
-                    marker("bus.fill", foreground: .night, background: .moonlight)
+                    marker(vehicle.symbol, foreground: .night, background: .moonlight,
+                           rotation: vehicle == .walker ? 90 : 0)
                         .offset(x: position(viewModel.tripProgress, in: width))
                 }
                 .frame(maxHeight: .infinity)
@@ -329,10 +330,13 @@ private struct TripStrip: View {
             .frame(height: 30)
 
             HStack {
-                Label("Suena unos \(viewModel.leadTime.minutes) min antes", systemImage: "bell.fill")
+                // Solo las horas: la campana y la bandera ya dicen qué es cada una.
+                Label(alarmText, systemImage: "bell.fill")
+                    .accessibilityLabel(viewModel.estimatedAlarm.map { "Te despierto a las \(time($0))" } ?? alarmText)
                 Spacer()
                 if let arrival = viewModel.estimatedArrival {
-                    Label("Llegas \(arrival.formatted(date: .omitted, time: .shortened))", systemImage: "flag.fill")
+                    Label(time(arrival), systemImage: "flag.fill")
+                        .accessibilityLabel("Llegas a las \(time(arrival))")
                 }
             }
             .font(.footnote.weight(.medium))
@@ -348,9 +352,22 @@ private struct TripStrip: View {
         (width - 30) * progress
     }
 
-    private func marker(_ icon: String, foreground: Color, background: Color) -> some View {
+    private var vehicle: VehicleKind { VehicleKind(viewModel.settings.travelMode) }
+
+    /// "10:03 p.m."; sin estimación todavía, cuántos minutos antes.
+    private var alarmText: String {
+        guard let alarm = viewModel.estimatedAlarm else { return "\(viewModel.leadTime.minutes) min antes" }
+        return time(alarm)
+    }
+
+    private func time(_ date: Date) -> String {
+        date.formatted(date: .omitted, time: .shortened)
+    }
+
+    private func marker(_ icon: String, foreground: Color, background: Color, rotation: Double = 0) -> some View {
         Image(systemName: icon)
             .font(.caption.weight(.bold))
+            .rotationEffect(.degrees(rotation))
             .foregroundStyle(foreground)
             .frame(width: 30, height: 30)
             .background(background, in: Circle())

@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <circle cx="378" cy="622" r="34" fill="#FFC46B"/>
-  <circle cx="646" cy="622" r="34" fill="#FFC46B"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><path fill="#ffc24d" d="M104 742L300 814Q322 822 322 846V862Q322 888 296 888H160Q104 888 104 832ZM920 742L724 814Q702 822 702 846V862Q702 888 728 888H864Q920 888 920 832Z"/></svg>

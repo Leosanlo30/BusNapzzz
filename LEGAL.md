@@ -31,7 +31,7 @@ Los archivos `PARADEROS_MERIDA.geojson` y `RUTAS_Merida.geojson` (de este solo s
 
 > Datos de paradas © colaboradores de OpenStreetMap, disponibles bajo la licencia ODbL. openstreetmap.org/copyright
 
-**b) Compartir igual (share-alike) para la base derivada.** `paradas_merida.json` es una base de datos derivada de OSM y se distribuye dentro de la app, así que debe ofrecerse también bajo ODbL. Una forma sencilla de cumplirlo: dejar el archivo (o `Data/build_stops.py`, que lo regenera) público en el repositorio, con una nota de que esos datos están bajo ODbL.
+**b) Compartir igual (share-alike) para la base derivada.** `paradas_merida.json` y `mapa_merida.bin` (el mapa sin conexión) son bases de datos derivadas de OSM y se distribuyen dentro de la app, así que deben ofrecerse también bajo ODbL. Una forma sencilla de cumplirlo: dejar el archivo (o `Data/build_stops.py` y `Data/build_map.py`, que los regeneran) público en el repositorio, con una nota de que esos datos están bajo ODbL.
 
 - La app en sí (el código y el diseño) **no** tiene que ser ODbL; puede tener la licencia que quieras.
 - Si mezclas datos de OSM con datos de otra fuente en la misma base, esa otra fuente debe ser compatible con ODbL.

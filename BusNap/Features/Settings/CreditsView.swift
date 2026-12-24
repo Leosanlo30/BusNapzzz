@@ -15,7 +15,7 @@ struct CreditsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("© colaboradores de OpenStreetMap")
                         .font(.headline)
-                    Text("Las paradas de Mérida y sus números de ruta provienen de OpenStreetMap y están disponibles bajo la licencia Open Database License (ODbL). La lista de paradas incluida en BusNap es una base derivada y se ofrece bajo la misma licencia.")
+                    Text("Las paradas de Mérida, sus números de ruta y el mapa sin conexión provienen de OpenStreetMap y están disponibles bajo la licencia Open Database License (ODbL). Los datos incluidos en BusNap son una base derivada y se ofrecen bajo la misma licencia.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -25,11 +25,11 @@ struct CreditsView: View {
                 link("Texto de la licencia ODbL", url: "https://opendatacommons.org/licenses/odbl/")
                 link("Reportar un error en el mapa", url: "https://www.openstreetmap.org/fixthemap")
             } header: {
-                Text("Paradas")
+                Text("Paradas y mapa sin conexión")
             }
 
             Section {
-                Text("El mapa, la búsqueda de lugares y los tiempos estimados usan Mapas de Apple. Sus avisos legales están en el enlace «Legal» del mapa.")
+                Text("Con internet, el mapa, la búsqueda de lugares y los tiempos estimados usan Mapas de Apple. Sus avisos legales están en el enlace «Legal» del mapa.")
                     .font(.subheadline)
             } header: {
                 Text("Mapas")

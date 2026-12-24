@@ -2,12 +2,13 @@
 //  VehicleMarker.swift
 //  BusNap
 //
-//  El autobús que te representa en el mapa durante el viaje.
+//  Lo que te representa en el mapa durante el viaje: el autobús, un coche o,
+//  a pie, la flecha de navegación de Apple.
 //
 //  Es un modelo 3D (SceneKit), pero no se renderiza en vivo: cada ángulo se
 //  dibuja una sola vez a una imagen y se guarda. Moverlo después cuesta lo
-//  mismo que mostrar una foto. Con el modo de ahorro de batería de iOS se
-//  usa un autobús plano en 2D y no se crea nada en 3D.
+//  mismo que mostrar una foto, así que se usa también con el modo de ahorro
+//  de batería. El vehículo plano en 2D queda solo por si el 3D no se puede dibujar.
 //
 
 import SwiftUI
@@ -15,9 +16,42 @@ import SceneKit
 import CoreLocation
 import Observation
 
+// MARK: - Kind
+
+/// La figura sigue a la forma de viajar elegida en Configuración.
+nonisolated enum VehicleKind: Equatable, Sendable {
+    case bus, car, walker
+
+    init(_ mode: TravelMode) {
+        switch mode {
+        case .transit: self = .bus
+        case .automobile: self = .car
+        case .walking: self = .walker
+        }
+    }
+
+    /// Símbolo para la tira del viaje. La flecha se gira para mirar a la derecha.
+    var symbol: String {
+        switch self {
+        case .bus: "bus.fill"
+        case .car: "car.fill"
+        case .walker: "location.north.fill"
+        }
+    }
+
+    var accessibilityName: String {
+        switch self {
+        case .bus: "Tu autobús"
+        case .car: "Tu coche"
+        case .walker: "Tu ubicación"
+        }
+    }
+}
+
 // MARK: - Marker
 
 struct VehicleMarker: View {
+    var kind: VehicleKind = .bus
     /// Hacia dónde apunta en pantalla, en grados (0 = arriba, sentido horario).
     /// `nil` si el GPS no da rumbo: se queda como estaba.
     let angle: Double?
@@ -27,7 +61,6 @@ struct VehicleMarker: View {
 
     @State private var lastAngle: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let power = PowerMonitor.shared
 
     var body: some View {
         let current = angle ?? lastAngle
@@ -38,21 +71,45 @@ struct VehicleMarker: View {
                 if let newAngle { lastAngle = newAngle }
             }
             .accessibilityElement()
-            .accessibilityLabel("Tu autobús")
+            .accessibilityLabel(kind.accessibilityName)
     }
 
     @ViewBuilder
     private func content(angle: Double) -> some View {
-        if !power.isLowPower, let sprite = BusSpriteRenderer.shared.sprite(heading: angle, pitch: pitch) {
+        if kind == .walker {
+            // Del tamaño del punto azul de Mapas, no del de un vehículo.
+            WalkerArrow(size: size * 0.38)
+                .rotationEffect(.degrees(angle))
+        } else if let sprite = BusSpriteRenderer.shared.sprite(kind: kind, heading: angle, pitch: pitch) {
             // La imagen está hecha cada 10°: el resto se gira en 2D (≤ 5°, no se nota).
             Image(uiImage: sprite.image)
                 .resizable()
                 .rotationEffect(.degrees(remainder(angle - sprite.heading, 360)))
+        } else if kind == .car {
+            FlatBus(windows: false)
+                .frame(width: size * 0.32, height: size * 0.56)
+                .rotationEffect(.degrees(angle))
         } else {
             FlatBus()
                 .frame(width: size * 0.36, height: size * 0.78)
                 .rotationEffect(.degrees(angle))
         }
+    }
+}
+
+// MARK: - A pie
+
+/// La flecha de navegación de Apple (`location.north.fill`) sobre un círculo
+/// blanco, como en Mapas. No hay figura de persona: la flecha dice hacia dónde vas.
+private struct WalkerArrow: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: "location.north.fill")
+            .font(.system(size: size * 0.5, weight: .bold))
+            .foregroundStyle(AppConstants.Colors.primaryAccent)
+            .frame(width: size, height: size)
+            .background(Circle().fill(.white).shadow(color: .black.opacity(0.35), radius: 3, y: 2))
     }
 }
 
@@ -67,8 +124,11 @@ extension VehicleMarker {
 
 // MARK: - Flat fallback
 
-/// Autobús visto desde arriba, en 2D. Para el modo de ahorro de batería.
+/// Vehículo visto desde arriba, en 2D. Solo si el 3D no se puede dibujar.
+/// Sin claraboya es un coche.
 private struct FlatBus: View {
+    var windows = true
+
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
@@ -83,30 +143,11 @@ private struct FlatBus: View {
                     .padding(.top, h * 0.05)
                 // Techo.
                 RoundedRectangle(cornerRadius: w * 0.14, style: .continuous)
-                    .fill(.white.opacity(0.55))
-                    .frame(width: w * 0.5, height: h * 0.5)
+                    .fill(.white.opacity(windows ? 0.55 : 0.3))
+                    .frame(width: w * 0.5, height: h * (windows ? 0.5 : 0.36))
                     .padding(.top, h * 0.32)
             }
             .overlay(RoundedRectangle(cornerRadius: w * 0.3, style: .continuous).stroke(Color.night, lineWidth: 1.5))
-        }
-    }
-}
-
-// MARK: - Power
-
-/// Sigue el modo de ahorro de batería de iOS.
-@MainActor
-@Observable
-final class PowerMonitor {
-    static let shared = PowerMonitor()
-
-    private(set) var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-
-    private init() {
-        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                PowerMonitor.shared.isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-            }
         }
     }
 }
@@ -126,6 +167,7 @@ final class BusSpriteRenderer {
     }
 
     private struct Key: Hashable {
+        let kind: VehicleKind
         let heading: Int
         let pitch: Int
     }
@@ -138,6 +180,7 @@ final class BusSpriteRenderer {
     private var cache: [Key: Sprite] = [:]
     private let scene = SCNScene()
     private let bus = BusSpriteRenderer.makeBus()
+    private let car = BusSpriteRenderer.makeCar()
     private let pivot = SCNNode()
     private lazy var renderer: SCNRenderer? = {
         guard let device = MTLCreateSystemDefaultDevice() else { return nil }
@@ -150,19 +193,24 @@ final class BusSpriteRenderer {
     private init() {
         scene.background.contents = UIColor.clear
         scene.rootNode.addChildNode(bus)
+        scene.rootNode.addChildNode(car)
         setUpCamera()
         setUpLights()
     }
 
-    func sprite(heading: Double, pitch: Double) -> Sprite? {
+    func sprite(kind: VehicleKind = .bus, heading: Double, pitch: Double) -> Sprite? {
+        guard kind != .walker else { return nil }
         let step = Double(Self.headingStep)
         let h = ((Int((heading / step).rounded()) * Self.headingStep) % 360 + 360) % 360
         let p = min(60, max(0, Int((pitch / Double(Self.pitchStep)).rounded()) * Self.pitchStep))
-        let key = Key(heading: h, pitch: p)
+        let key = Key(kind: kind, heading: h, pitch: p)
         if let cached = cache[key] { return cached }
         guard let renderer else { return nil }
 
-        bus.eulerAngles.y = -Float(h) * .pi / 180
+        let model = kind == .car ? car : bus
+        bus.isHidden = model !== bus
+        car.isHidden = model !== car
+        model.eulerAngles.y = -Float(h) * .pi / 180
         // 90° de elevación = vista desde arriba; el mapa inclinado la baja.
         pivot.eulerAngles.x = -Float(90 - p) * .pi / 180
         let size = CGSize(width: Self.pixelSize, height: Self.pixelSize)
@@ -275,6 +323,55 @@ final class BusSpriteRenderer {
         }
         return bus
     }
+
+    /// Coche compacto, frente hacia -Z. Agrandado para leerse en el mapa,
+    /// un poco más chico que el autobús.
+    private static func makeCar() -> SCNNode {
+        let car = SCNNode()
+        let moonlight = UIColor(Color.moonlight)
+        let night = UIColor(Color.night)
+        let sunrise = UIColor(Color.sunrise)
+
+        func box(_ w: CGFloat, _ h: CGFloat, _ l: CGFloat, chamfer: CGFloat, color: UIColor,
+                 at position: SCNVector3, glow: Bool = false) {
+            let geometry = SCNBox(width: w, height: h, length: l, chamferRadius: chamfer)
+            let material = SCNMaterial()
+            material.diffuse.contents = color
+            material.lightingModel = .blinn
+            material.specular.contents = UIColor.white.withAlphaComponent(0.3)
+            if glow { material.emission.contents = color }
+            geometry.materials = [material]
+            let node = SCNNode(geometry: geometry)
+            node.position = position
+            car.addChildNode(node)
+        }
+
+        for x: Float in [-0.85, 0.85] {
+            for z: Float in [-1.35, 1.35] {
+                let wheel = SCNCylinder(radius: 0.34, height: 0.26)
+                wheel.firstMaterial?.diffuse.contents = UIColor(red: 0.10, green: 0.13, blue: 0.20, alpha: 1)
+                let node = SCNNode(geometry: wheel)
+                node.eulerAngles.z = .pi / 2
+                node.position = SCNVector3(x, 0.34, z)
+                car.addChildNode(node)
+            }
+        }
+        // Carrocería baja con cofre y cajuela.
+        box(1.8, 0.7, 4.3, chamfer: 0.32, color: moonlight, at: SCNVector3(0, 0.7, 0))
+        // Cabina: vidrios de noche y techo claro encima.
+        box(1.56, 0.62, 2.1, chamfer: 0.28, color: night, at: SCNVector3(0, 1.3, 0.25))
+        box(1.42, 0.1, 1.5, chamfer: 0.05, color: UIColor(red: 0.71, green: 0.82, blue: 1, alpha: 1),
+            at: SCNVector3(0, 1.64, 0.3))
+        // Faros ámbar al frente; calaveras atrás.
+        for x: Float in [-0.6, 0.6] {
+            box(0.42, 0.16, 0.08, chamfer: 0.05, color: sunrise, at: SCNVector3(x, 0.82, -2.16), glow: true)
+            box(0.38, 0.16, 0.08, chamfer: 0.05, color: UIColor(red: 0.85, green: 0.15, blue: 0.2, alpha: 1),
+                at: SCNVector3(x, 0.86, 2.16), glow: true)
+        }
+        car.scale = SCNVector3(1.9, 1.9, 1.9)
+        car.isHidden = true
+        return car
+    }
 }
 
 #Preview {
@@ -282,6 +379,8 @@ final class BusSpriteRenderer {
         VehicleMarker(angle: 0)
         VehicleMarker(angle: 45, pitch: 45)
         VehicleMarker(angle: 120, pitch: 30)
+        VehicleMarker(kind: .car, angle: 45, pitch: 45)
+        VehicleMarker(kind: .walker, angle: 45)
     }
     .padding(40)
     .background(Color.night)

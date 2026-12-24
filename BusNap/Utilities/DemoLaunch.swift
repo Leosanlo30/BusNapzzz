@@ -14,6 +14,10 @@
 //  `-demo missed` muestra "Te pasaste" (B18); `-demo milestone`, una llegada con hito (B10).
 //  `-demo settings` abre Ajustes con 5 h 12 min de viaje (B10).
 //  `-demo setup` guarda solo Casa, usada a esta hora: "¿Vas a Casa?" (B13) y 1 de 3 (B9).
+//  `-demo widgettip` muestra cómo poner el widget (B21).
+//  `-demo ride` inicia "Simular viaje": la ruta real de San Juan a Paseo de Montejo.
+//  `-demo loading` muestra la pantalla de carga; las demás demos se la saltan.
+//  `-busnap.map.alwaysOffline YES` abre con el mapa sin conexión, con cualquier demo.
 //  `-demo edit` muestra "Mis viajes" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
 
@@ -52,6 +56,24 @@ enum DemoLaunch {
                 viewModel.saveFavorite(icon: "house.fill")
                 viewModel.clearDestination()
             }
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.selectedDetent = .large
+            return
+        }
+        if mode == "ride" {
+            try? await Task.sleep(for: .seconds(1.5))
+            // Si se restauró el viaje de la corrida anterior, se empieza de cero.
+            if viewModel.isTripActive { viewModel.cancelTrip() }
+            viewModel.simulateRide()
+            return
+        }
+        if mode == "widgettip" {
+            seedFavorites(viewModel)
+            let history = UserDefaultsTripHistory()
+            if let casa = viewModel.savedFavorites.first, history.starts(for: casa).count < 3 {
+                for day in [1.0, 2, 4] { history.recordStart(.now.addingTimeInterval(-day * 86_400), for: casa) }
+            }
+            viewModel.settings.widgetTipDone = false
             try? await Task.sleep(for: .seconds(1))
             viewModel.selectedDetent = .large
             return

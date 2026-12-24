@@ -17,12 +17,17 @@ struct TripBackdrop: View {
     let userCoordinate: CLLocationCoordinate2D?
     let style: MapStyleOption
     let hasArrived: Bool
+    var usesOfflineMap = false
+    var vehicle: VehicleKind = .bus
 
     @State private var rendered: Rendered?
 
     private struct Rendered {
         let image: UIImage
-        let snapshot: MKMapSnapshotter.Snapshot
+        /// De coordenadas a puntos de la imagen, venga de Apple o del mapa incluido.
+        let point: (CLLocationCoordinate2D) -> CGPoint
+        /// Inclinación de la cámara, para dibujar el vehículo igual.
+        let pitch: Double
     }
 
     /// Solo lo que obliga a generar otra imagen. La ruta se recalcula cada minuto,
@@ -62,8 +67,8 @@ struct TripBackdrop: View {
 
                 // Encima de los degradados, para que no se oscurezca.
                 if let rendered, let userCoordinate, !hasArrived {
-                    let point = rendered.snapshot.point(for: userCoordinate)
-                    marker(angle: routeAngle(at: userCoordinate, on: rendered.snapshot))
+                    let point = rendered.point(userCoordinate)
+                    marker(angle: routeAngle(at: userCoordinate, on: rendered.point), pitch: rendered.pitch)
                         .position(x: point.x, y: point.y)
                         .animation(.easeOut(duration: 0.6), value: point)
                 }
@@ -81,18 +86,17 @@ struct TripBackdrop: View {
     private var night: Color { isCartoon ? .ink : .black }
 
     @ViewBuilder
-    private func marker(angle: Double?) -> some View {
+    private func marker(angle: Double?, pitch: Double) -> some View {
         if isCartoon {
             Circle().fill(Color.cartoonRed).stroke(.white, lineWidth: 4).stroke(Color.ink, lineWidth: 1.5)
                 .frame(width: 24, height: 24)
         } else {
-            // La cámara de la imagen está inclinada 40°.
-            VehicleMarker(angle: angle, pitch: 40, size: 72)
+            VehicleMarker(kind: vehicle, angle: angle, pitch: pitch, size: 72)
         }
     }
 
     /// Hacia dónde sigue la ruta desde tu posición, medido en la imagen.
-    private func routeAngle(at user: CLLocationCoordinate2D, on snapshot: MKMapSnapshotter.Snapshot) -> Double? {
+    private func routeAngle(at user: CLLocationCoordinate2D, on point: (CLLocationCoordinate2D) -> CGPoint) -> Double? {
         let points = routePath.map(\.coordinate)
         guard points.count > 1 else { return nil }
         let here = MKMapPoint(user)
@@ -101,7 +105,7 @@ struct TripBackdrop: View {
         }) else { return nil }
         let from = nearest == points.count - 1 ? points[nearest - 1] : points[nearest]
         let to = nearest == points.count - 1 ? points[nearest] : points[nearest + 1]
-        let a = snapshot.point(for: from), b = snapshot.point(for: to)
+        let a = point(from), b = point(to)
         guard hypot(b.x - a.x, b.y - a.y) > 0.5 else { return nil }
         return Double(atan2(b.x - a.x, a.y - b.y)) * 180 / Double.pi
     }
@@ -122,10 +126,38 @@ struct TripBackdrop: View {
         case .standard, .transit: Self.appleMapConfiguration
         }
 
-        // Sin conexión puede fallar: queda el color de fondo y todo sigue legible.
-        guard let snapshot = try? await MKMapSnapshotter(options: options).start(), !Task.isCancelled else { return }
-        let image = Self.draw(path: path, end: end, on: snapshot, isCartoon: isCartoon)
-        withAnimation(.easeOut(duration: 0.5)) { rendered = Rendered(image: image, snapshot: snapshot) }
+        let snapshot = usesOfflineMap ? nil : try? await MKMapSnapshotter(options: options).start()
+        guard !Task.isCancelled else { return }
+        guard let snapshot else {
+            // Sin conexión, el mapa incluido. Fuera de Mérida queda el color de fondo.
+            await renderOffline(path: path, from: start, to: end, size: size)
+            return
+        }
+        let image = Self.draw(path: path, end: end, on: isCartoon ? Self.vivid(snapshot.image) : snapshot.image,
+                              point: snapshot.point(for:), isCartoon: isCartoon)
+        withAnimation(.easeOut(duration: 0.5)) { rendered = Rendered(image: image, point: snapshot.point(for:), pitch: 40) }
+    }
+
+    private func renderOffline(path: [CLLocationCoordinate2D], from start: CLLocationCoordinate2D,
+                               to end: CLLocationCoordinate2D, size: CGSize) async {
+        guard OfflineMap.covers(start), OfflineMap.covers(end) else { return }
+        let camera = Self.camera(from: start, to: end)
+        let center = MKMapPoint(camera.centerCoordinate)
+        // Lo que la cámara de Apple alcanza a ver a esa distancia, visto desde arriba.
+        let meters = camera.centerCoordinateDistance * 0.536
+        let projection = OfflineMapPainter.Projection(
+            center: CGPoint(x: center.x, y: center.y),
+            scale: size.height / (meters * MKMapPointsPerMeterAtLatitude(camera.centerCoordinate.latitude)),
+            heading: camera.heading * .pi / 180, size: size)
+        let palette: OfflineMapPalette = isCartoon ? .light : .dark
+        guard let map = await Self.offlineImage(projection, palette: palette), !Task.isCancelled else { return }
+        let image = Self.draw(path: path, end: end, on: map, point: projection.point(for:), isCartoon: isCartoon)
+        withAnimation(.easeOut(duration: 0.5)) { rendered = Rendered(image: image, point: projection.point(for:), pitch: 0) }
+    }
+
+    @concurrent
+    private nonisolated static func offlineImage(_ projection: OfflineMapPainter.Projection, palette: OfflineMapPalette) async -> UIImage? {
+        OfflineMap.merida.map { OfflineMapPainter(map: $0, palette: palette).image(projection) }
     }
 
     /// Mira hacia el destino, que queda arriba. El viaje ocupa la mitad superior.
@@ -165,17 +197,17 @@ struct TripBackdrop: View {
     }
 
     private static func draw(path: [CLLocationCoordinate2D], end: CLLocationCoordinate2D,
-                             on snapshot: MKMapSnapshotter.Snapshot, isCartoon: Bool) -> UIImage {
+                             on map: UIImage, point: (CLLocationCoordinate2D) -> CGPoint, isCartoon: Bool) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
-        format.scale = snapshot.image.scale
+        format.scale = map.scale
         format.opaque = true
-        return UIGraphicsImageRenderer(size: snapshot.image.size, format: format).image { _ in
-            (isCartoon ? vivid(snapshot.image) : snapshot.image).draw(at: .zero)
+        return UIGraphicsImageRenderer(size: map.size, format: format).image { _ in
+            map.draw(at: .zero)
 
             if path.count > 1 {
                 let line = UIBezierPath()
-                line.move(to: snapshot.point(for: path[0]))
-                path.dropFirst().forEach { line.addLine(to: snapshot.point(for: $0)) }
+                line.move(to: point(path[0]))
+                path.dropFirst().forEach { line.addLine(to: point($0)) }
                 line.lineCapStyle = .round
                 line.lineJoinStyle = .round
                 (isCartoon ? UIColor(Color.ink) : .white).setStroke()
@@ -186,8 +218,8 @@ struct TripBackdrop: View {
                 line.stroke()
             }
 
-            let point = snapshot.point(for: end)
-            let circle = UIBezierPath(arcCenter: point, radius: 17, startAngle: 0, endAngle: 2 * .pi, clockwise: true)
+            let flag = point(end)
+            let circle = UIBezierPath(arcCenter: flag, radius: 17, startAngle: 0, endAngle: 2 * .pi, clockwise: true)
             UIColor.white.setFill()
             circle.fill()
             if isCartoon {
@@ -198,7 +230,7 @@ struct TripBackdrop: View {
             let symbol = UIImage(systemName: "flag.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .bold))?
                 .withTintColor(.black, renderingMode: .alwaysOriginal)
             if let symbol {
-                symbol.draw(at: CGPoint(x: point.x - symbol.size.width / 2, y: point.y - symbol.size.height / 2))
+                symbol.draw(at: CGPoint(x: flag.x - symbol.size.width / 2, y: flag.y - symbol.size.height / 2))
             }
         }
     }

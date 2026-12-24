@@ -33,7 +33,8 @@ final class BusNapFlowUITests: XCTestCase {
                 let button = springboard.buttons[label]
                 if button.exists {
                     button.tap()
-                    return true
+                    // Mientras la alerta se abre, iOS ignora el toque: se insiste hasta que se cierre.
+                    if button.waitForNonExistence(timeout: 1) { return true }
                 }
             }
             usleep(200_000)
@@ -99,10 +100,105 @@ final class BusNapFlowUITests: XCTestCase {
         assertResponsive(searchField, "Terminar debe volver a la búsqueda")
     }
 
+    /// B6: la guía se aprende haciendo: buscar, iniciar, elegir modo y deslizar.
+    @MainActor
+    func testStartGuideIsInteractive() {
+        app.launchArguments = ["-busnap.guide.done", "NO"]
+        app.launch()
+
+        // 1. El buscador escribe un ejemplo y el resultado se toca.
+        let result = app.buttons["Walmart Paseo de Montejo"]
+        assertResponsive(result, "El ejemplo de búsqueda debe mostrar un resultado", timeout: 8)
+        result.tap()
+        XCTAssertTrue(app.staticTexts["Listo, ahí te bajas."].waitForExistence(timeout: 3))
+        app.buttons["Siguiente"].tap()
+
+        // 2. Iniciar el viaje de ejemplo: el camión avanza y suena antes de la parada.
+        let start = app.buttons["Iniciar viaje"]
+        assertResponsive(start, "Debe haber un viaje de ejemplo para iniciar")
+        start.tap()
+        XCTAssertTrue(app.staticTexts["Bájate en la siguiente"].waitForExistence(timeout: 8),
+                      "El ejemplo debe llegar a la alarma")
+        app.buttons["Siguiente"].tap()
+
+        // 3. Modo de alarma.
+        assertResponsive(app.buttons["Me duermo"], "Elegir modo")
+        app.buttons["Me duermo"].tap()
+        app.buttons["Siguiente"].tap()
+
+        // 4. Deslizar para apagar.
+        let slider = app.buttons["Detener alarma: ya me bajé"]
+        assertResponsive(slider, "El riel para deslizar")
+        let from = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5))
+        from.press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
+        assertResponsive(app.buttons["Empezar"], "Empezar tras deslizar")
+        app.buttons["Empezar"].tap()
+
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        assertResponsive(searchField, "Al terminar la guía se ve el mapa")
+    }
+
+    /// "Simular viaje" con el mapa vivo: se ve el camión y, al terminar, vuelve
+    /// el punto normal de tu ubicación, sin quedarse el vehículo.
+    @MainActor
+    func testSimulatedRideMarkerGoesAwayAfterTrip() {
+        app.launchArguments += ["-demo", "ride"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        tapSystemAlert(["Cambiar a Permitir siempre", "Change to Always Allow", "Permitir siempre", "Always Allow"], timeout: 4)
+        tapSystemAlert(["Permitir", "Allow"], timeout: 3)
+
+        let finish = app.buttons["Terminar viaje"]
+        assertResponsive(finish, "El viaje simulado debe arrancar", timeout: 15)
+        app.buttons["Ver mapa en vivo"].tap()
+
+        let bus = app.descendants(matching: .any)["Tu autobús"]
+        XCTAssertTrue(bus.waitForExistence(timeout: 8), "En el mapa vivo se ve el camión")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Mapa vivo con el camión simulado"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        finish.tap()
+        assertResponsive(searchField, "Terminar vuelve a la búsqueda")
+        XCTAssertTrue(bus.waitForNonExistence(timeout: 5), "Al terminar ya no debe quedarse el camión")
+    }
+
+    /// Un dedo no cae justo en el dibujo del engrane: tocar la orilla del botón
+    /// debe abrir Configuración, no poner un pin en el mapa.
+    @MainActor
+    func testSettingsOpensFromButtonEdge() {
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        let settings = app.buttons["Configuración"]
+        assertResponsive(settings, "El botón de ajustes debe estar")
+
+        settings.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.12)).tap()
+
+        assertResponsive(app.buttons["Listo"], "Tocar la orilla del engrane debe abrir Configuración")
+        XCTAssertFalse(app.buttons["Iniciar viaje"].exists, "No debe haber puesto un pin")
+    }
+
+    /// Mapa sin conexión: se puede elegir destino tocándolo y volver a tu ubicación.
+    @MainActor
+    func testOfflineMapPicksDestination() {
+        app.launchArguments += ["-busnap.map.alwaysOffline", "YES"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        assertResponsive(searchField, "Mapa listo")
+        XCTAssertTrue(app.staticTexts["© OpenStreetMap"].exists, "El mapa incluido lleva su crédito")
+        assertResponsive(app.buttons["Mi ubicación"], "Botón de ubicación del mapa incluido")
+        app.buttons["Mi ubicación"].tap()
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
+        assertResponsive(app.buttons["Iniciar viaje"], "Tocar el mapa debe abrir la configuración del viaje")
+    }
+
     /// Editar → Borrar → Deshacer en "Mis viajes", con tres viajes guardados.
     @MainActor
     func testDeleteSavedTripAndUndo() {
-        app.launchArguments += ["-demo", "home"]
+        // Sin historial: con viajes de otras pruebas, Trabajo saldría como "¿Vas a Trabajo?".
+        app.launchArguments += ["-demo", "home", "-busnap.trip.history", ""]
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
         assertResponsive(searchField, "Mapa listo")

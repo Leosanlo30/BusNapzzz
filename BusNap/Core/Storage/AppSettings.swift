@@ -92,6 +92,8 @@ final class AppSettings {
     var hasSeenStartGuide: Bool { didSet { defaults.set(hasSeenStartGuide, forKey: Keys.startGuide) } }
     /// B9: la fila "Tus viajes de siempre" ya se completó o se ocultó.
     var favoriteSetupDone: Bool { didSet { defaults.set(favoriteSetupDone, forKey: Keys.favoriteSetup) } }
+    /// B21: ya se mostró (y se cerró) cómo poner el widget.
+    var widgetTipDone: Bool { didSet { defaults.set(widgetTipDone, forKey: Keys.widgetTip) } }
     /// B10: minutos de viaje sin vigilar la parada. Solo crece.
     var calmMinutes: Int { didSet { defaults.set(calmMinutes, forKey: Keys.calmMinutes) } }
     /// B7: llegadas marcadas "Justo a tiempo".
@@ -111,6 +113,8 @@ final class AppSettings {
     var showsTransitStops: Bool { didSet { defaults.set(showsTransitStops, forKey: Keys.transitStops) } }
     var showsRealisticElevation: Bool { didSet { defaults.set(showsRealisticElevation, forKey: Keys.elevation) } }
     var followsUserDuringTrip: Bool { didSet { defaults.set(followsUserDuringTrip, forKey: Keys.follow) } }
+    /// Usa el mapa incluido aunque haya internet, para no gastar datos.
+    var alwaysUsesOfflineMap: Bool { didSet { defaults.set(alwaysUsesOfflineMap, forKey: Keys.offlineMap) } }
     var distanceUnit: DistanceUnit { didSet { defaults.set(distanceUnit.rawValue, forKey: Keys.distanceUnit) } }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -126,6 +130,7 @@ final class AppSettings {
         onTimeArrivals = defaults.integer(forKey: Keys.onTimeArrivals)
         calmMinutes = defaults.integer(forKey: Keys.calmMinutes)
         favoriteSetupDone = defaults.bool(forKey: Keys.favoriteSetup)
+        widgetTipDone = defaults.bool(forKey: Keys.widgetTip)
         reviewRequestedVersion = defaults.string(forKey: Keys.reviewVersion)
         travelMode = defaults.string(forKey: Keys.travelMode).flatMap(TravelMode.init) ?? .transit
         mapStyle = defaults.string(forKey: Keys.mapStyle).flatMap(MapStyleOption.init) ?? .standard
@@ -133,6 +138,7 @@ final class AppSettings {
         showsTransitStops = defaults.object(forKey: Keys.transitStops) as? Bool ?? true
         showsRealisticElevation = defaults.object(forKey: Keys.elevation) as? Bool ?? true
         followsUserDuringTrip = defaults.object(forKey: Keys.follow) as? Bool ?? true
+        alwaysUsesOfflineMap = defaults.bool(forKey: Keys.offlineMap)
         distanceUnit = defaults.string(forKey: Keys.distanceUnit).flatMap(DistanceUnit.init) ?? .automatic
     }
 
@@ -165,6 +171,7 @@ final class AppSettings {
         static let onTimeArrivals = "busnap.review.onTime"
         static let calmMinutes = "busnap.trips.calmMinutes"
         static let favoriteSetup = "busnap.favorites.setupDone"
+        static let widgetTip = "busnap.widget.tipDone"
         static let reviewVersion = "busnap.review.version"
         static let travelMode = "busnap.route.travelMode"
         static let mapStyle = "busnap.map.style"
@@ -172,6 +179,7 @@ final class AppSettings {
         static let transitStops = "busnap.map.transitStops"
         static let elevation = "busnap.map.realisticElevation"
         static let follow = "busnap.map.followUser"
+        static let offlineMap = "busnap.map.alwaysOffline"
         static let distanceUnit = "busnap.distanceUnit"
     }
 }

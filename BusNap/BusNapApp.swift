@@ -45,7 +45,18 @@ struct BusNapApp: App {
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     viewModel.handleScenePhase(newPhase)
+                    if newPhase == .active { refreshWidgetPresence() }
                 }
+                .task { refreshWidgetPresence() }
+        }
+    }
+
+    /// B21: si ya hay un widget puesto, no se explica cómo ponerlo.
+    private func refreshWidgetPresence() {
+        let viewModel = viewModel
+        WidgetCenter.shared.getCurrentConfigurations { result in
+            let installed = (try? result.get())?.contains { $0.kind == SharedTrips.widgetKind } ?? false
+            Task { @MainActor in viewModel.hasTripsWidget = installed }
         }
     }
 

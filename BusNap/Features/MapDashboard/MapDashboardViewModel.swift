@@ -398,7 +398,12 @@ final class MapDashboardViewModel {
         self.routeEstimator = routeEstimator ?? MapKitRouteEstimator()
         self.preferencesStore = preferencesStore ?? UserDefaultsPreferencesStore()
         self.networkMonitor = networkMonitor ?? NetworkMonitor()
+        #if DEBUG
+        // "Simular viaje" (Configuración) se pone delante del GPS real.
+        self.locationManager = locationManager ?? RideSimulator(base: AdaptiveLocationManager())
+        #else
         self.locationManager = locationManager ?? AdaptiveLocationManager()
+        #endif
         self.tripEngine = tripEngine ?? TripEngine()
         self.placeSearch = placeSearch ?? PlaceSearchService()
         self.stopDirectory = stopDirectory ?? StopDirectory()
@@ -771,6 +776,56 @@ final class MapDashboardViewModel {
     func removeFavorite(_ favorite: Destination) {
         savedFavorites.removeAll { $0.isSamePlace(as: favorite) }
         preferencesStore.saveFavorites(savedFavorites)
+    }
+
+    /// Distancia del GPS que dispara la alarma. En un viaje real la dispara antes
+    /// la geocerca de iOS y esto es el respaldo a 100 m; al simular, iOS no ve
+    /// el movimiento y la zona de alarma hace de geocerca.
+    private var arrivalDistance: CLLocationDistance {
+        // La ruta simulada empieza a 2.7 km: con avisos largos sonaría al salir.
+        simulatedUserCoordinate == nil ? arrivalThreshold : min(alarmRadius, 1_650)
+    }
+
+    /// "Simular viaje": dónde va el viaje de prueba, para dibujarlo en el mapa vivo.
+    var simulatedUserCoordinate: CLLocationCoordinate2D? {
+        #if DEBUG
+        (locationManager as? RideSimulator)?.holdsRoute == true ? userCoordinate : nil
+        #else
+        nil
+        #endif
+    }
+
+    #if DEBUG
+    // MARK: - Simular viaje (solo versiones de prueba)
+
+    /// Hay simulador de viaje: solo en versiones de prueba.
+    var canSimulateRide: Bool { locationManager is RideSimulator }
+
+    /// Inicia un viaje a Walmart Paseo de Montejo y recorre la ruta real sin moverse.
+    func simulateRide(speed: CLLocationSpeed = RideSimulator.rideSpeed) {
+        guard let simulator = locationManager as? RideSimulator, !isTripActive else { return }
+        simulator.arm(route: RideSimulator.meridaRoute, speed: speed)
+        updateDestination(RideSimulator.meridaStop)
+        activateTrip()
+    }
+    #endif
+
+    // MARK: - Widget (B21)
+
+    /// Ya hay un widget de BusNap en la pantalla de inicio o de bloqueo.
+    var hasTripsWidget = false
+    /// Viajes a lugares guardados antes de sugerir el widget: ya es un hábito.
+    static let widgetTipTrips = 3
+
+    /// Cómo poner el widget, una sola vez y cuando ya sirve de algo.
+    var showsWidgetTip: Bool {
+        guard !settings.widgetTipDone, !hasTripsWidget, !showsFavoriteSetup, !savedFavorites.isEmpty else { return false }
+        let trips = savedFavorites.reduce(0) { $0 + tripHistory.starts(for: $1).count }
+        return trips >= Self.widgetTipTrips
+    }
+
+    func dismissWidgetTip() {
+        settings.widgetTipDone = true
     }
 
     // MARK: - Borrar desde "Mis viajes"
@@ -1286,7 +1341,7 @@ final class MapDashboardViewModel {
 
         guard isTripActive else { return }
 
-        if let distance, distance < arrivalThreshold {
+        if let distance, distance < arrivalDistance {
             tripEngine.triggerArrival()
             return
         }

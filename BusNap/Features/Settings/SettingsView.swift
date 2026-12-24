@@ -32,6 +32,9 @@ struct SettingsView: View {
                 permissionsSection
                 appearanceSection
                 aboutSection
+                #if DEBUG
+                if viewModel.canSimulateRide { rideSimulationSection }
+                #endif
             }
             .navigationTitle("Configuración")
             .navigationBarTitleDisplayMode(.inline)
@@ -149,6 +152,10 @@ struct SettingsView: View {
                 SettingsLabel("Seguir mi ubicación en el viaje", icon: "location.fill", color: .blue)
             }
 
+            Toggle(isOn: $settings.alwaysUsesOfflineMap) {
+                SettingsLabel("Usar siempre el mapa sin conexión", icon: "wifi.slash", color: .indigo)
+            }
+
             Picker(selection: $settings.distanceUnit) {
                 ForEach(DistanceUnit.allCases) { unit in
                     Text(unit.label).tag(unit)
@@ -158,6 +165,8 @@ struct SettingsView: View {
             }
         } header: {
             Text("Mapa")
+        } footer: {
+            Text("El mapa de Mérida ya viene en la app y sale solo cuando te quedas sin internet. Actívalo siempre para no gastar datos.")
         }
     }
 
@@ -221,6 +230,30 @@ struct SettingsView: View {
     }
 
     // MARK: - About
+
+    #if DEBUG
+    /// Solo versiones de prueba: un viaje real de Mérida sin moverse.
+    private var rideSimulationSection: some View {
+        Section {
+            Button {
+                dismiss()
+                Task {
+                    // Que Configuración termine de cerrarse antes de iniciar el viaje.
+                    try? await Task.sleep(for: .milliseconds(500))
+                    viewModel.simulateRide()
+                }
+            } label: {
+                SettingsLabel("Simular viaje", icon: "bus.fill", color: .blue)
+            }
+            .foregroundStyle(.primary)
+            .disabled(viewModel.isTripActive)
+        } header: {
+            Text("Pruebas")
+        } footer: {
+            Text("Recorre de San Juan a Walmart Paseo de Montejo sin moverte. La alarma suena en poco más de un minuto. Bloquea el teléfono para ver la Live Activity. Solo aparece en versiones de prueba.")
+        }
+    }
+    #endif
 
     private var aboutSection: some View {
         Section {
