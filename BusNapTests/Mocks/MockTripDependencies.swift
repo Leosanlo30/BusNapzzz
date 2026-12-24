@@ -178,6 +178,11 @@ final class MockPlaceSearch: PlaceSearching {
 final class MockStopDirectory: StopSearching, @unchecked Sendable {
     var results: [BusStop] = []
     var nearest: BusStop?
+    var regionResults: [BusStop] = []
+
+    func stops(inLatitudes latitudes: ClosedRange<Double>, longitudes: ClosedRange<Double>) async -> [BusStop] {
+        regionResults.filter { latitudes.contains($0.latitude) && longitudes.contains($0.longitude) }
+    }
 
     func stops(matching query: String, near latitude: Double?, _ longitude: Double?, limit: Int) async -> [BusStop] { results }
     func nearestStop(toLatitude latitude: Double, longitude: Double, within meters: Double) async -> BusStop? { nearest }

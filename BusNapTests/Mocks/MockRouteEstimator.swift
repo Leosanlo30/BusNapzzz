@@ -23,6 +23,8 @@ struct MockRouteEstimator: RouteEstimating {
     /// Tiempos distintos por modo de viaje, para verificar qué modo se pidió.
     var timesByMode: [TravelMode: TimeInterval] = [:]
     var approximateModes: Set<TravelMode> = []
+    /// Geometría de la ruta (B11).
+    var path: [RouteCoordinate] = []
 
     func estimateRoute(to destination: Destination, from currentLocation: CLLocation?, mode: TravelMode) async throws -> RouteEstimate {
         try await Task.sleep(for: delaysByDestinationName[destination.name ?? ""] ?? delay)
@@ -32,7 +34,7 @@ struct MockRouteEstimator: RouteEstimating {
         }
 
         let time = timesByDestinationName[destination.name ?? ""] ?? timesByMode[mode] ?? simulatedTime
-        return RouteEstimate(expectedTravelTime: time, distance: simulatedDistance,
+        return RouteEstimate(expectedTravelTime: time, distance: simulatedDistance, path: path,
                              isApproximate: approximateModes.contains(mode))
     }
 }

@@ -11,6 +11,8 @@ import CoreLocation
 protocol StopSearching: Sendable {
     func stops(matching query: String, near latitude: Double?, _ longitude: Double?, limit: Int) async -> [BusStop]
     func nearestStop(toLatitude latitude: Double, longitude: Double, within meters: Double) async -> BusStop?
+    /// Paradas dentro de un rectángulo (B11: las que rodean la ruta).
+    func stops(inLatitudes latitudes: ClosedRange<Double>, longitudes: ClosedRange<Double>) async -> [BusStop]
 }
 
 /// Directorio de paradas de Mérida, incluido en la app.
@@ -60,6 +62,10 @@ actor StopDirectory: StopSearching {
             .sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.distance < $1.distance }
             .prefix(limit)
             .map(\.stop)
+    }
+
+    func stops(inLatitudes latitudes: ClosedRange<Double>, longitudes: ClosedRange<Double>) -> [BusStop] {
+        entries().map(\.stop).filter { latitudes.contains($0.latitude) && longitudes.contains($0.longitude) }
     }
 
     func nearestStop(toLatitude latitude: Double, longitude: Double, within meters: Double) -> BusStop? {

@@ -165,6 +165,14 @@ struct TripView: View {
                     Text(figure.unit)
                         .font(.headline.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.85))
+                    // B11: en el camión se piensa en paradas, no en metros.
+                    if let stops = viewModel.stopsAheadLine {
+                        Text(stops)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.moonlight)
+                            .contentTransition(.numericText())
+                            .padding(.top, 8)
+                    }
                 }
                 .opacity(entrance.figureIn ? 1 : 0)
                 .scaleEffect(entrance.figureIn || reduceMotion ? 1 : 0.92)
@@ -303,6 +311,14 @@ private struct TripStrip: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.22)).frame(height: 8)
                     Capsule().fill(Color.dusk).frame(width: max(8, width * viewModel.tripProgress), height: 8)
+                    // B11: una marca por cada parada que falta.
+                    ForEach(Array((viewModel.stopsAhead ?? []).enumerated()), id: \.offset) { _, fraction in
+                        Capsule()
+                            .fill(.white.opacity(0.6))
+                            .frame(width: 3, height: 12)
+                            .offset(x: position(viewModel.tripProgress + (1 - viewModel.tripProgress) * fraction,
+                                                in: width) + 13.5)
+                    }
                     marker("bell.fill", foreground: .night, background: .sunrise)
                         .offset(x: position(viewModel.alarmProgressMark, in: width))
                     marker("bus.fill", foreground: .night, background: .moonlight)

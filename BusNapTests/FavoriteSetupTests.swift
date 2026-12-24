@@ -94,6 +94,37 @@ struct FavoriteSetupTests {
         #expect(!viewModel.showsFavoriteSetup)
     }
 
+    // MARK: - Máximo 5
+
+    private func place(_ index: Int) -> Destination {
+        Destination(name: "Lugar \(index)", latitude: 21.0 + Double(index) * 0.01, longitude: -89.6)
+    }
+
+    @Test("Se guardan como mucho 5 viajes")
+    func atMostFiveFavorites() {
+        let viewModel = TestEnvironment().makeViewModel()
+        for index in 1...5 { save(place(index), icon: "star.fill", in: viewModel) }
+
+        viewModel.updateDestination(place(6))
+        #expect(!viewModel.canSaveFavorite)
+        viewModel.saveFavorite(icon: "star.fill")
+
+        #expect(viewModel.savedFavorites.count == 5)
+        #expect(!viewModel.savedFavorites.contains { $0.isSamePlace(as: place(6)) })
+    }
+
+    @Test("Con 5, uno ya guardado se puede cambiar")
+    func fullCanStillEdit() {
+        let viewModel = TestEnvironment().makeViewModel()
+        for index in 1...5 { save(place(index), icon: "star.fill", in: viewModel) }
+
+        viewModel.updateDestination(place(2))
+        #expect(viewModel.canSaveFavorite)
+        viewModel.saveFavorite(icon: "house.fill")
+
+        #expect(viewModel.savedFavorites.first { $0.isSamePlace(as: place(2)) }?.icon == "house.fill")
+    }
+
     // MARK: - B13
 
     private func day(_ daysAgo: Int, at hour: Int, _ minute: Int, from now: Date) -> Date {

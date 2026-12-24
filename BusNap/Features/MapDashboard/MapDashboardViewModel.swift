@@ -215,6 +215,56 @@ final class MapDashboardViewModel {
         return updatedAt.addingTimeInterval(eta)
     }
 
+    // MARK: Paradas que faltan (B11)
+
+    /// Posición (0…1) en lo que falta de ruta de cada parada por delante.
+    /// `nil` si no se puede contar con confianza: se oculta.
+    private(set) var stopsAhead: [Double]?
+    /// Paradas alrededor de la ruta actual; se piden una vez por ruta.
+    @ObservationIgnored private var routeStops: [BusStop] = []
+    @ObservationIgnored private var routeStopsTask: Task<Void, Never>?
+
+    /// "≈ 6 paradas", siempre aproximado: la ruta de MapKit es la de un coche.
+    var stopsAheadLine: String? {
+        guard let count = stopsAhead?.count, count > 0 else { return nil }
+        return count == 1 ? "≈ 1 parada" : "≈ \(count) paradas"
+    }
+
+    private func loadRouteStops() {
+        routeStopsTask?.cancel()
+        routeStops = []
+        stopsAhead = nil
+        guard settings.travelMode == .transit, routePath.count >= 2 else { return }
+        // El rectángulo de la ruta, con ~50 m de margen.
+        let margin = 0.0005
+        let latitudes = routePath.map(\.latitude), longitudes = routePath.map(\.longitude)
+        guard let minLat = latitudes.min(), let maxLat = latitudes.max(),
+              let minLon = longitudes.min(), let maxLon = longitudes.max() else { return }
+        let directory = stopDirectory
+        routeStopsTask = Task { [weak self] in
+            let stops = await directory.stops(inLatitudes: (minLat - margin)...(maxLat + margin),
+                                              longitudes: (minLon - margin)...(maxLon + margin))
+            guard !Task.isCancelled, let self else { return }
+            routeStops = stops
+            if let userCoordinate { updateStopsAhead(from: userCoordinate) }
+        }
+    }
+
+    private func clearRouteStops() {
+        routeStopsTask?.cancel()
+        routeStops = []
+        stopsAhead = nil
+    }
+
+    private func updateStopsAhead(from coordinate: CLLocationCoordinate2D) {
+        guard isTripActive, settings.travelMode == .transit, !routeStops.isEmpty else {
+            if stopsAhead != nil { stopsAhead = nil }
+            return
+        }
+        let ahead = StopCounter.stopsAhead(routeStops, path: routePath, from: coordinate)
+        stopsAhead = ahead.isEmpty ? nil : ahead
+    }
+
     /// B20: "Voy en camino. Llego a Casa cerca de las 6:51." Sin ubicación en vivo.
     var arrivalShareMessage: String? {
         guard isTripActive, let arrival = estimatedArrival else { return nil }
@@ -472,6 +522,7 @@ final class MapDashboardViewModel {
             simulatedETA = nil
             routeDistance = nil
             routePath = []
+            clearRouteStops()
             errorMessage = nil
             fetchETA(for: destination)
             updateDetentForCurrentState()
@@ -630,9 +681,17 @@ final class MapDashboardViewModel {
 
     // MARK: - Favorites & Recents
 
+    /// Viajes guardados como máximo: "Mis viajes" es una lista corta, no un archivo.
+    nonisolated static let maxFavorites = 5
+
+    /// Se puede guardar si hay lugar o si este destino ya está guardado (cambiarlo).
+    var canSaveFavorite: Bool {
+        isCurrentDestinationFavorite() || savedFavorites.count < Self.maxFavorites
+    }
+
     /// Guarda el destino actual como favorito con el ícono dado (upsert por ubicación).
     func saveFavorite(icon: String) {
-        guard var saved = tripEngine.currentDestination else { return }
+        guard canSaveFavorite, var saved = tripEngine.currentDestination else { return }
         saved.icon = icon
         saved.color = savedFavorites.first { $0.isSamePlace(as: saved) }?.color
         if let index = savedFavorites.firstIndex(where: { $0.isSamePlace(as: saved) }) {
@@ -952,6 +1011,7 @@ final class MapDashboardViewModel {
         simulatedETA = nil
         routeDistance = nil
         routePath = []
+        clearRouteStops()
         fetchETA(for: destination)
     }
 
@@ -1057,6 +1117,7 @@ final class MapDashboardViewModel {
             routeDistance = nil
             etaUpdatedAt = nil
             routePath = []
+            clearRouteStops()
             isLoadingETA = false
             errorMessage = nil
             isPaused = false
@@ -1105,7 +1166,10 @@ final class MapDashboardViewModel {
                 routeDistance = estimate.distance
                 isETAApproximate = estimate.isApproximate
                 etaUpdatedAt = .now
-                if !estimate.path.isEmpty { routePath = estimate.path }
+                if !estimate.path.isEmpty, estimate.path != routePath {
+                    routePath = estimate.path
+                    loadRouteStops()
+                }
                 if errorMessage != nil, !errorNeedsSettings { errorMessage = nil }
             } catch is CancellationError {
                 // Reemplazada por una petición más reciente.
@@ -1124,6 +1188,7 @@ final class MapDashboardViewModel {
             distanceToStop = rounded
             userCoordinate = coordinate
             if tripStartDistance == nil, isTripActive { tripStartDistance = rounded }
+            updateStopsAhead(from: coordinate)
         }
         let approaching = distance.map { $0 < 500 } ?? false
         if approaching != isApproachingStop { isApproachingStop = approaching }

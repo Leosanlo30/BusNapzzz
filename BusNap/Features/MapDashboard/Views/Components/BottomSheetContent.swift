@@ -481,14 +481,21 @@ struct BottomSheetContent: View {
 
     private var starMenu: some View {
         Menu {
-            Section("Guardar como favorito") {
-                favoriteAction("Casa", icon: "house.fill")
-                favoriteAction("Trabajo", icon: "briefcase.fill")
-                favoriteAction("Escuela", icon: "graduationcap.fill")
-                favoriteAction("Gimnasio", icon: "dumbbell.fill")
-                favoriteAction("Compras", icon: "bag.fill")
-                favoriteAction("Médico", icon: "cross.fill")
-                favoriteAction("Otro", icon: "star.fill")
+            if viewModel.canSaveFavorite {
+                Section("Guardar como favorito") {
+                    favoriteAction("Casa", icon: "house.fill")
+                    favoriteAction("Trabajo", icon: "briefcase.fill")
+                    favoriteAction("Escuela", icon: "graduationcap.fill")
+                    favoriteAction("Gimnasio", icon: "dumbbell.fill")
+                    favoriteAction("Compras", icon: "bag.fill")
+                    favoriteAction("Médico", icon: "cross.fill")
+                    favoriteAction("Otro", icon: "star.fill")
+                }
+            } else {
+                // Tope de 5: se dice qué pasa y cómo hacer lugar.
+                Section("Ya tienes \(MapDashboardViewModel.maxFavorites) viajes guardados") {
+                    Text("Borra uno en Mis viajes para guardar este.")
+                }
             }
             if isSaved {
                 Button(role: .destructive) {
