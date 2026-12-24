@@ -24,6 +24,7 @@ struct LockScreenTrip: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .lastTextBaseline) {
                 time("Te despierto", state.alarmAt, alignment: .leading)
+                    .foregroundStyle(Color.wake)
                 Spacer()
                 time("Llegas", state.arriveAt, alignment: .trailing)
             }
@@ -56,10 +57,10 @@ struct LockScreenTrip: View {
     private var status: some View {
         HStack(spacing: 5) {
             Circle()
-                .fill(state.isGPSLost ? Color.red : Color.green)
+                .fill(state.isGPSLost ? Color.danger : Color.safe)
                 .frame(width: 7, height: 7)
             Text(state.isGPSLost ? "Perdí el GPS" : "Siguiéndote")
-                .foregroundStyle(state.isGPSLost ? Color.red : Color.green)
+                .foregroundStyle(state.isGPSLost ? Color.danger : Color.safe)
         }
         .fixedSize()
     }
@@ -80,7 +81,7 @@ struct LockScreenTrip: View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.title)
-                .foregroundStyle(.green)
+                .foregroundStyle(Color.safe)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Llegaste a \(place)")
                     .font(.headline)

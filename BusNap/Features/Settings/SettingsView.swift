@@ -294,21 +294,28 @@ private struct SettingsLabel: View {
     let title: String
     let icon: String
     let color: Color
+    /// Valor debajo del título, para letra muy grande.
+    var value: AnyView?
 
-    init(_ title: String, icon: String, color: Color) {
+    init(_ title: String, icon: String, color: Color, value: AnyView? = nil) {
         self.title = title
         self.icon = icon
         self.color = color
+        self.value = value
     }
 
     var body: some View {
         Label {
-            Text(title)
-                .foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(title)
+                    .foregroundStyle(.primary)
+                value
+            }
         } icon: {
             Image(systemName: icon)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.white)
+                .fixedGlyph()
                 .frame(width: 28, height: 28)
                 .background(color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
@@ -321,6 +328,7 @@ private struct SettingsRow<Value: View>: View {
     let icon: String
     let color: Color
     @ViewBuilder let value: Value
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ title: String, icon: String, color: Color, @ViewBuilder value: () -> Value) {
         self.title = title
@@ -330,10 +338,14 @@ private struct SettingsRow<Value: View>: View {
     }
 
     var body: some View {
-        HStack {
-            SettingsLabel(title, icon: icon, color: color)
-            Spacer(minLength: 8)
-            value
+        if typeSize.isAccessibilitySize {
+            SettingsLabel(title, icon: icon, color: color, value: AnyView(value))
+        } else {
+            HStack {
+                SettingsLabel(title, icon: icon, color: color)
+                Spacer(minLength: Space.s)
+                value
+            }
         }
     }
 }

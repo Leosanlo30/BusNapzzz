@@ -19,9 +19,9 @@ private struct DemoScreen<Content: View>: View {
 
     var body: some View {
         content
-            .padding(16)
+            .padding(Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background(tint, in: RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
     }
 }
 
@@ -64,7 +64,7 @@ private extension View {
 }
 
 private func guideTitle(_ title: String, _ line: String) -> some View {
-    VStack(spacing: 10) {
+    VStack(spacing: Space.s) {
         Text(title)
             .font(.largeTitle.weight(.bold))
             .multilineTextAlignment(.center)
@@ -91,13 +91,13 @@ struct GuideSearchDemo: View {
     private var showsResult: Bool { typed == query || chosen }
 
     var body: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: Space.xl) {
             Spacer()
             guideTitle("Busca dónde te bajas", chosen ? "Listo, ahí te bajas." : "Toca el resultado.")
                 .animation(.easeOut(duration: 0.2), value: chosen)
 
             DemoScreen {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: Space.m) {
                     searchField
                     if showsResult {
                         result
@@ -109,7 +109,7 @@ struct GuideSearchDemo: View {
             Spacer()
             Spacer()
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, Space.xl)
         .sensoryFeedback(.success, trigger: chosen)
         .task(id: isActive) {
             guard isActive, typed.isEmpty, !chosen else { return }
@@ -124,11 +124,11 @@ struct GuideSearchDemo: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.s) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.white.opacity(0.6))
             Text(chosen ? examplePlace : (typed.isEmpty ? "¿Dónde te bajas?" : typed))
-                .foregroundStyle(typed.isEmpty && !chosen ? .white.opacity(0.5) : .white)
+                .foregroundStyle(typed.isEmpty && !chosen ? .white.opacity(0.65) : .white)
                 .lineLimit(1)
             if !chosen && !typed.isEmpty && typed != query {
                 // Cursor mientras "escribe".
@@ -137,9 +137,9 @@ struct GuideSearchDemo: View {
             Spacer(minLength: 0)
         }
         .font(.body)
-        .padding(.horizontal, 14)
-        .frame(height: 48)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, Space.m)
+        .frame(minHeight: 48)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Buscador de ejemplo: \(chosen ? examplePlace : typed)")
     }
@@ -149,13 +149,14 @@ struct GuideSearchDemo: View {
             withAnimation(.busnapSpring) { chosen = true }
             onDone()
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.m) {
                 Image(systemName: "bus.fill")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
+                    .fixedGlyph()
                     .frame(width: 36, height: 36)
                     .background(TripColor.azul.color, in: Circle())
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(examplePlace)
                         .font(.subheadline.weight(.semibold))
                     Text("Parada de camión")
@@ -170,10 +171,10 @@ struct GuideSearchDemo: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, Space.m)
             .frame(minHeight: 56)
             .background(Color.white.opacity(chosen ? 0.1 : 0.04),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.hapticLight)
@@ -202,7 +203,7 @@ struct GuideTripDemo: View {
     }
 
     var body: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: Space.xl) {
             Spacer()
             guideTitle("Inicia y duérmete", line)
                 .animation(.easeOut(duration: 0.2), value: line)
@@ -224,12 +225,12 @@ struct GuideTripDemo: View {
             Spacer()
             Spacer()
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, Space.xl)
         .sensoryFeedback(.impact(weight: .heavy), trigger: ringing)
     }
 
     private var ready: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(examplePlace)
                     .font(.headline)
@@ -243,12 +244,12 @@ struct GuideTripDemo: View {
     }
 
     private var riding: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.m) {
             Text("Te despierto")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.white.opacity(0.6))
             Text(alarmAt.formatted(date: .omitted, time: .shortened))
-                .font(.system(size: 30, weight: .semibold))
+                .font(.title.weight(.semibold))
                 .monospacedDigit()
             TripStripView(progress: progress, alarmMark: alarmMark)
             Text("Rumbo a \(examplePlace)")
@@ -259,7 +260,7 @@ struct GuideTripDemo: View {
     }
 
     private var alarm: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.m) {
             Image(systemName: "bell.and.waves.left.and.right.fill")
                 .font(.system(size: 34, weight: .bold))
                 .symbolEffect(.bounce, options: .repeat(reduceMotion ? 0 : 3), value: ringing)
@@ -273,7 +274,7 @@ struct GuideTripDemo: View {
         }
         .foregroundStyle(Color.night)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8)
+        .padding(.vertical, Space.s)
     }
 
     private func start() {

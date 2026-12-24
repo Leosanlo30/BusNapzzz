@@ -25,6 +25,7 @@ struct BusNapApp: App {
         WindowGroup {
             root
                 .environment(ThemeManager.shared)
+                .tint(.link)
                 .task { ThemeManager.shared.activate() }
                 .onChange(of: viewModel.savedFavorites) {
                     BusNapShortcuts.updateAppShortcutParameters()

@@ -18,6 +18,7 @@
 //  `-demo widgettip` muestra cómo poner el widget (B21).
 //  `-demo ride` inicia "Simular viaje": la ruta real de San Juan a Paseo de Montejo.
 //  `-demo loading` muestra la pantalla de carga; las demás demos se la saltan.
+//  `-demo prepare` elige Casa y deja lista la pantalla para iniciar el viaje.
 //  `-busnap.map.alwaysOffline YES` abre con el mapa sin conexión, con cualquier demo.
 //  `-demo edit` muestra "Mis viajes" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
@@ -88,6 +89,12 @@ enum DemoLaunch {
                 try? await Task.sleep(for: .seconds(1))
                 viewModel.deleteFavorite(trabajo)
             }
+            return
+        }
+        if mode == "prepare" {
+            seedFavorites(viewModel)
+            try? await Task.sleep(for: .seconds(1.5))
+            if let casa = viewModel.savedFavorites.first(where: { $0.name == "Casa" }) { viewModel.selectFavorite(casa) }
             return
         }
         if mode == "search" {

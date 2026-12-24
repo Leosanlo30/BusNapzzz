@@ -243,6 +243,7 @@ struct MapDashboardView: View {
                     Image(systemName: "location")
                         .font(.title3.weight(.medium))
                         .foregroundStyle(.primary)
+                        .fixedGlyph()
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.hapticLight)
@@ -270,6 +271,7 @@ struct MapDashboardView: View {
                 .font(.title3.weight(.medium))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.primary)
+                .fixedGlyph()
                 .frame(width: 44, height: 44)
         }
         .buttonStyle(.hapticLight)
@@ -313,6 +315,7 @@ private struct MapStyleMenu: View {
                 .font(.title3.weight(.medium))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.primary)
+                .fixedGlyph()
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -394,11 +397,16 @@ private struct MapCanvas: View {
     @State private var cameraHeading: CLLocationDirection = 0
     @State private var cameraPitch: Double = 0
 
+    @Environment(\.colorScheme) private var colorScheme
+
     private var isCartoon: Bool { appearance.style == .cartoon }
 
     private var accent: Color {
         if isCartoon { return .cartoonRed }
-        return appearance.style.isImagery ? .dusk : AppConstants.Colors.primaryAccent
+        if appearance.style.isImagery { return .dusk }
+        // `MapPolyline` no sigue el tema de la ventana: se le da el color ya resuelto.
+        let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+        return Color(uiColor: UIColor(Color.link).resolvedColor(with: UITraitCollection(userInterfaceStyle: style)))
     }
 
     var body: some View {

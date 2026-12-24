@@ -22,6 +22,7 @@ struct WakeHero: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var alarmTitleSize: CGFloat = 44
 
     /// La pantalla del viaje, mientras la luz la borra.
     @State private var night: UIView?
@@ -93,9 +94,9 @@ struct WakeHero: View {
                     .modifier(SunRise(time: clock, dot: dot, slot: slot))
                     .padding(.top, Self.medalTop)
                 textSlot
-                    .padding(.top, 18)
+                    .padding(.top, Space.l)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, Space.l)
             Spacer(minLength: 16)
             bottomSlot
         }
@@ -143,7 +144,7 @@ struct WakeHero: View {
             // La alarma suena minutos antes: "bájate en la siguiente" solo es
             // cierto cuando ya te pasaste.
             Text(isMissed ? "Bájate en la siguiente" : "Despierta,\nya casi llegas")
-                .font(.system(size: 44, weight: .bold))
+                .font(.system(size: alarmTitleSize, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
@@ -156,15 +157,15 @@ struct WakeHero: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-                .padding(.top, 8)
+                .padding(.top, Space.s)
                 .modifier(Rise(isShown: wake.placeIn, distance: 14))
         }
     }
 
     private func arrivalText(_ arrival: Arrival) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Space.s) {
             Text("Llegaste a \(arrival.placeName)")
-                .font(.system(size: 34, weight: .bold))
+                .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
@@ -222,8 +223,8 @@ struct WakeHero: View {
         // Mientras aparece ya se puede deslizar: apagarla no espera.
         .allowsHitTesting(!stage.sliderGone)
         .accessibilityHidden(stage.sliderGone)
-        .padding(.horizontal, 18)
-        .padding(.bottom, 8)
+        .padding(.horizontal, Space.l)
+        .padding(.bottom, Space.s)
     }
 
     // MARK: - Coreografía
@@ -457,12 +458,12 @@ private struct ArrivalSheet: View {
                        restartToken: arrival.feedback,
                        autoCloses: arrival.milestone == nil, action: finish)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, Space.l)
         .padding(.top, 24)
-        .padding(.bottom, 8)
+        .padding(.bottom, Space.s)
         .frame(maxWidth: .infinity)
         .background {
-            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
+            UnevenRoundedRectangle(topLeadingRadius: Radius.floating, topTrailingRadius: Radius.floating, style: .continuous)
                 .fill(Color(red: 1, green: 0.992, blue: 0.973))
                 .shadow(color: Color.sunriseDeep.opacity(0.25), radius: 20)
                 .ignoresSafeArea(edges: .bottom)
@@ -479,7 +480,7 @@ private struct FeedbackBand: View {
     let answer: (WakeFeedback) -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Space.m) {
             Text("¿Te desperté a tiempo?")
                 .font(.headline)
 

@@ -191,9 +191,14 @@ final class MapDashboardViewModel {
         [Self.compactDetent, Self.setupDetent, .large]
     }
 
+    /// Letra de accesibilidad: en la altura compacta no cabe ni el primer viaje.
+    var usesLargeText = false {
+        didSet { if usesLargeText != oldValue { selectedDetent = defaultDetent } }
+    }
+
     var defaultDetent: PresentationDetent {
         switch tripUIState {
-        case .initial:     return Self.compactDetent
+        case .initial:     return usesLargeText ? Self.setupDetent : Self.compactDetent
         case .configuring: return Self.setupDetent
         case .active:      return Self.compactDetent
         case .paused:      return Self.compactDetent

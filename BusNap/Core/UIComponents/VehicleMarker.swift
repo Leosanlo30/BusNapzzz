@@ -310,9 +310,9 @@ final class BusSpriteRenderer {
             box(1.5, 0.06, 1.2, chamfer: 0.05, color: night, at: SCNVector3(0, 2.9, z))
         }
         // Techo y aire acondicionado.
-        box(2.3, 0.2, 9.6, chamfer: 0.1, color: UIColor(red: 0.71, green: 0.82, blue: 1, alpha: 1),
+        box(2.3, 0.2, 9.6, chamfer: 0.1, color: moonlight.whitened(by: 0.25),
             at: SCNVector3(0, 2.78, 0))
-        box(1.4, 0.35, 2.4, chamfer: 0.12, color: UIColor(red: 0.90, green: 0.94, blue: 1, alpha: 1),
+        box(1.4, 0.35, 2.4, chamfer: 0.12, color: moonlight.whitened(by: 0.75),
             at: SCNVector3(0, 3.0, 1.2))
         // Letrero de ruta y faros ámbar al frente; calaveras atrás.
         box(1.4, 0.28, 0.1, chamfer: 0.04, color: sunrise, at: SCNVector3(0, 2.62, -5.5), glow: true)
@@ -360,7 +360,7 @@ final class BusSpriteRenderer {
         box(1.8, 0.7, 4.3, chamfer: 0.32, color: moonlight, at: SCNVector3(0, 0.7, 0))
         // Cabina: vidrios de noche y techo claro encima.
         box(1.56, 0.62, 2.1, chamfer: 0.28, color: night, at: SCNVector3(0, 1.3, 0.25))
-        box(1.42, 0.1, 1.5, chamfer: 0.05, color: UIColor(red: 0.71, green: 0.82, blue: 1, alpha: 1),
+        box(1.42, 0.1, 1.5, chamfer: 0.05, color: moonlight.whitened(by: 0.25),
             at: SCNVector3(0, 1.64, 0.3))
         // Faros ámbar al frente; calaveras atrás.
         for x: Float in [-0.6, 0.6] {
@@ -384,4 +384,13 @@ final class BusSpriteRenderer {
     }
     .padding(40)
     .background(Color.night)
+}
+
+private extension UIColor {
+    /// El mismo tono con más luz: techo y claraboyas siguen al color del vehículo.
+    func whitened(by amount: CGFloat) -> UIColor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        getRed(&r, green: &g, blue: &b, alpha: &a)
+        return UIColor(red: r + (1 - r) * amount, green: g + (1 - g) * amount, blue: b + (1 - b) * amount, alpha: a)
+    }
 }

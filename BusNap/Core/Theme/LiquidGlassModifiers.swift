@@ -34,7 +34,7 @@ private struct GlassSurfaceModifier: ViewModifier {
 
 extension View {
     /// Solo para controles sobre el mapa, nunca dentro de la hoja.
-    func glassSurface(cornerRadius: CGFloat = 16) -> some View {
+    func glassSurface(cornerRadius: CGFloat = Radius.card) -> some View {
         modifier(GlassSurfaceModifier(cornerRadius: cornerRadius))
     }
 

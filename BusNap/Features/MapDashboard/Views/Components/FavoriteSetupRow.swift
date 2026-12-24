@@ -29,7 +29,7 @@ struct FavoriteSetupRow: View {
                     Button(action: finish) {
                         Image(systemName: "xmark")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.muted)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -46,7 +46,7 @@ struct FavoriteSetupRow: View {
         .padding(.leading, 12)
         .padding(.top, completed ? 12 : 4)
         .padding(.bottom, 12)
-        .themeCard(cornerRadius: 18)
+        .themeCard(cornerRadius: Radius.card)
         .sensoryFeedback(.success, trigger: completed) { _, done in done }
         .task(id: completed) {
             guard completed else { return }
@@ -61,13 +61,13 @@ struct FavoriteSetupRow: View {
             Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 4)
             Circle()
                 .trim(from: 0, to: completed ? 1 : Double(saved) / 3)
-                .stroke(completed ? Color.green : Color.accentColor,
+                .stroke(completed ? Color.safe : Color.link,
                         style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             if completed {
                 Image(systemName: "checkmark")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.safe)
             } else {
                 Text("\(saved)/3")
                     .font(.caption2.weight(.bold))
@@ -95,15 +95,15 @@ struct FavoriteSetupRow: View {
 
         if isSaved {
             label
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .background(Color.secondary.opacity(0.12), in: Capsule())
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(slot.label), guardado")
         } else {
             Button { choose(slot) } label: {
                 label
-                    .foregroundStyle(Color.accentColor)
-                    .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.6),
+                    .foregroundStyle(Color.link)
+                    .overlay(Capsule().strokeBorder(Color.link.opacity(0.6),
                                                     style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
                     .contentShape(Capsule())
             }
