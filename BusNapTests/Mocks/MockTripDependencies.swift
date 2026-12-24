@@ -229,7 +229,8 @@ struct TestEnvironment {
     }
 
     func makeViewModel(routeEstimator: MockRouteEstimator = MockRouteEstimator(),
-                       gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout) -> MapDashboardViewModel {
+                       gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout,
+                       overshootWindow: Duration = MapDashboardViewModel.overshootWindow) -> MapDashboardViewModel {
         MapDashboardViewModel(
             routeEstimator: routeEstimator,
             preferencesStore: preferences,
@@ -241,7 +242,8 @@ struct TestEnvironment {
             settings: settings,
             arrivalFeedback: arrivalFeedback,
             tripHistory: tripHistory,
-            gpsLostTimeout: gpsLostTimeout
+            gpsLostTimeout: gpsLostTimeout,
+            overshootWindow: overshootWindow
         )
     }
 }

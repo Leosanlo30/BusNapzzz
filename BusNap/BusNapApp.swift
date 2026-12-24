@@ -31,6 +31,9 @@ struct BusNapApp: App {
         #if DEBUG
         if DemoLaunch.mode == "credits" {
             NavigationStack { CreditsView() }
+        } else if DemoLaunch.mode == "settings" {
+            SettingsView(viewModel: viewModel)
+                .onAppear { viewModel.settings.calmMinutes = 312 }
         } else {
             MapDashboardView(viewModel: viewModel)
                 .task { await DemoLaunch.apply(to: viewModel) }

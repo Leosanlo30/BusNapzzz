@@ -33,6 +33,8 @@ struct Arrival: Equatable {
     var feedback: WakeFeedback?
     /// Aviso que se usará la próxima vez en este lugar, tras responder.
     var learnedLeadTimeMinutes: Int?
+    /// B10: hito de minutos tranquilos cruzado en este viaje.
+    var milestone: Int? = nil
 
     var placeName: String { destination.name ?? "tu parada" }
 }

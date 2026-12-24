@@ -29,7 +29,7 @@ final class MapDashboardViewModel {
 
     /// La hoja solo existe al elegir y preparar; el viaje y la llegada ocupan toda la pantalla.
     var showSheet: Bool {
-        arrival == nil && (tripUIState == .initial || tripUIState == .configuring)
+        arrival == nil && missedStop == nil && (tripUIState == .initial || tripUIState == .configuring)
     }
 
     /// Llegada recién confirmada al deslizar (B1). Mientras existe, no se vuelve al mapa.
@@ -49,8 +49,21 @@ final class MapDashboardViewModel {
 
     /// Alarma sonando o llegada en pantalla: el amanecer.
     var showsWakeScreen: Bool {
-        tripUIState == .finished || arrival != nil
+        tripUIState == .finished || arrival != nil || missedStop != nil
     }
+
+    // MARK: Te pasaste (B18)
+
+    /// Parada que la persona pasó de largo después de deslizar.
+    private(set) var missedStop: Destination?
+    @ObservationIgnored private var overshootTrip: ActiveTrip?
+    @ObservationIgnored private var overshootTimer: Task<Void, Never>?
+    @ObservationIgnored private let overshootWindow: Duration
+    /// Minutos que se sigue mirando después de deslizar.
+    nonisolated static let overshootWindow: Duration = .seconds(180)
+    /// Más lejos que esto, y más rápido que un camión en marcha (15 km/h), es pasarse.
+    nonisolated static let overshootDistance: CLLocationDistance = 300
+    nonisolated static let busSpeed: CLLocationSpeed = 15 / 3.6
 
     /// Whether the settings full-screen cover is presented.
     var showSettings: Bool = false
@@ -202,6 +215,16 @@ final class MapDashboardViewModel {
         return updatedAt.addingTimeInterval(eta)
     }
 
+    /// B20: "Voy en camino. Llego a Casa cerca de las 6:51." Sin ubicación en vivo.
+    var arrivalShareMessage: String? {
+        guard isTripActive, let arrival = estimatedArrival else { return nil }
+        return Self.arrivalMessage(place: selectedDestination?.name ?? "mi parada", at: arrival)
+    }
+
+    nonisolated static func arrivalMessage(place: String, at date: Date) -> String {
+        "Voy en camino. Llego a \(place) cerca de las \(date.formatted(date: .omitted, time: .shortened))."
+    }
+
     // MARK: - Search Suggestions
 
     /// Sugerencias combinando favoritos, resultados de búsqueda y autocompletado.
@@ -268,8 +291,10 @@ final class MapDashboardViewModel {
         settings: AppSettings? = nil,
         arrivalFeedback: ArrivalFeedbackStoring? = nil,
         tripHistory: TripHistoryStoring? = nil,
-        gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout
+        gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout,
+        overshootWindow: Duration = MapDashboardViewModel.overshootWindow
     ) {
+        self.overshootWindow = overshootWindow
         self.arrivalFeedback = arrivalFeedback ?? UserDefaultsArrivalFeedbackStore()
         self.tripHistory = tripHistory ?? UserDefaultsTripHistory()
         self.gpsLostTimeout = gpsLostTimeout
@@ -628,6 +653,7 @@ final class MapDashboardViewModel {
     private func startTrip() {
         guard let destination = tripEngine.currentDestination else { return }
         pendingActivation = false
+        stopOvershootWatch()
 
         withAnimation(.busnapSpring) {
             tripEngine.startTrip(
@@ -693,6 +719,20 @@ final class MapDashboardViewModel {
         tripEngine.triggerArrival()
     }
 
+    /// Solo para `-demo milestone`: la llegada cruza un hito.
+    func demoMilestone(_ minutes: Int) {
+        arrival?.milestone = minutes
+    }
+
+    /// Solo para `-demo missed`: como si el camión siguiera de largo.
+    func demoMissStop() {
+        guard let trip = overshootTrip else { return }
+        stopOvershootWatch()
+        arrival = nil
+        missedStop = trip.destination
+        tripEngine.ringMissedStop(trip)
+    }
+
     /// Solo para `-demo gpslost`: como si venciera el plazo sin ubicación.
     func demoLoseGPS() {
         gpsWatchdog?.cancel()
@@ -714,6 +754,8 @@ final class MapDashboardViewModel {
         record.trips += 1
         arrivalFeedback.save(record, for: trip.destination)
         let minutes = max(0, Int(Date.now.timeIntervalSince(trip.startedAt) / 60))
+        let calmBefore = settings.calmMinutes
+        settings.calmMinutes += minutes
 
         // Primero la llegada y después el reinicio: `cancelTrip()` publica sus
         // cambios por separado y, en el orden inverso, la pantalla del amanecer
@@ -721,10 +763,58 @@ final class MapDashboardViewModel {
         arrival = Arrival(destination: trip.destination,
                           minutesTraveled: minutes,
                           leadTimeMinutes: trip.leadTimeMinutes,
-                          asksFeedback: ArrivalFeedbackPolicy.shouldAsk(record))
+                          asksFeedback: ArrivalFeedbackPolicy.shouldAsk(record),
+                          milestone: CalmMinutes.crossed(from: calmBefore, to: settings.calmMinutes))
         cancelTrip()
         // El final del viaje suena, salvo que el usuario eligió no hacer ruido.
         if trip.alarmMode != .silent { tripEngine.playArrivalChime() }
+        watchForOvershoot(trip)
+    }
+
+    // MARK: - Te pasaste (B18)
+
+    /// Después de deslizar, unos minutos más de GPS por si la persona sigue en el camión.
+    private func watchForOvershoot(_ trip: ActiveTrip) {
+        overshootTrip = trip
+        locationManager.startTracking(to: trip.destination.coordinate)
+        overshootTimer?.cancel()
+        let window = overshootWindow
+        overshootTimer = Task { [weak self] in
+            try? await Task.sleep(for: window)
+            guard !Task.isCancelled else { return }
+            self?.stopOvershootWatch()
+        }
+    }
+
+    private func stopOvershootWatch() {
+        overshootTimer?.cancel()
+        overshootTimer = nil
+        guard overshootTrip != nil else { return }
+        overshootTrip = nil
+        if !isTripActive { locationManager.stopTracking() }
+    }
+
+    /// `true` si la ubicación era de la vigilancia y ya se atendió.
+    private func checkOvershoot(_ location: CLLocation) -> Bool {
+        guard let trip = overshootTrip, !isTripActive else { return false }
+        if let distance = locationManager.distanceToDestination,
+           distance > Self.overshootDistance, location.speed > Self.busSpeed {
+            stopOvershootWatch()
+            arrival = nil
+            missedStop = trip.destination
+            tripEngine.ringMissedStop(trip)
+        }
+        return true
+    }
+
+    /// "Desliza: ya me bajé" en la alarma de "Te pasaste".
+    func dismissMissedStop() {
+        guard missedStop != nil else { return }
+        tripEngine.stopMissedStop()
+        withAnimation(.busnapSpring) {
+            missedStop = nil
+            updateDetentForCurrentState()
+        }
     }
 
     /// "¿Te desperté a tiempo?": ajusta el aviso de ese lugar para la próxima vez.
@@ -976,6 +1066,7 @@ final class MapDashboardViewModel {
 
     /// Actualiza la proximidad, dispara la llegada a 100 m y refresca el ETA cada 60 s.
     private func processLocationUpdate(_ location: CLLocation) {
+        if checkOvershoot(location) { return }
         gpsRecovered()
         let distance = locationManager.distanceToDestination
         publishDistance(distance, at: location.coordinate)

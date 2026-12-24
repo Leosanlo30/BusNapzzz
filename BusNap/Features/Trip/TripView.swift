@@ -191,8 +191,11 @@ struct TripView: View {
             Group {
                 TripStrip(viewModel: viewModel)
                     .padding(.top, 22)
-                finishButton
-                    .padding(.top, 12)
+                HStack(spacing: 10) {
+                    finishButton
+                    shareArrivalButton
+                }
+                .padding(.top, 12)
             }
             .opacity(entrance.stripIn ? 1 : 0)
             .offset(y: rise(entrance.stripIn, 20))
@@ -216,7 +219,10 @@ struct TripView: View {
             }
             .padding(18)
             .nightGlass(in: .rect(cornerRadius: 30))
-            finishButton
+            HStack(spacing: 10) {
+                finishButton
+                shareArrivalButton
+            }
         }
     }
 
@@ -233,6 +239,24 @@ struct TripView: View {
         }
         .nightGlass(in: .capsule, interactive: true)
         .accessibilityHint("Apaga la alarma. Podrás deshacerlo unos segundos.")
+    }
+
+    /// B20: "Llego 6:51" a quien la persona elija. Sin ubicación en vivo ni cuenta.
+    @ViewBuilder
+    private var shareArrivalButton: some View {
+        if let message = viewModel.arrivalShareMessage {
+            ShareLink(item: message) {
+                Label("Avisar que llego", systemImage: "paperplane.fill")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .contentShape(Capsule())
+            }
+            .nightGlass(in: .capsule, interactive: true)
+            .accessibilityHint("Comparte a qué hora llegas, sin tu ubicación.")
+        }
     }
 
     // MARK: - Textos

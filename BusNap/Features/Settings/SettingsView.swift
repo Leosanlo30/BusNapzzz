@@ -24,6 +24,9 @@ struct SettingsView: View {
 
         NavigationStack {
             Form {
+                if settings.calmMinutes > 0 {
+                    CalmMinutesSection(total: settings.calmMinutes)
+                }
                 alarmSection(settings: settings)
                 mapSection(settings: settings)
                 permissionsSection

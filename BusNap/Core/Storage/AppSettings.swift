@@ -90,6 +90,8 @@ final class AppSettings {
 
     /// B6: la guía rápida ya se vio (o se saltó).
     var hasSeenStartGuide: Bool { didSet { defaults.set(hasSeenStartGuide, forKey: Keys.startGuide) } }
+    /// B10: minutos de viaje sin vigilar la parada. Solo crece.
+    var calmMinutes: Int { didSet { defaults.set(calmMinutes, forKey: Keys.calmMinutes) } }
     /// B7: llegadas marcadas "Justo a tiempo".
     var onTimeArrivals: Int { didSet { defaults.set(onTimeArrivals, forKey: Keys.onTimeArrivals) } }
     /// B7: versión en la que ya se pidió la reseña (una vez por versión).
@@ -120,6 +122,7 @@ final class AppSettings {
         escalatesSilentAlarm = defaults.object(forKey: Keys.escalatesSilentAlarm) as? Bool ?? true
         hasSeenStartGuide = defaults.bool(forKey: Keys.startGuide)
         onTimeArrivals = defaults.integer(forKey: Keys.onTimeArrivals)
+        calmMinutes = defaults.integer(forKey: Keys.calmMinutes)
         reviewRequestedVersion = defaults.string(forKey: Keys.reviewVersion)
         travelMode = defaults.string(forKey: Keys.travelMode).flatMap(TravelMode.init) ?? .transit
         mapStyle = defaults.string(forKey: Keys.mapStyle).flatMap(MapStyleOption.init) ?? .standard
@@ -157,6 +160,7 @@ final class AppSettings {
         static let escalatesSilentAlarm = "busnap.alarm.escalatesSilent"
         static let startGuide = "busnap.guide.done"
         static let onTimeArrivals = "busnap.review.onTime"
+        static let calmMinutes = "busnap.trips.calmMinutes"
         static let reviewVersion = "busnap.review.version"
         static let travelMode = "busnap.route.travelMode"
         static let mapStyle = "busnap.map.style"

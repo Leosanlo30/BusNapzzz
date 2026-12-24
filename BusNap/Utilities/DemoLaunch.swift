@@ -11,6 +11,8 @@
 //  `-demo gpslost` inicia un viaje y muestra el aviso "Perdí el GPS" (B19).
 //  `-demo habitual` muestra Casa como viaje habitual; `-demo search` busca "64" (B5).
 //  `-demo guide` muestra la guía rápida (B6).
+//  `-demo missed` muestra "Te pasaste" (B18); `-demo milestone`, una llegada con hito (B10).
+//  `-demo settings` abre Ajustes con 5 h 12 min de viaje (B10).
 //
 
 #if DEBUG
@@ -40,8 +42,8 @@ enum DemoLaunch {
             viewModel.searchText = "64"
             return
         }
-        guard ["trip", "undo", "arrival", "gpslost"].contains(mode) else { return }
-        if mode == "arrival" {
+        guard ["trip", "undo", "arrival", "gpslost", "missed", "milestone"].contains(mode) else { return }
+        if mode == "arrival" || mode == "missed" || mode == "milestone" {
             viewModel.settings.alarmMode = .silent
             // Cada grabación empieza como la primera llegada: con pregunta.
             UserDefaults.standard.removeObject(forKey: "busnap.arrival.feedback")
@@ -58,6 +60,19 @@ enum DemoLaunch {
         if mode == "gpslost" {
             try? await Task.sleep(for: .seconds(2))
             viewModel.demoLoseGPS()
+        }
+        if mode == "milestone" {
+            viewModel.demoTriggerArrival()
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.completeArrival()
+            viewModel.demoMilestone(300)
+        }
+        if mode == "missed" {
+            viewModel.demoTriggerArrival()
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.completeArrival()
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.demoMissStop()
         }
         if mode == "arrival" {
             try? await Task.sleep(for: .seconds(3))

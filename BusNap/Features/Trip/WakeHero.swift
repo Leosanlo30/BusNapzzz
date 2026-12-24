@@ -25,6 +25,18 @@ struct WakeHero: View {
             medal
             textSlot
                 .padding(.top, 26)
+            if let milestone = arrival?.milestone {
+                // B10/B14: el hito se dice una vez, con la opción de compartirlo.
+                VStack(spacing: 12) {
+                    Text(CalmMinutes.milestoneLine(milestone))
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    CalmShareButton(milestone: milestone)
+                }
+                .padding(.top, 18)
+                .opacity(stage.detailIn ? 1 : 0)
+                .offset(y: stage.detailIn || reduceMotion ? 0 : 8)
+            }
             if stage.medalUp, let arrival, arrival.asksFeedback {
                 FeedbackBand(arrival: arrival) { viewModel.answerArrival($0) }
                     .padding(.top, 30)
@@ -100,7 +112,8 @@ struct WakeHero: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
 
-            Text(arrival?.placeName ?? viewModel.selectedDestination?.name ?? "tu parada")
+            Text(viewModel.missedStop.map { "Te pasaste de \($0.name ?? "tu parada")" }
+                 ?? arrival?.placeName ?? viewModel.selectedDestination?.name ?? "tu parada")
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .padding(.top, 10)
@@ -149,14 +162,22 @@ struct WakeHero: View {
 
     private var bottomSlot: some View {
         ZStack {
-            SlideToStop(title: "Desliza: ya me bajé") { viewModel.completeArrival() }
+            SlideToStop(title: "Desliza: ya me bajé") {
+                if viewModel.missedStop != nil {
+                    viewModel.dismissMissedStop()
+                } else {
+                    viewModel.completeArrival()
+                }
+            }
                 .opacity(stage.sliderGone ? 0 : 1)
                 .offset(y: stage.sliderGone && !reduceMotion ? 30 : 0)
                 .allowsHitTesting(!stage.sliderGone)
                 .accessibilityHidden(stage.sliderGone)
             if let arrival {
+                // Con un hito no se cierra sola: da tiempo de leerlo o compartirlo.
                 DoneButton(seconds: arrival.feedback == nil ? 6 : 4,
-                           restartToken: arrival.feedback) { viewModel.finishArrival() }
+                           restartToken: arrival.feedback,
+                           autoCloses: arrival.milestone == nil) { viewModel.finishArrival() }
                     .opacity(stage.doneIn ? 1 : 0)
                     .offset(y: stage.doneIn || reduceMotion ? 0 : 16)
             }
@@ -294,6 +315,7 @@ private struct FeedbackBand: View {
 private struct DoneButton: View {
     let seconds: Double
     let restartToken: WakeFeedback?
+    var autoCloses = true
     let action: () -> Void
 
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -310,7 +332,7 @@ private struct DoneButton: View {
         .onAppear(perform: start)
         .onChange(of: restartToken) { start() }
         .onDisappear { timer?.cancel() }
-        .accessibilityHint(voiceOver ? "" : "Se cierra sola en unos segundos")
+        .accessibilityHint(voiceOver || !autoCloses ? "" : "Se cierra sola en unos segundos")
     }
 
     private func label(remaining: CGFloat) -> some View {
@@ -339,7 +361,7 @@ private struct DoneButton: View {
 
     private func start() {
         timer?.cancel()
-        guard !voiceOver else {
+        guard !voiceOver, autoCloses else {
             deadline = nil
             return
         }

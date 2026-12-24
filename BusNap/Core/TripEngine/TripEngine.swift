@@ -186,6 +186,30 @@ final class TripEngine {
         alarmPlayer.playArrivalChime()
     }
 
+    // MARK: - Te pasaste (B18)
+
+    /// Suena otra vez: la persona siguió en el camión después de su parada.
+    func ringMissedStop(_ trip: ActiveTrip) {
+        let place = trip.destination.name ?? "tu parada"
+        let silent = trip.alarmMode == .silent
+        if silent {
+            alarmPlayer.vibrateOnly()
+        } else {
+            alarmPlayer.playAlarm(soundName: trip.soundName, vibrate: trip.vibrate)
+        }
+        let notifications = notificationManager
+        let sound = silent ? nil : trip.soundName
+        Task {
+            try? await notifications.scheduleWakeUpAlarm(title: "Te pasaste de \(place)",
+                                                         body: "Bájate en la siguiente.", soundName: sound)
+        }
+    }
+
+    func stopMissedStop() {
+        alarmPlayer.stopAlarm()
+        notificationManager.cancelPendingAlarms()
+    }
+
     // MARK: - Red de seguridad (B19)
 
     /// Programa o mueve el respaldo del viaje activo. Se llama al iniciar y con
