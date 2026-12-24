@@ -45,7 +45,8 @@ struct MapDashboardView: View {
                              routePath: viewModel.routePath,
                              userCoordinate: viewModel.userCoordinate,
                              style: viewModel.settings.mapStyle,
-                             hasArrived: viewModel.showsWakeScreen)
+                             hasArrived: viewModel.showsWakeScreen,
+                             vehicle: VehicleKind(viewModel.settings.travelMode))
                     .transition(nightfall)
             } else {
                 liveMap
@@ -102,6 +103,8 @@ struct MapDashboardView: View {
                 alarmRadius: viewModel.alarmRadius,
                 routePath: viewModel.routePath,
                 isTripActive: viewModel.isTripActive,
+                vehicle: VehicleKind(viewModel.settings.travelMode),
+                simulatedUser: viewModel.simulatedUserCoordinate,
                 followsUser: viewModel.settings.followsUserDuringTrip,
                 appearance: MapAppearance(settings: viewModel.settings),
                 onTap: { viewModel.handleMapTap(at: $0) },
@@ -259,6 +262,10 @@ private struct MapCanvas: View {
     let alarmRadius: CLLocationDistance
     let routePath: [RouteCoordinate]
     let isTripActive: Bool
+    /// Camión, coche o flecha a pie, según la forma de viajar.
+    let vehicle: VehicleKind
+    /// "Simular viaje": la posición de la ruta, no la del GPS.
+    let simulatedUser: CLLocationCoordinate2D?
     let followsUser: Bool
     let appearance: MapAppearance
     let onTap: (CLLocationCoordinate2D) -> Void
@@ -284,10 +291,16 @@ private struct MapCanvas: View {
     var body: some View {
         MapReader { proxy in
             Map(position: $cameraPosition, scope: mapScope) {
-                if isTripActive {
-                    // Durante el viaje eres un autobús que gira con tu rumbo.
+                if isTripActive, let simulatedUser {
+                    Annotation(vehicle.accessibilityName, coordinate: simulatedUser, anchor: .center) {
+                        VehicleMarker(kind: vehicle, angle: nil, pitch: cameraPitch)
+                    }
+                    .annotationTitles(.hidden)
+                } else if isTripActive {
+                    // Durante el viaje eres tu vehículo, que gira con tu rumbo.
                     UserAnnotation { userLocation in
-                        VehicleMarker(angle: VehicleMarker.screenAngle(course: userLocation.location?.course,
+                        VehicleMarker(kind: vehicle,
+                                      angle: VehicleMarker.screenAngle(course: userLocation.location?.course,
                                                                        speed: userLocation.location?.speed,
                                                                        cameraHeading: cameraHeading),
                                       pitch: cameraPitch)
@@ -321,6 +334,9 @@ private struct MapCanvas: View {
                         .tint(accent)
                 }
             }
+            // Al empezar o terminar el viaje el mapa se arma de nuevo: MapKit no
+            // siempre cambia la figura de tu ubicación y podía quedarse el vehículo.
+            .id(isTripActive)
             .mapStyle(appearance.mapStyle)
             // Con los valores neutros no se aplica ningún filtro.
             .saturation(isCartoon ? 1.9 : 1)
@@ -351,13 +367,32 @@ private struct MapCanvas: View {
                                                        distance: max(alarmRadius * 5, 3_000)))
                 }
             }
+            .onChange(of: simulatedUser.map(SimulatedPoint.init), initial: true) { _, point in
+                // "Simular viaje": la cámara sigue al vehículo de la ruta, no al GPS real.
+                guard let point, followsUser else { return }
+                withAnimation(.easeInOut(duration: 0.8)) {
+                    cameraPosition = .camera(MapCamera(centerCoordinate: point.coordinate, distance: 1_800,
+                                                       heading: 0, pitch: cameraPitch))
+                }
+            }
             .onChange(of: isTripActive) { _, active in
-                guard active, followsUser else { return }
+                guard active, followsUser, simulatedUser == nil else { return }
                 withAnimation(.easeInOut(duration: 0.8)) {
                     cameraPosition = .userLocation(followsHeading: false, fallback: .automatic)
                 }
             }
         }
+    }
+
+    /// Coordenada comparable para seguir al vehículo simulado.
+    private nonisolated struct SimulatedPoint: Equatable {
+        let latitude: Double
+        let longitude: Double
+        init(_ coordinate: CLLocationCoordinate2D) {
+            latitude = coordinate.latitude
+            longitude = coordinate.longitude
+        }
+        var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
     }
 
     /// Al encontrar al usuario, inclina la cámara una vez. Después manda él.

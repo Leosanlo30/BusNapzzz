@@ -15,6 +15,7 @@
 //  `-demo settings` abre Ajustes con 5 h 12 min de viaje (B10).
 //  `-demo setup` guarda solo Casa, usada a esta hora: "¿Vas a Casa?" (B13) y 1 de 3 (B9).
 //  `-demo widgettip` muestra cómo poner el widget (B21).
+//  `-demo ride` inicia "Simular viaje": la ruta real de San Juan a Paseo de Montejo.
 //  `-demo edit` muestra "Mis viajes" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
 
@@ -55,6 +56,13 @@ enum DemoLaunch {
             }
             try? await Task.sleep(for: .seconds(1))
             viewModel.selectedDetent = .large
+            return
+        }
+        if mode == "ride" {
+            try? await Task.sleep(for: .seconds(1.5))
+            // Si se restauró el viaje de la corrida anterior, se empieza de cero.
+            if viewModel.isTripActive { viewModel.cancelTrip() }
+            viewModel.simulateRide()
             return
         }
         if mode == "widgettip" {

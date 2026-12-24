@@ -137,6 +137,32 @@ final class BusNapFlowUITests: XCTestCase {
         assertResponsive(searchField, "Al terminar la guía se ve el mapa")
     }
 
+    /// "Simular viaje" con el mapa vivo: se ve el camión y, al terminar, vuelve
+    /// el punto normal de tu ubicación, sin quedarse el vehículo.
+    @MainActor
+    func testSimulatedRideMarkerGoesAwayAfterTrip() {
+        app.launchArguments += ["-demo", "ride"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        tapSystemAlert(["Cambiar a Permitir siempre", "Change to Always Allow", "Permitir siempre", "Always Allow"], timeout: 4)
+        tapSystemAlert(["Permitir", "Allow"], timeout: 3)
+
+        let finish = app.buttons["Terminar viaje"]
+        assertResponsive(finish, "El viaje simulado debe arrancar", timeout: 15)
+        app.buttons["Ver mapa en vivo"].tap()
+
+        let bus = app.descendants(matching: .any)["Tu autobús"]
+        XCTAssertTrue(bus.waitForExistence(timeout: 8), "En el mapa vivo se ve el camión")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Mapa vivo con el camión simulado"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        finish.tap()
+        assertResponsive(searchField, "Terminar vuelve a la búsqueda")
+        XCTAssertTrue(bus.waitForNonExistence(timeout: 5), "Al terminar ya no debe quedarse el camión")
+    }
+
     /// Un dedo no cae justo en el dibujo del engrane: tocar la orilla del botón
     /// debe abrir Configuración, no poner un pin en el mapa.
     @MainActor

@@ -398,7 +398,12 @@ final class MapDashboardViewModel {
         self.routeEstimator = routeEstimator ?? MapKitRouteEstimator()
         self.preferencesStore = preferencesStore ?? UserDefaultsPreferencesStore()
         self.networkMonitor = networkMonitor ?? NetworkMonitor()
+        #if DEBUG
+        // "Simular viaje" (Configuración) se pone delante del GPS real.
+        self.locationManager = locationManager ?? RideSimulator(base: AdaptiveLocationManager())
+        #else
         self.locationManager = locationManager ?? AdaptiveLocationManager()
+        #endif
         self.tripEngine = tripEngine ?? TripEngine()
         self.placeSearch = placeSearch ?? PlaceSearchService()
         self.stopDirectory = stopDirectory ?? StopDirectory()
@@ -772,6 +777,30 @@ final class MapDashboardViewModel {
         savedFavorites.removeAll { $0.isSamePlace(as: favorite) }
         preferencesStore.saveFavorites(savedFavorites)
     }
+
+    /// "Simular viaje": dónde va el viaje de prueba, para dibujarlo en el mapa vivo.
+    var simulatedUserCoordinate: CLLocationCoordinate2D? {
+        #if DEBUG
+        (locationManager as? RideSimulator)?.holdsRoute == true ? userCoordinate : nil
+        #else
+        nil
+        #endif
+    }
+
+    #if DEBUG
+    // MARK: - Simular viaje (solo versiones de prueba)
+
+    /// Hay simulador de viaje: solo en versiones de prueba.
+    var canSimulateRide: Bool { locationManager is RideSimulator }
+
+    /// Inicia un viaje a Walmart Paseo de Montejo y recorre la ruta real sin moverse.
+    func simulateRide(speed: CLLocationSpeed = RideSimulator.rideSpeed) {
+        guard let simulator = locationManager as? RideSimulator, !isTripActive else { return }
+        simulator.arm(route: RideSimulator.meridaRoute, speed: speed)
+        updateDestination(RideSimulator.meridaStop)
+        activateTrip()
+    }
+    #endif
 
     // MARK: - Widget (B21)
 

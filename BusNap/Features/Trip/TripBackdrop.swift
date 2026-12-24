@@ -17,6 +17,7 @@ struct TripBackdrop: View {
     let userCoordinate: CLLocationCoordinate2D?
     let style: MapStyleOption
     let hasArrived: Bool
+    var vehicle: VehicleKind = .bus
 
     @State private var rendered: Rendered?
 
@@ -87,7 +88,7 @@ struct TripBackdrop: View {
                 .frame(width: 24, height: 24)
         } else {
             // La cámara de la imagen está inclinada 40°.
-            VehicleMarker(angle: angle, pitch: 40, size: 72)
+            VehicleMarker(kind: vehicle, angle: angle, pitch: 40, size: 72)
         }
     }
 

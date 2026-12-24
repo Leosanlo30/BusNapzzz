@@ -32,6 +32,9 @@ struct SettingsView: View {
                 permissionsSection
                 appearanceSection
                 aboutSection
+                #if DEBUG
+                if viewModel.canSimulateRide { rideSimulationSection }
+                #endif
             }
             .navigationTitle("Configuración")
             .navigationBarTitleDisplayMode(.inline)
@@ -221,6 +224,30 @@ struct SettingsView: View {
     }
 
     // MARK: - About
+
+    #if DEBUG
+    /// Solo versiones de prueba: un viaje real de Mérida sin moverse.
+    private var rideSimulationSection: some View {
+        Section {
+            Button {
+                dismiss()
+                Task {
+                    // Que Configuración termine de cerrarse antes de iniciar el viaje.
+                    try? await Task.sleep(for: .milliseconds(500))
+                    viewModel.simulateRide()
+                }
+            } label: {
+                SettingsLabel("Simular viaje", icon: "bus.fill", color: .blue)
+            }
+            .foregroundStyle(.primary)
+            .disabled(viewModel.isTripActive)
+        } header: {
+            Text("Pruebas")
+        } footer: {
+            Text("Recorre de San Juan a Walmart Paseo de Montejo sin moverte, en unos 2 minutos y medio. Bloquea el teléfono para ver la Live Activity. Solo aparece en versiones de prueba.")
+        }
+    }
+    #endif
 
     private var aboutSection: some View {
         Section {
