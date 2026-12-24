@@ -243,6 +243,7 @@ struct MapDashboardView: View {
                     Image(systemName: "location")
                         .font(.title3.weight(.medium))
                         .foregroundStyle(.primary)
+                        .fixedGlyph()
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.hapticLight)
@@ -270,6 +271,7 @@ struct MapDashboardView: View {
                 .font(.title3.weight(.medium))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.primary)
+                .fixedGlyph()
                 .frame(width: 44, height: 44)
         }
         .buttonStyle(.hapticLight)
@@ -313,6 +315,7 @@ private struct MapStyleMenu: View {
                 .font(.title3.weight(.medium))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.primary)
+                .fixedGlyph()
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

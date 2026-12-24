@@ -25,6 +25,7 @@ struct TripView: View {
 
     /// Crece con el tamaño de letra del sistema; el arco pone el límite.
     @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 96
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Alarma sonando o llegada en pantalla.
     private var hasArrived: Bool { viewModel.showsWakeScreen }
@@ -33,15 +34,15 @@ struct TripView: View {
         VStack(spacing: 0) {
             if !hasArrived { topBar }
             banners
-            Spacer(minLength: 0)
+            if !(typeSize.isAccessibilitySize && !hasArrived && !showsLiveMap) { Spacer(minLength: 0) }
             if showsLiveMap && !hasArrived {
                 liveMapCard
             } else {
                 hero
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.bottom, 8)
+        .padding(.horizontal, Space.l)
+        .padding(.bottom, Space.s)
         .foregroundStyle(hasArrived ? Color.night : .white)
         .background {
             if hasArrived { AlarmBackground(daylight: viewModel.arrival != nil) }
@@ -98,6 +99,7 @@ struct TripView: View {
             } label: {
                 Image(systemName: showsLiveMap ? "moon.zzz.fill" : "map.fill")
                     .font(.body.weight(.medium))
+                    .fixedGlyph()
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -152,33 +154,36 @@ struct TripView: View {
         .animation(.busnapSpring, value: viewModel.distanceToStop)
     }
 
-    private var tripHero: some View {
-        VStack(spacing: 0) {
-            ArcGauge(progress: viewModel.tripProgress,
-                     mark: viewModel.alarmProgressMark,
-                     reveal: entrance.arcDrawn ? 1 : 0,
-                     trackOpacity: entrance.trackShown ? 1 : 0) {
-                VStack(spacing: -2) {
-                    Text(figure.value)
-                        .font(.system(size: figureSize, weight: .bold).width(.condensed))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    Text(figure.unit)
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                    // B11: en el camión se piensa en paradas, no en metros.
-                    if let stops = viewModel.stopsAheadLine {
-                        Text(stops)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.moonlight)
-                            .contentTransition(.numericText())
-                            .padding(.top, 8)
-                    }
+    @ViewBuilder private var tripHero: some View {
+        if typeSize.isAccessibilitySize {
+            // Letra muy grande: sin arco, que encimaría la cifra, y los botones siempre a la vista.
+            VStack(spacing: Space.m) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    tripSummary.padding(.top, Space.xl)
                 }
-                .opacity(entrance.figureIn ? 1 : 0)
-                .scaleEffect(entrance.figureIn || reduceMotion ? 1 : 0.92)
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.bottom)
+                tripActions
+            }
+        } else {
+            VStack(spacing: Space.m) {
+                tripSummary
+                tripActions
+            }
+        }
+    }
+
+    private var tripSummary: some View {
+        VStack(spacing: 0) {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    distance
+                } else {
+                    ArcGauge(progress: viewModel.tripProgress,
+                             mark: viewModel.alarmProgressMark,
+                             reveal: entrance.arcDrawn ? 1 : 0,
+                             trackOpacity: entrance.trackShown ? 1 : 0) { distance }
+                }
             }
             .accessibilityElement(children: .combine)
 
@@ -187,7 +192,7 @@ struct TripView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
-                .padding(.top, 14)
+                .padding(.top, Space.m)
                 .opacity(entrance.headlineIn ? 1 : 0)
                 .offset(y: rise(entrance.headlineIn, 12))
 
@@ -195,27 +200,60 @@ struct TripView: View {
                 .font(.body)
                 .foregroundStyle(.white.opacity(0.85))
                 .multilineTextAlignment(.center)
-                .padding(.top, 8)
+                .padding(.top, Space.s)
                 .opacity(entrance.detailIn ? 1 : 0)
                 .offset(y: rise(entrance.detailIn, 8))
 
-            Group {
-                TripStrip(viewModel: viewModel)
-                    .padding(.top, 22)
-                HStack(spacing: Space.m) {
-                    finishButton
-                    shareArrivalButton
-                }
-                .padding(.top, 12)
+            TripStrip(viewModel: viewModel)
+                .padding(.top, Space.xl)
+                .opacity(entrance.stripIn ? 1 : 0)
+                .offset(y: rise(entrance.stripIn, 20))
+        }
+    }
+
+    private var distance: some View {
+        VStack(spacing: -2) {
+            Text(figure.value)
+                .font(.system(size: min(figureSize, 120), weight: .bold).width(.condensed))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text(figure.unit)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.85))
+            // B11: en el camión se piensa en paradas, no en metros.
+            if let stops = viewModel.stopsAheadLine {
+                Text(stops)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.moonlight)
+                    .contentTransition(.numericText())
+                    .padding(.top, Space.s)
             }
+        }
+        .opacity(entrance.figureIn ? 1 : 0)
+        .scaleEffect(entrance.figureIn || reduceMotion ? 1 : 0.92)
+    }
+
+    private var tripActions: some View {
+        actionButtons
             .opacity(entrance.stripIn ? 1 : 0)
             .offset(y: rise(entrance.stripIn, 20))
+    }
+
+    /// Lado a lado; uno sobre otro cuando la letra ya no cabe en medio renglón.
+    private var actionButtons: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.m))
+        return layout {
+            finishButton
+            shareArrivalButton
         }
     }
 
     private var liveMapCard: some View {
-        VStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.m) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(figure.value) \(figure.unit)")
                         .font(.largeTitle.weight(.bold).width(.condensed))
@@ -228,12 +266,9 @@ struct TripView: View {
                 }
                 TripStrip(viewModel: viewModel, hasBackground: false)
             }
-            .padding(18)
+            .padding(Space.l)
             .nightGlass(in: .rect(cornerRadius: Radius.floating))
-            HStack(spacing: Space.m) {
-                finishButton
-                shareArrivalButton
-            }
+            actionButtons
         }
     }
 
@@ -244,6 +279,8 @@ struct TripView: View {
             Text("Terminar viaje")
                 .font(.headline)
                 .foregroundStyle(Color.danger)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
                 .frame(height: 56)
                 .contentShape(Capsule())
@@ -372,6 +409,7 @@ private struct TripStrip: View {
             .font(.caption.weight(.bold))
             .rotationEffect(.degrees(rotation))
             .foregroundStyle(foreground)
+            .fixedGlyph()
             .frame(width: 30, height: 30)
             .background(background, in: Circle())
     }
@@ -436,14 +474,19 @@ struct SlideToStop: View {
             ZStack(alignment: .leading) {
                 Text(title)
                     .font(.title3.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity)
-                    .padding(.leading, knob - 10)
+                    // Nunca debajo de la perilla.
+                    .padding(.leading, knob + 14)
+                    .padding(.trailing, Space.xl)
                     .opacity(1 - offset / max(travel, 1) * 1.5)
 
                 Image(systemName: isArmed ? "checkmark" : "chevron.right.2")
                     .font(.title2.weight(.bold))
                     .contentTransition(.symbolEffect(.replace))
                     .foregroundStyle(Color.night)
+                    .fixedGlyph()
                     .frame(width: knob, height: knob)
                     .background(Color.moonCream, in: Circle())
                     .animation(.easeOut(duration: 0.15), value: isArmed)

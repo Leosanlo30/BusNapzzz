@@ -6,6 +6,7 @@ import SwiftUI
 struct BottomSheetContent: View {
     @Bindable var viewModel: MapDashboardViewModel
     @Environment(ThemeManager.self) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var isSearchFocused: Bool
     @FocusState private var isNameFocused: Bool
     @State private var isSaved = false
@@ -24,6 +25,9 @@ struct BottomSheetContent: View {
         .padding(AppConstants.Layout.standardPadding)
         .animation(.busnapSpring, value: viewModel.tripUIState)
         .modifier(SheetBackgroundModifier())
+        .onChange(of: typeSize.isAccessibilitySize, initial: true) { _, isLarge in
+            viewModel.usesLargeText = isLarge
+        }
         .fullScreenCover(isPresented: $viewModel.showSettings) {
             SettingsView(viewModel: viewModel)
                 .environment(theme)
@@ -91,14 +95,19 @@ struct BottomSheetContent: View {
         }
     }
 
+    private var searchHint: String {
+        viewModel.pendingFavoriteSlot.map { "¿Dónde queda \($0.label)?" } ?? "¿Dónde te bajas?"
+    }
+
     private var searchBar: some View {
         HStack(spacing: Space.s) {
             Image(systemName: "magnifyingglass")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Color.muted)
 
-            TextField(viewModel.pendingFavoriteSlot.map { "¿Dónde queda \($0.label)?" } ?? "¿Dónde te bajas?",
-                      text: $viewModel.searchText)
+            // El gris propio del sistema para la pista casi no se lee en claro.
+            TextField(searchHint, text: $viewModel.searchText,
+                      prompt: Text(searchHint).foregroundStyle(Color.muted))
                 .font(.body)
                 .focused($isSearchFocused)
                 .submitLabel(.search)
@@ -422,12 +431,13 @@ struct BottomSheetContent: View {
                     travelModePicker
 
                     routeSummary
+
+                    // Con letra muy grande no caben fijos: taparían a qué hora despiertas.
+                    if typeSize.isAccessibilitySize { alarmPickers }
                 }
             }
 
-            LeadTimePickerView(viewModel: viewModel)
-
-            AlarmModePickerView(settings: viewModel.settings)
+            if !typeSize.isAccessibilitySize { alarmPickers }
 
             PrimaryButton(title: "Iniciar viaje", icon: "bell.and.waves.left.and.right.fill") {
                 isNameFocused = false
@@ -440,6 +450,11 @@ struct BottomSheetContent: View {
         .onChange(of: viewModel.selectedDestination) { _, _ in
             isSaved = viewModel.isCurrentDestinationFavorite()
         }
+    }
+
+    @ViewBuilder private var alarmPickers: some View {
+        LeadTimePickerView(viewModel: viewModel)
+        AlarmModePickerView(settings: viewModel.settings)
     }
 
     /// Selector "¿Cómo viajas?": recalcula la ruta y el radio de alarma.
@@ -456,7 +471,7 @@ struct BottomSheetContent: View {
                         Text(mode.shortLabel)
                             .font(.caption)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .minimumScaleFactor(0.6)
                     }
                     .padding(.vertical, 6)
                     .choiceSegment(isSelected: isSelected)
@@ -614,6 +629,7 @@ private struct PlaceRow: View {
             Image(systemName: icon)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(badge == nil ? Color.muted : .white)
+                .fixedGlyph()
                 .frame(width: 32, height: 32)
                 .background(badge ?? .clear, in: Circle())
                 .accessibilityHidden(true)
@@ -678,6 +694,7 @@ struct UndoToast: View {
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                 }
+                .fixedGlyph()
                 .frame(width: 30, height: 30)
             }
             .accessibilityHidden(true)

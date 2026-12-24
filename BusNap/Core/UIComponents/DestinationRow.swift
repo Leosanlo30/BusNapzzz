@@ -19,6 +19,7 @@ struct DestinationRow<Trailing: View>: View {
             Image(systemName: icon)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
+                .fixedGlyph()
                 .frame(width: 44, height: 44)
                 .background(color, in: Circle())
                 .accessibilityHidden(true)

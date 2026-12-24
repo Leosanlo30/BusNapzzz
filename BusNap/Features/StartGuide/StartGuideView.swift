@@ -80,7 +80,7 @@ struct StartGuideView: View {
 
     private var topBar: some View {
         HStack {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.s) {
                 ForEach(0..<pageCount, id: \.self) { index in
                     Capsule()
                         .fill(index == page ? Color.moonlight : Color.white.opacity(0.25))
@@ -104,12 +104,13 @@ struct StartGuideView: View {
 
     /// Página 3: se elige tocando, no leyendo.
     private var modeStep: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Space.l) {
             Spacer()
             Text("¿Te duermes o te distraes?")
                 .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)
             Text("Así elijo cómo despertarte.")
+                .multilineTextAlignment(.center)
                 .font(.title3)
                 .foregroundStyle(.white.opacity(0.75))
             VStack(spacing: 0) {
@@ -121,8 +122,8 @@ struct StartGuideView: View {
                 modeChoice(.distracted, label: "Me distraigo", detail: "Solo vibra")
             }
             .background(Color.guidePanel)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .padding(.top, 10)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .padding(.top, Space.s)
             .sensoryFeedback(.selection, trigger: answer)
             Spacer()
             Spacer()
@@ -139,7 +140,7 @@ struct StartGuideView: View {
             complete(2)
         } label: {
             HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(label)
                         .font(.title3.weight(.semibold))
                     Text(detail)
@@ -150,8 +151,8 @@ struct StartGuideView: View {
                 AlarmPattern(sounds: option == .asleep)
             }
             .foregroundStyle(isChosen ? Color.night : .white)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, Space.m)
             .frame(minHeight: 88)
             .background(isChosen ? Color.moonCream : .clear)
             .contentShape(Rectangle())
@@ -165,7 +166,7 @@ struct StartGuideView: View {
 
     /// Página 4: la prueba. Deslizar es lo mismo que al llegar de verdad.
     private var slideStep: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Space.l) {
             Spacer()
             ZStack {
                 Circle()

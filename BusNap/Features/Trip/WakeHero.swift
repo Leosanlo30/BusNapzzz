@@ -25,7 +25,7 @@ struct WakeHero: View {
             Spacer(minLength: 24)
             medal
             textSlot
-                .padding(.top, 26)
+                .padding(.top, Space.xl)
             if let milestone = arrival?.milestone {
                 // B10/B14: el hito se dice una vez, con la opción de compartirlo.
                 VStack(spacing: 12) {
@@ -34,13 +34,13 @@ struct WakeHero: View {
                         .multilineTextAlignment(.center)
                     CalmShareButton(milestone: milestone)
                 }
-                .padding(.top, 18)
+                .padding(.top, Space.l)
                 .opacity(stage.detailIn ? 1 : 0)
                 .offset(y: stage.detailIn || reduceMotion ? 0 : 8)
             }
             if stage.medalUp, let arrival, arrival.asksFeedback {
                 FeedbackBand(arrival: arrival) { viewModel.answerArrival($0) }
-                    .padding(.top, 30)
+                    .padding(.top, Space.xxl)
                     .opacity(stage.questionIn ? 1 : 0)
                     .offset(y: stage.questionIn || reduceMotion ? 0 : 24)
             }
@@ -117,7 +117,7 @@ struct WakeHero: View {
                  ?? arrival?.placeName ?? viewModel.selectedDestination?.name ?? "tu parada")
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
-                .padding(.top, 10)
+                .padding(.top, Space.s)
 
             if arrival == nil, let distance = viewModel.distanceToStop {
                 Text("A \(viewModel.settings.formattedDistance(distance)) de tu parada")
@@ -129,7 +129,7 @@ struct WakeHero: View {
     }
 
     private func arrivalText(_ arrival: Arrival) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Space.s) {
             Text("Llegaste a \(arrival.placeName)")
                 .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)
@@ -251,7 +251,7 @@ private struct FeedbackBand: View {
     let answer: (WakeFeedback) -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Space.m) {
             Text("¿Te desperté a tiempo?")
                 .font(.headline)
 

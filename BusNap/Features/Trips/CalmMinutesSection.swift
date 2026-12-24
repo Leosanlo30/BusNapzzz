@@ -12,7 +12,7 @@ struct CalmMinutesSection: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.s) {
                 Text(CalmMinutes.totalLine(total))
                     .font(.headline)
                 ProgressView(value: progress)
@@ -21,7 +21,7 @@ struct CalmMinutesSection: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, Space.s)
             .accessibilityElement(children: .combine)
             if let reached = CalmMinutes.reached(total) {
                 CalmShareButton(milestone: reached, tint: .link)

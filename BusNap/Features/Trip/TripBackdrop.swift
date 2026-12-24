@@ -21,6 +21,7 @@ struct TripBackdrop: View {
     var vehicle: VehicleKind = .bus
 
     @State private var rendered: Rendered?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private struct Rendered {
         let image: UIImage
@@ -71,6 +72,11 @@ struct TripBackdrop: View {
                     marker(angle: routeAngle(at: userCoordinate, on: rendered.point), pitch: rendered.pitch)
                         .position(x: point.x, y: point.y)
                         .animation(.easeOut(duration: 0.6), value: point)
+                }
+
+                // Con letra muy grande el texto llega hasta arriba y pasa sobre la ruta.
+                if typeSize.isAccessibilitySize, !hasArrived {
+                    night.opacity(0.7)
                 }
             }
             .task(id: Key(destination: destination, hasRoute: routePath.count > 1,

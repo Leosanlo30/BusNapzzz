@@ -9,9 +9,16 @@ extension View {
                    in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
+    /// Un icono dentro de un círculo o cuadro de tamaño fijo: crece con la letra
+    /// del sistema solo hasta donde cabe.
+    func fixedGlyph() -> some View {
+        dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
     /// Botón circular de 44 pt para usar dentro de la hoja.
     func sheetCircleControl() -> some View {
-        frame(width: 44, height: 44)
+        fixedGlyph()
+            .frame(width: 44, height: 44)
             .background(Color.card, in: Circle())
             .symbolRenderingMode(.hierarchical)
     }

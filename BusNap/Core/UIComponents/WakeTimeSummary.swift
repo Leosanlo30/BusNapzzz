@@ -19,6 +19,8 @@ struct WakeTimeSummary: View {
     let isLoading: Bool
     let vehicle: VehicleKind
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         VStack(spacing: 0) {
             row(title: journey ?? (isLoading ? "Calculando ruta…" : "Sin ruta todavía"), subtitle: distance) {
@@ -49,20 +51,25 @@ struct WakeTimeSummary: View {
 
     private func row(title: String, subtitle: String?, @ViewBuilder icon: () -> some View,
                      @ViewBuilder trailing: () -> some View) -> some View {
-        HStack(spacing: Space.m) {
+        // Con letra muy grande la hora baja de renglón: lado a lado, una de las dos se corta.
+        let large = typeSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.m))
+        return HStack(spacing: Space.m) {
             icon()
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.semibold))
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.muted)
-                        .contentTransition(.numericText())
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body.weight(.semibold))
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.muted)
+                            .contentTransition(.numericText())
+                    }
                 }
+                .lineLimit(large ? 2 : 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                trailing()
             }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            trailing()
         }
         .frame(minHeight: 48)
     }
@@ -70,6 +77,7 @@ struct WakeTimeSummary: View {
     private func stop(fill: Color, @ViewBuilder glyph: () -> some View) -> some View {
         glyph()
             .font(.body.weight(.semibold))
+            .fixedGlyph()
             .frame(width: 44, height: 44)
             .background(fill, in: Circle())
             .accessibilityHidden(true)

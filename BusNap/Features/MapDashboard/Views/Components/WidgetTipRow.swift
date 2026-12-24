@@ -16,7 +16,7 @@ struct WidgetTipRow: View {
     private var name: String { favorites.first?.name ?? "tu viaje" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.m) {
             HStack(alignment: .top, spacing: 16) {
                 preview
                 VStack(alignment: .leading, spacing: 8) {
@@ -30,14 +30,13 @@ struct WidgetTipRow: View {
             Button(action: dismiss) {
                 Text("Entendido")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
         }
-        .padding(14)
-        .themeCard(cornerRadius: 18)
+        .padding(Space.m)
+        .themeCard()
         .accessibilityElement(children: .contain)
     }
 
