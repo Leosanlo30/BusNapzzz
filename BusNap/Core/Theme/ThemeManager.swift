@@ -23,7 +23,7 @@ enum AppThemeMode: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .liquidGlass: return "Liquid Glass"
+        case .liquidGlass: return "Noche"
         case .light: return "Claro"
         case .dark: return "Oscuro"
         }
@@ -31,16 +31,16 @@ enum AppThemeMode: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .liquidGlass: return "square.stack.3d.up.fill"
+        case .liquidGlass: return "moon.stars.fill"
         case .light: return "sun.max.fill"
         case .dark: return "moon.fill"
         }
     }
 
-    /// `nil` means "follow the system appearance" (Liquid Glass mode).
+    /// "Atardecer" is always dark: its glass floats over tinted satellite imagery.
     var overriddenColorScheme: ColorScheme? {
         switch self {
-        case .liquidGlass: return nil
+        case .liquidGlass: return .dark
         case .light: return .light
         case .dark: return .dark
         }

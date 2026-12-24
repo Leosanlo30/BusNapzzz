@@ -22,6 +22,7 @@ final class AdaptiveLocationManager: NSObject, LocationManaging {
     @ObservationIgnored private let clManager = CLLocationManager()
     @ObservationIgnored private var locationHandler: ((CLLocation) -> Void)?
     @ObservationIgnored private var authorizationHandler: ((LocationPermissionState) -> Void)?
+    @ObservationIgnored private var failureHandler: (() -> Void)?
     @ObservationIgnored private var destination: CLLocation?
     @ObservationIgnored private var level: AccuracyLevel?
     @ObservationIgnored private var isInBackground = false
@@ -87,6 +88,10 @@ final class AdaptiveLocationManager: NSObject, LocationManaging {
 
     func setAuthorizationHandler(_ handler: @escaping (LocationPermissionState) -> Void) {
         authorizationHandler = handler
+    }
+
+    func setFailureHandler(_ handler: @escaping () -> Void) {
+        failureHandler = handler
     }
 
     // MARK: - Adaptive Accuracy
@@ -173,5 +178,8 @@ extension AdaptiveLocationManager: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Log.location.error("Error de ubicación: \(error.localizedDescription, privacy: .public)")
+        Task { @MainActor [weak self] in
+            self?.failureHandler?()
+        }
     }
 }

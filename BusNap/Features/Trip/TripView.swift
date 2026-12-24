@@ -1,0 +1,445 @@
+//
+//  TripView.swift
+//  BusNap
+//
+
+import SwiftUI
+
+/// Pantalla del viaje y de la alarma.
+///
+/// El mapa vivo no existe mientras se muestra: el fondo es una imagen fija
+/// (`TripBackdrop`) y solo cambian el arco, el texto y la posición del autobús.
+struct TripView: View {
+    let viewModel: MapDashboardViewModel
+    @Binding var showsLiveMap: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// "Cae la noche" (A1): cada parte del viaje entra en su momento.
+    @State private var entrance = TripEntrance()
+    /// Háptica de inicio: solo cuando el viaje empieza, no al reabrir con la alarma sonando.
+    @State private var startHaptic = false
+    @State private var choreography: Task<Void, Never>?
+
+    /// Alarma sonando o llegada en pantalla.
+    private var hasArrived: Bool { viewModel.showsWakeScreen }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !hasArrived { topBar }
+            banners
+            Spacer(minLength: 0)
+            if showsLiveMap && !hasArrived {
+                liveMapCard
+            } else {
+                hero
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 8)
+        .foregroundStyle(hasArrived ? Color.night : .white)
+        .background {
+            if hasArrived { AlarmBackground(daylight: viewModel.arrival != nil) }
+        }
+        // Siempre va sobre satélite oscurecido, también con el tema Claro.
+        .environment(\.colorScheme, .dark)
+        .sensoryFeedback(.start, trigger: startHaptic)
+        .onAppear {
+            if hasArrived { entrance = .shown } else { playEntrance() }
+        }
+        .onDisappear { choreography?.cancel() }
+    }
+
+    /// Tiempos de A1 (`Design/animaciones/A1-cae-la-noche.mp4`): se dibuja el
+    /// arco (0.25–0.8 s) y entran la distancia, la frase y la tira (0.45–0.8 s).
+    /// La luna del video no pasó a la app: tapaba el autobús del mapa. El mapa se vuelve noche en
+    /// `MapDashboardView`. Con "Reducir movimiento", un fundido de 0.3 s.
+    private func playEntrance() {
+        guard !entrance.started else { return }
+        entrance.started = true
+        startHaptic.toggle()
+        if reduceMotion {
+            choreography = Choreography.play([
+                .init(at: 0, .easeInOut(duration: 0.3)) { entrance = .shown }
+            ])
+            return
+        }
+        choreography = Choreography.play([
+            .init(at: 0.25, .easeOut(duration: 0.2)) { entrance.trackShown = true },
+            .init(at: 0.30, .easeOut(duration: 0.5)) { entrance.arcDrawn = true },
+            .init(at: 0.45, .easeOut(duration: 0.3)) { entrance.figureIn = true },
+            .init(at: 0.50, .easeOut(duration: 0.3)) { entrance.headlineIn = true },
+            .init(at: 0.55, .easeOut(duration: 0.25)) { entrance.stripIn = true },
+            .init(at: 0.58, .easeOut(duration: 0.22)) { entrance.detailIn = true },
+        ])
+    }
+
+    /// Mueve al lugar final solo si hay animación; con "Reducir movimiento", nada se desplaza.
+    private func rise(_ shown: Bool, _ distance: CGFloat) -> CGFloat {
+        shown || reduceMotion ? 0 : distance
+    }
+
+    // MARK: - Barra superior
+
+    private var topBar: some View {
+        HStack {
+            Button {
+                withAnimation(.busnapSpring) { showsLiveMap.toggle() }
+            } label: {
+                Image(systemName: showsLiveMap ? "moon.zzz.fill" : "map.fill")
+                    .font(.body.weight(.medium))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .nightGlass(in: .circle, interactive: true)
+            .accessibilityLabel(showsLiveMap ? "Volver al descanso" : "Ver mapa en vivo")
+
+            Spacer()
+
+            TripStatusCapsule(status: viewModel.trackingStatus)
+                .nightGlass(in: .capsule)
+                .animation(.busnapSpring, value: viewModel.trackingStatus)
+        }
+        .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private var banners: some View {
+        if !hasArrived, viewModel.notificationPermission == .denied {
+            ErrorBanner(message: "La alarma sonará, pero no verás el aviso en la pantalla bloqueada.",
+                        needsSettings: true, style: .warning, surface: .trip)
+                .padding(.top, 12)
+        }
+        if !hasArrived, viewModel.isOffline {
+            NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
+                         message: "La alarma sigue activa: funciona con GPS, no con internet.",
+                         surface: .trip)
+                .padding(.top, 12)
+        }
+    }
+
+    // MARK: - Arco y frase
+
+    private var hero: some View {
+        VStack(spacing: 0) {
+            if hasArrived {
+                WakeHero(viewModel: viewModel)
+            } else {
+                tripHero
+            }
+        }
+        .animation(.busnapSpring, value: viewModel.distanceToStop)
+    }
+
+    private var tripHero: some View {
+        VStack(spacing: 0) {
+            ArcGauge(progress: viewModel.tripProgress,
+                     mark: viewModel.alarmProgressMark,
+                     reveal: entrance.arcDrawn ? 1 : 0,
+                     trackOpacity: entrance.trackShown ? 1 : 0) {
+                VStack(spacing: -2) {
+                    Text(figure.value)
+                        .font(.system(size: 96, weight: .bold).width(.condensed))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Text(figure.unit)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                .opacity(entrance.figureIn ? 1 : 0)
+                .scaleEffect(entrance.figureIn || reduceMotion ? 1 : 0.92)
+            }
+            .accessibilityElement(children: .combine)
+
+            Text(headline)
+                .font(.largeTitle.weight(.bold))
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .minimumScaleFactor(0.7)
+                .padding(.top, 14)
+                .opacity(entrance.headlineIn ? 1 : 0)
+                .offset(y: rise(entrance.headlineIn, 12))
+
+            Text(detail)
+                .font(.body)
+                .foregroundStyle(.white.opacity(0.85))
+                .multilineTextAlignment(.center)
+                .padding(.top, 8)
+                .opacity(entrance.detailIn ? 1 : 0)
+                .offset(y: rise(entrance.detailIn, 8))
+
+            Group {
+                TripStrip(viewModel: viewModel)
+                    .padding(.top, 22)
+                finishButton
+                    .padding(.top, 12)
+            }
+            .opacity(entrance.stripIn ? 1 : 0)
+            .offset(y: rise(entrance.stripIn, 20))
+        }
+    }
+
+    private var liveMapCard: some View {
+        VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("\(figure.value) \(figure.unit)")
+                        .font(.largeTitle.weight(.bold).width(.condensed))
+                        .monospacedDigit()
+                    Spacer()
+                    Text(destinationName)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                TripStrip(viewModel: viewModel, hasBackground: false)
+            }
+            .padding(18)
+            .nightGlass(in: .rect(cornerRadius: 30))
+            finishButton
+        }
+    }
+
+    private var finishButton: some View {
+        Button {
+            viewModel.endTripWithUndo()
+        } label: {
+            Text("Terminar viaje")
+                .font(.headline)
+                .foregroundStyle(Color(UIColor.systemRed))
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .contentShape(Capsule())
+        }
+        .nightGlass(in: .capsule, interactive: true)
+        .accessibilityHint("Apaga la alarma. Podrás deshacerlo unos segundos.")
+    }
+
+    // MARK: - Textos
+
+    private var destinationName: String {
+        viewModel.selectedDestination?.name ?? "tu parada"
+    }
+
+    /// "2.4 km" separado en número y unidad.
+    private var figure: (value: String, unit: String) {
+        if hasArrived { return ("Ya", "es hora") }
+        guard let distance = viewModel.distanceToStop ?? viewModel.routeDistance else { return ("···", "ubicando") }
+        let parts = viewModel.settings.formattedDistance(distance).split(whereSeparator: \.isWhitespace)
+        return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " "))
+    }
+
+    private var headline: String {
+        if hasArrived { return "Despierta, ya casi llegas" }
+        if viewModel.isGPSLost { return "Perdí el GPS" }
+        return viewModel.isApproachingStop ? "Ya falta muy poco" : "Todo va bien, duerme"
+    }
+
+    private var detail: String {
+        if !hasArrived, viewModel.isGPSLost {
+            return TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
+        }
+        return hasArrived
+            ? "Prepárate para bajar en \(destinationName)."
+            : "Te despierto unos \(viewModel.leadTime.minutes) min antes de \(destinationName), aunque la pantalla esté bloqueada."
+    }
+}
+
+// MARK: - Trip Strip
+
+/// Avance del viaje: salida, autobús, alarma y llegada.
+private struct TripStrip: View {
+    let viewModel: MapDashboardViewModel
+    var hasBackground = true
+
+    var body: some View {
+        VStack(spacing: 10) {
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.22)).frame(height: 8)
+                    Capsule().fill(Color.dusk).frame(width: max(8, width * viewModel.tripProgress), height: 8)
+                    marker("bell.fill", foreground: .night, background: .sunrise)
+                        .offset(x: position(viewModel.alarmProgressMark, in: width))
+                    marker("bus.fill", foreground: .night, background: .moonlight)
+                        .offset(x: position(viewModel.tripProgress, in: width))
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .frame(height: 30)
+
+            HStack {
+                Label("Suena unos \(viewModel.leadTime.minutes) min antes", systemImage: "bell.fill")
+                Spacer()
+                if let arrival = viewModel.estimatedArrival {
+                    Label("Llegas \(arrival.formatted(date: .omitted, time: .shortened))", systemImage: "flag.fill")
+                }
+            }
+            .font(.footnote.weight(.medium))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+        }
+        .padding(hasBackground ? 16 : 0)
+        .background(.black.opacity(hasBackground ? 0.45 : 0), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func position(_ progress: Double, in width: CGFloat) -> CGFloat {
+        (width - 30) * progress
+    }
+
+    private func marker(_ icon: String, foreground: Color, background: Color) -> some View {
+        Image(systemName: icon)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(foreground)
+            .frame(width: 30, height: 30)
+            .background(background, in: Circle())
+    }
+}
+
+// MARK: - Arc Gauge
+
+/// Medio círculo que se llena al acercarse. `mark` señala dónde suena la alarma.
+struct ArcGauge<Content: View>: View {
+    let progress: Double
+    let mark: Double?
+    /// 0 → 1 dibuja el arco desde la izquierda (entrada "Cae la noche").
+    var reveal: Double = 1
+    var trackOpacity: Double = 1
+    @ViewBuilder var content: Content
+
+    private let width: CGFloat = 300
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            ZStack {
+                Circle().trim(from: 0.5, to: 1)
+                    .stroke(.white.opacity(0.3), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .opacity(trackOpacity)
+                Circle().trim(from: 0.5, to: 0.5 + 0.5 * min(max(progress, 0.01), 1) * reveal)
+                    .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .opacity(min(1, reveal * 4))
+                if let mark {
+                    Circle()
+                        .fill(Color.sunrise)
+                        .frame(width: 16, height: 16)
+                        .offset(x: -width / 2)
+                        .rotationEffect(.degrees(180 * mark))
+                        .opacity(reveal)
+                }
+            }
+            .frame(width: width, height: width)
+            .frame(height: width / 2, alignment: .top)
+
+            content.frame(width: width - 70)
+        }
+        .frame(height: width / 2 + 8, alignment: .top)
+    }
+}
+
+// MARK: - Slide To Stop
+
+/// Deslizar evita apagar la alarma medio dormido. Con VoiceOver es un botón normal.
+struct SlideToStop: View {
+    var title = "Desliza para detener"
+    let action: () -> Void
+
+    @State private var offset: CGFloat = 0
+    @State private var isDone = false
+    private let knob: CGFloat = 64
+
+    var body: some View {
+        GeometryReader { proxy in
+            let travel = proxy.size.width - knob - 14
+            ZStack(alignment: .leading) {
+                Text(title)
+                    .font(.title3.weight(.medium))
+                    .frame(maxWidth: .infinity)
+                    .padding(.leading, knob - 10)
+                    .opacity(1 - offset / max(travel, 1) * 1.5)
+
+                Image(systemName: "chevron.right.2")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.black)
+                    .frame(width: knob, height: knob)
+                    .background(.white, in: Circle())
+                    .offset(x: offset)
+                    .padding(7)
+                    .gesture(
+                        DragGesture()
+                            .onChanged { offset = min(max(0, $0.translation.width), travel) }
+                            .onEnded { _ in
+                                if offset > travel * 0.75 {
+                                    isDone = true
+                                    action()
+                                } else {
+                                    withAnimation(.busnapSnap) { offset = 0 }
+                                }
+                            }
+                    )
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: knob + 14)
+        .background(Color.night.opacity(0.92), in: Capsule())
+        .foregroundStyle(.white)
+        .sensoryFeedback(.success, trigger: isDone)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Detener alarma: ya me bajé")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, action)
+    }
+}
+
+// MARK: - Alarm Background
+
+/// Amanecer: despierta sin alarmar. Al llegar, el cielo se aclara a día desde
+/// abajo (0.6 s). Texto azul noche encima en los dos (≥ 8.9:1).
+private struct AlarmBackground: View {
+    var daylight = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color.sunrise, Color.sunriseDeep],
+                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .sunrise, location: 0),
+                                   .init(color: .sunrise, location: 0.18),
+                                   .init(color: .morning, location: 0.4),
+                                   .init(color: .day, location: 0.72),
+                                   .init(color: .day, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .opacity(daylight ? 1 : 0)
+        }
+        .animation(.easeInOut(duration: reduceMotion ? 0.3 : 0.6), value: daylight)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+/// Cada parte del viaje, encendida en su momento (A1).
+private struct TripEntrance {
+    var started = false
+    var trackShown = false
+    var arcDrawn = false
+    var figureIn = false
+    var headlineIn = false
+    var detailIn = false
+    var stripIn = false
+
+    static let shown = TripEntrance(started: true, trackShown: true, arcDrawn: true,
+                                    figureIn: true, headlineIn: true, detailIn: true, stripIn: true)
+}
+
+/// La campana se sacude en iOS 18+. En iOS 17 no existe `.wiggle`:
+/// las ondas de la campana laten en su lugar.
+struct RingingBellEffect: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.symbolEffect(.wiggle, options: .repeat(.continuous))
+        } else {
+            content.symbolEffect(.variableColor.iterative.reversing, options: .repeating)
+        }
+    }
+}

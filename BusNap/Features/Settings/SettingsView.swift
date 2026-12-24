@@ -56,8 +56,21 @@ struct SettingsView: View {
                 }
             }
 
+            Picker(selection: $settings.alarmMode) {
+                ForEach(AlarmMode.allCases) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            } label: {
+                SettingsLabel("Modo de alarma", icon: settings.alarmMode.icon, color: .indigo)
+            }
+
             Toggle(isOn: $settings.vibrationEnabled) {
                 SettingsLabel("Vibración", icon: "iphone.radiowaves.left.and.right", color: .pink)
+            }
+            .disabled(settings.alarmMode == .silent)
+
+            Toggle(isOn: $settings.escalatesSilentAlarm) {
+                SettingsLabel("Si no respondo en 1 min, que suene", icon: "bell.badge.fill", color: .orange)
             }
 
             Stepper(value: $settings.customLeadTimeMinutes, in: 1...19) {
@@ -75,7 +88,11 @@ struct SettingsView: View {
             }
 
             Button {
-                AudioManager.shared.previewSound(named: settings.ringtoneName, vibrate: settings.vibrationEnabled)
+                if settings.alarmMode == .silent {
+                    AudioManager.shared.previewVibration()
+                } else {
+                    AudioManager.shared.previewSound(named: settings.ringtoneName, vibrate: settings.vibrationEnabled)
+                }
             } label: {
                 SettingsLabel("Probar alarma", icon: "play.fill", color: .green)
             }
@@ -83,7 +100,9 @@ struct SettingsView: View {
         } header: {
             Text("Alarma")
         } footer: {
-            Text("El tono suena aunque el iPhone esté en modo silencio. Sube el volumen antes de dormirte.")
+            Text(settings.alarmMode == .silent
+                 ? "La alarma silenciosa solo vibra. Si no respondes en 1 minuto y la opción está activada, suena el tono."
+                 : "El tono suena aunque el iPhone esté en modo silencio. Sube el volumen antes de dormirte.")
         }
     }
 
@@ -201,9 +220,16 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section {
+            NavigationLink {
+                CreditsView()
+            } label: {
+                SettingsLabel("Créditos y avisos", icon: "doc.text.fill", color: .gray)
+            }
             LabeledContent("Versión", value: appVersion)
+        } header: {
+            Text("Acerca de")
         } footer: {
-            Text("El tiempo estimado usa rutas en coche de Apple Maps como aproximación del recorrido del autobús.")
+            Text("El tiempo estimado usa rutas en coche de Apple Maps como aproximación del recorrido del autobús. Paradas © colaboradores de OpenStreetMap.")
         }
     }
 

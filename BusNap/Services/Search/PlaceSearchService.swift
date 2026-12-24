@@ -86,9 +86,14 @@ final class PlaceSearchService: NSObject, PlaceSearching {
 
     func name(for coordinate: CLLocationCoordinate2D) async -> String? {
         let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        guard let request = MKReverseGeocodingRequest(location: location) else { return nil }
-        let item = try? await request.mapItems.first
-        return item?.name
+        if #available(iOS 26.0, *) {
+            guard let request = MKReverseGeocodingRequest(location: location) else { return nil }
+            let item = try? await request.mapItems.first
+            return item?.name
+        }
+        // iOS 17–25: `MKReverseGeocodingRequest` aún no existe.
+        let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first
+        return placemark?.name
     }
 
     fileprivate func apply(_ results: [MKLocalSearchCompletion]) {

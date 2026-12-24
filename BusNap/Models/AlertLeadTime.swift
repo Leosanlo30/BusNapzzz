@@ -52,6 +52,15 @@ enum AlertLeadTime: Codable, Equatable, Identifiable {
         return TimeInterval(self.minutes * 60)
     }
     
+    /// El aviso para un número de minutos: los presets si coinciden, si no, personalizado.
+    static func from(minutes: Int) -> AlertLeadTime {
+        switch minutes {
+        case 3: .threeMinutes
+        case 5: .fiveMinutes
+        default: .safeCustom(minutes: minutes)
+        }
+    }
+
     // 2. Actualizamos los presets para la UI
     static var presets: [AlertLeadTime] {
         return [.threeMinutes, .fiveMinutes]

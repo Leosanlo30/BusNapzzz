@@ -37,6 +37,10 @@ final class TripEngine {
     private(set) var state: TripState = .idle
     private(set) var currentDestination: Destination?
     private(set) var activeTrip: ActiveTrip?
+    /// El viaje que disparó la alarma, para la llegada (B1). Se borra al empezar otro.
+    private(set) var alarmedTrip: ActiveTrip?
+    /// Hora del aviso de respaldo (B19), si hay uno programado.
+    private(set) var safetyNetDate: Date?
 
     /// Se invoca cuando la alarma se dispara, venga de la geocerca o del GPS.
     @ObservationIgnored var onAlarmTriggered: (() -> Void)?
@@ -49,6 +53,21 @@ final class TripEngine {
     static let minimumAlarmRadius: CLLocationDistance = TravelMode.transit.minimumAlarmRadius
     /// Un viaje más largo que esto se considera abandonado al restaurar.
     static let maxTripDuration: TimeInterval = 4 * 3600
+    /// Tiempo sin respuesta tras el que la alarma silenciosa empieza a sonar.
+    nonisolated static let silentEscalationDelay: Duration = .seconds(60)
+    /// Tiempo para responder a "Pide tu parada" antes de la alarma completa.
+    nonisolated static let stopRequestTimeout: Duration = .seconds(30)
+
+    /// B19: el respaldo suena a la llegada estimada más un 50 %, nunca antes de 10 min.
+    nonisolated static func safetyNetDelay(forExpectedTravelTime eta: TimeInterval) -> TimeInterval {
+        max(600, eta * 1.5)
+    }
+
+    /// Lo que se dice al perder el GPS, en la pantalla y en el aviso.
+    static func gpsLostMessage(backupAt date: Date?) -> String {
+        guard let date else { return "Fíjate en tu parada." }
+        return "Fíjate en tu parada. A las \(date.formatted(date: .omitted, time: .shortened)) suena un aviso de respaldo."
+    }
 
     /// Radio de la zona de alarma para un tiempo de aviso dado.
     static func alarmRadius(forLeadTimeMinutes minutes: Int, mode: TravelMode = .transit) -> CLLocationDistance {
@@ -63,13 +82,25 @@ final class TripEngine {
     @ObservationIgnored private let notificationManager: NotificationScheduling
     @ObservationIgnored private let alarmPlayer: AlarmPlaying
     @ObservationIgnored private let store: ActiveTripStoring
+    @ObservationIgnored private let situationProvider: AlarmSituationProviding
+    @ObservationIgnored private let silentEscalationDelay: Duration
+    @ObservationIgnored private let stopRequestTimeout: Duration
+    /// Lo que pasa si nadie responde: la alarma completa tras "Pide tu parada",
+    /// o el tono tras la alarma silenciosa. Responder o cambiar de viaje lo cancela.
+    @ObservationIgnored private var followUpTask: Task<Void, Never>?
 
     // MARK: - Inicialización
 
     init(geofenceMonitor: GeofenceMonitoring? = nil,
          notificationManager: NotificationScheduling? = nil,
          alarmPlayer: AlarmPlaying? = nil,
-         store: ActiveTripStoring? = nil) {
+         store: ActiveTripStoring? = nil,
+         situationProvider: AlarmSituationProviding? = nil,
+         silentEscalationDelay: Duration = TripEngine.silentEscalationDelay,
+         stopRequestTimeout: Duration = TripEngine.stopRequestTimeout) {
+        self.situationProvider = situationProvider ?? SystemAlarmSituation()
+        self.silentEscalationDelay = silentEscalationDelay
+        self.stopRequestTimeout = stopRequestTimeout
         self.geofenceMonitor = geofenceMonitor ?? GeofenceMonitor()
         self.notificationManager = notificationManager ?? NotificationManager()
         self.alarmPlayer = alarmPlayer ?? AudioManager.shared
@@ -99,14 +130,19 @@ final class TripEngine {
     // MARK: - Ciclo de Vida
 
     func startTrip(to destination: Destination, leadTime: AlertLeadTime,
-                   soundName: String = "alarm", vibrate: Bool = true, mode: TravelMode = .transit) {
+                   soundName: String = "alarm", vibrate: Bool = true, mode: TravelMode = .transit,
+                   alarmMode: AlarmMode = .normal, escalatesSilentAlarm: Bool = true) {
+        cancelFollowUp()
+        alarmedTrip = nil
         let trip = ActiveTrip(
             id: UUID(),
             destination: destination,
             leadTimeMinutes: leadTime.minutes,
             soundName: soundName,
             vibrate: vibrate,
-            startedAt: .now
+            startedAt: .now,
+            alarmMode: alarmMode,
+            escalatesSilentAlarm: escalatesSilentAlarm
         )
         activeTrip = trip
         currentDestination = destination
@@ -122,6 +158,8 @@ final class TripEngine {
     }
 
     func cancelTrip() {
+        cancelFollowUp()
+        alarmedTrip = nil
         endMonitoring()
         currentDestination = nil
         alarmPlayer.stopAlarm()
@@ -130,6 +168,8 @@ final class TripEngine {
 
     /// Cambiar de destino detiene cualquier viaje en curso y vuelve a configuración.
     func updateDestination(_ newDestination: Destination) {
+        cancelFollowUp()
+        alarmedTrip = nil
         if isMonitoring { endMonitoring() }
         currentDestination = newDestination
         state = .configured
@@ -139,6 +179,41 @@ final class TripEngine {
         guard var dest = currentDestination else { return }
         dest.name = name
         currentDestination = dest
+    }
+
+    // MARK: - Red de seguridad (B19)
+
+    /// Programa o mueve el respaldo del viaje activo. Se llama al iniciar y con
+    /// cada nueva estimación: si el GPS falla, las estimaciones paran y el
+    /// respaldo queda fijo.
+    func armSafetyNet(expectedTravelTime: TimeInterval) {
+        guard isMonitoring, let trip = activeTrip else { return }
+        let delay = Self.safetyNetDelay(forExpectedTravelTime: expectedTravelTime)
+        safetyNetDate = .now.addingTimeInterval(delay)
+        let place = trip.destination.name ?? "tu parada"
+        let sound = trip.alarmMode == .silent ? nil : trip.soundName
+        let notifications = notificationManager
+        Task {
+            guard activeTrip?.id == trip.id else { return }
+            try? await notifications.scheduleBackupAlarm(
+                title: "No pude confirmar tu parada",
+                body: "Ya deberías ir llegando a \(place). Revisa dónde vas.",
+                soundName: sound, after: delay)
+            // Si el viaje terminó mientras se programaba, no debe quedar nada.
+            if activeTrip?.id != trip.id { notifications.cancelBackupAlarm() }
+        }
+    }
+
+    /// El GPS no responde: aviso sin sonido, con la hora del respaldo.
+    func noticeGPSLost() {
+        guard isMonitoring else { return }
+        let body = Self.gpsLostMessage(backupAt: safetyNetDate)
+        let notifications = notificationManager
+        Task { try? await notifications.scheduleGPSLostNotice(title: "Perdí el GPS", body: body) }
+    }
+
+    func clearGPSLostNotice() {
+        notificationManager.removeGPSLostNotice()
     }
 
     // MARK: - Permisos
@@ -166,27 +241,92 @@ final class TripEngine {
 
     /// Transición síncrona e idempotente: la geocerca y el umbral de 100 m
     /// pueden llegar casi a la vez; solo el primero dispara la alarma.
+    ///
+    /// Con el teléfono en uso (desbloqueado, en otra app) basta con "Pide tu
+    /// parada"; si nadie responde, alarma completa. En cualquier otro caso, o
+    /// ante la duda, alarma completa de inmediato (B17).
     private func handleArrival() {
         guard isMonitoring, let trip = activeTrip else { return }
         state = .alarmTriggered
+        alarmedTrip = trip
         endMonitoring()
 
-        alarmPlayer.playAlarm(soundName: trip.soundName, vibrate: trip.vibrate)
-        onAlarmTriggered?()
-
         let destinationName = trip.destination.name ?? "tu parada"
+        let situation = situationProvider.currentSituation()
+        if situation == .phoneInUse {
+            requestStop(for: trip, destinationName: destinationName)
+        } else {
+            ringFullAlarm(for: trip, destinationName: destinationName)
+        }
+        onAlarmTriggered?()
+        Log.trip.info("Alarma disparada (\(trip.alarmMode.rawValue, privacy: .public), \(String(describing: situation), privacy: .public))")
+    }
+
+    /// "Pide tu parada": dos toques cortos y un aviso urgente con "Ya la pedí".
+    private func requestStop(for trip: ActiveTrip, destinationName: String) {
+        alarmPlayer.nudge()
         Task { [notificationManager] in
             do {
-                try await notificationManager.scheduleWakeUpAlarm(
-                    title: "¡Despierta!",
-                    body: "Estás llegando a \(destinationName). Es hora de bajar del autobús.",
-                    soundName: trip.soundName
+                try await notificationManager.scheduleStopRequest(
+                    title: "Pide tu parada",
+                    body: "Bajas en la siguiente: \(destinationName).",
+                    playsSound: trip.alarmMode == .normal
                 )
+            } catch {
+                Log.trip.error("No se pudo avisar 'Pide tu parada': \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        scheduleFollowUp(after: stopRequestTimeout) { engine in
+            Log.trip.info("'Pide tu parada' sin respuesta: alarma completa")
+            engine.ringFullAlarm(for: trip, destinationName: destinationName)
+        }
+    }
+
+    /// La alarma según el modo. La silenciosa solo vibra y, si así se pidió,
+    /// suena cuando nadie responde.
+    private func ringFullAlarm(for trip: ActiveTrip, destinationName: String) {
+        switch trip.alarmMode {
+        case .normal:
+            alarmPlayer.playAlarm(soundName: trip.soundName, vibrate: trip.vibrate)
+        case .silent:
+            alarmPlayer.vibrateOnly()
+            if trip.escalatesSilentAlarm {
+                scheduleFollowUp(after: silentEscalationDelay) { engine in
+                    Log.trip.info("Alarma silenciosa sin respuesta: ahora suena")
+                    engine.alarmPlayer.playAlarm(soundName: trip.soundName, vibrate: true)
+                    engine.scheduleNotification(
+                        body: "No respondiste. Estás llegando a \(destinationName): bájate en la siguiente.",
+                        soundName: trip.soundName)
+                }
+            }
+        }
+        scheduleNotification(body: "Estás llegando a \(destinationName). Es hora de bajar del autobús.",
+                             soundName: trip.alarmMode == .normal ? trip.soundName : nil)
+    }
+
+    /// Ejecuta `action` tras `delay` si la alarma sigue sin respuesta.
+    private func scheduleFollowUp(after delay: Duration, _ action: @escaping (TripEngine) -> Void) {
+        cancelFollowUp()
+        followUpTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.state == .alarmTriggered else { return }
+            action(self)
+        }
+    }
+
+    private func cancelFollowUp() {
+        followUpTask?.cancel()
+        followUpTask = nil
+    }
+
+    private func scheduleNotification(body: String, soundName: String?) {
+        Task { [notificationManager] in
+            do {
+                try await notificationManager.scheduleWakeUpAlarm(title: "¡Despierta!", body: body, soundName: soundName)
             } catch {
                 Log.trip.error("No se pudo programar la notificación: \(error.localizedDescription, privacy: .public)")
             }
         }
-        Log.trip.info("Alarma disparada")
     }
 
     // MARK: - Privado
@@ -194,6 +334,9 @@ final class TripEngine {
     private func endMonitoring() {
         geofenceMonitor.stopMonitoring()
         notificationManager.cancelPendingAlarms()
+        notificationManager.cancelBackupAlarm()
+        notificationManager.removeGPSLostNotice()
+        safetyNetDate = nil
         store.clear()
         activeTrip = nil
     }

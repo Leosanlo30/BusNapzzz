@@ -18,8 +18,13 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
     case hybrid
     /// Solo imágenes de satélite.
     case satellite
+    /// Mapa dibujado: colores vivos y contornos gruesos.
+    case cartoon
 
     var id: String { rawValue }
+
+    /// Usa fotos de satélite, que piden líneas más claras encima.
+    var isImagery: Bool { self == .satellite || self == .hybrid }
 
     var label: String {
         switch self {
@@ -27,6 +32,7 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
         case .transit: "Transporte"
         case .hybrid: "Híbrido"
         case .satellite: "Satélite"
+        case .cartoon: "Caricatura"
         }
     }
 
@@ -36,6 +42,7 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
         case .transit: "bus"
         case .hybrid: "globe.americas"
         case .satellite: "globe.americas.fill"
+        case .cartoon: "paintpalette.fill"
         }
     }
 }
@@ -74,6 +81,10 @@ final class AppSettings {
     var ringtoneName: String { didSet { defaults.set(ringtoneName, forKey: Keys.ringtone) } }
     var vibrationEnabled: Bool { didSet { defaults.set(vibrationEnabled, forKey: Keys.vibration) } }
     var customLeadTimeMinutes: Int { didSet { defaults.set(customLeadTimeMinutes, forKey: Keys.customLeadTime) } }
+    /// Normal (suena y vibra) o silenciosa (solo vibra).
+    var alarmMode: AlarmMode { didSet { defaults.set(alarmMode.rawValue, forKey: Keys.alarmMode) } }
+    /// "Si no respondo en 1 min, que suene". Activado por defecto: ante la duda, alarma.
+    var escalatesSilentAlarm: Bool { didSet { defaults.set(escalatesSilentAlarm, forKey: Keys.escalatesSilentAlarm) } }
 
     // MARK: Ruta
 
@@ -96,11 +107,13 @@ final class AppSettings {
         ringtoneName = defaults.string(forKey: Keys.ringtone) ?? "alarm"
         vibrationEnabled = defaults.object(forKey: Keys.vibration) as? Bool ?? true
         customLeadTimeMinutes = defaults.object(forKey: Keys.customLeadTime) as? Int ?? 10
+        alarmMode = defaults.string(forKey: Keys.alarmMode).flatMap(AlarmMode.init) ?? .normal
+        escalatesSilentAlarm = defaults.object(forKey: Keys.escalatesSilentAlarm) as? Bool ?? true
         travelMode = defaults.string(forKey: Keys.travelMode).flatMap(TravelMode.init) ?? .transit
         mapStyle = defaults.string(forKey: Keys.mapStyle).flatMap(MapStyleOption.init) ?? .standard
         showsTraffic = defaults.object(forKey: Keys.traffic) as? Bool ?? false
         showsTransitStops = defaults.object(forKey: Keys.transitStops) as? Bool ?? true
-        showsRealisticElevation = defaults.object(forKey: Keys.elevation) as? Bool ?? false
+        showsRealisticElevation = defaults.object(forKey: Keys.elevation) as? Bool ?? true
         followsUserDuringTrip = defaults.object(forKey: Keys.follow) as? Bool ?? true
         distanceUnit = defaults.string(forKey: Keys.distanceUnit).flatMap(DistanceUnit.init) ?? .automatic
     }
@@ -128,6 +141,8 @@ final class AppSettings {
         static let ringtone = "ringtoneName"
         static let vibration = "vibrationEnabled"
         static let customLeadTime = "customLeadTime"
+        static let alarmMode = "busnap.alarm.mode"
+        static let escalatesSilentAlarm = "busnap.alarm.escalatesSilent"
         static let travelMode = "busnap.route.travelMode"
         static let mapStyle = "busnap.map.style"
         static let traffic = "busnap.map.traffic"

@@ -17,6 +17,10 @@ protocol AlarmPlaying: AnyObject {
     /// para poder sonar después desde segundo plano.
     func prepare()
     func playAlarm(soundName: String, vibrate: Bool)
+    /// Alarma silenciosa: vibra sin sonido hasta que se llame a `stopAlarm()`.
+    func vibrateOnly()
+    /// Dos toques cortos, una vez: "Pide tu parada" con el teléfono en uso.
+    func nudge()
     func stopAlarm()
 }
 
@@ -27,6 +31,7 @@ final class AudioManager: AlarmPlaying {
     private var audioPlayer: AVAudioPlayer?
     private var previewPlayer: AVAudioPlayer?
     private var vibrationTask: Task<Void, Never>?
+    private var previewVibrationTask: Task<Void, Never>?
     private var previewStopTask: Task<Void, Never>?
     private var interruptionObserver: NSObjectProtocol?
 
@@ -85,6 +90,21 @@ final class AudioManager: AlarmPlaying {
         Log.audio.info("Alarma sonando")
     }
 
+    /// Alarma silenciosa (B16): solo el patrón de vibración, sin tocar la
+    /// sesión de audio, para no bajar la música ni hacer ruido.
+    func vibrateOnly() {
+        stopAlarm()
+        stopPreview()
+        isAlarmActive = true
+        startVibrationLoop()
+        Log.audio.info("Alarma silenciosa vibrando")
+    }
+
+    func nudge() {
+        vibrationTask?.cancel()
+        vibrationTask = Task { await Self.vibrate(.nudge) }
+    }
+
     /// Detiene sonido y vibración siempre, esté o no reproduciéndose el audio
     /// (p. ej. tras una interrupción por llamada).
     func stopAlarm() {
@@ -100,6 +120,12 @@ final class AudioManager: AlarmPlaying {
 
     // MARK: - Preview
 
+    /// Prueba de la alarma silenciosa: el primer tramo del patrón, sin sonido.
+    func previewVibration() {
+        stopPreview()
+        previewVibrationTask = Task { await Self.vibrate(.preview) }
+    }
+
     /// Reproduce unos segundos de un tono para elegirlo en Ajustes.
     func previewSound(named soundName: String, vibrate: Bool = false, duration: Duration = .seconds(3)) {
         guard !isAlarmActive else { return }
@@ -109,7 +135,7 @@ final class AudioManager: AlarmPlaying {
         try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
         try? session.setActive(true)
 
-        if vibrate { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
+        if vibrate { previewVibrationTask = Task { await Self.vibrate(.preview) } }
         guard let player = makePlayer(soundName: soundName) else { return }
         player.play()
         previewPlayer = player
@@ -124,6 +150,8 @@ final class AudioManager: AlarmPlaying {
     func stopPreview() {
         previewStopTask?.cancel()
         previewStopTask = nil
+        previewVibrationTask?.cancel()
+        previewVibrationTask = nil
         guard let player = previewPlayer else { return }
         player.stop()
         previewPlayer = nil
@@ -164,13 +192,23 @@ final class AudioManager: AlarmPlaying {
     }
 
     private func startVibrationLoop() {
-        vibrationTask = Task {
-            while !Task.isCancelled {
-                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-                try? await Task.sleep(for: .milliseconds(400))
-                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-                try? await Task.sleep(for: .seconds(1))
+        vibrationTask = Task { await Self.vibrate(.alarm) }
+    }
+
+    /// Reproduce un patrón hasta terminarlo o hasta que se cancele la tarea.
+    /// Las ráfagas de un paso se lanzan una tras otra, sin hueco, para que se
+    /// sientan como una sola vibración larga.
+    private static func vibrate(_ pattern: VibrationPattern) async {
+        repeat {
+            for step in pattern.steps {
+                for _ in 0..<step.bursts {
+                    guard !Task.isCancelled else { return }
+                    AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+                    try? await Task.sleep(for: VibrationPattern.burstDuration)
+                }
+                guard !Task.isCancelled else { return }
+                try? await Task.sleep(for: step.pause)
             }
-        }
+        } while pattern.repeats && !Task.isCancelled
     }
 }

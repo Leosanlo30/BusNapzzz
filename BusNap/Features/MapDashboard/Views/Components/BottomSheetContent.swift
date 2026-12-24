@@ -2,8 +2,7 @@ import SwiftUI
 
 /// Apple Maps-inspired bottom sheet.
 ///
-/// Five states driven by `TripUIState`:
-/// search (initial) → configure → active / paused → arrived (finished).
+/// Elegir destino y preparar el viaje. Una vez iniciado, lo sustituye `TripView`.
 struct BottomSheetContent: View {
     @Bindable var viewModel: MapDashboardViewModel
     @Environment(ThemeManager.self) private var theme
@@ -18,25 +17,16 @@ struct BottomSheetContent: View {
                 initialState
             case .configuring:
                 configuringState
-            case .active, .paused:
-                activeState
-            case .finished:
-                finishedState
+            case .active, .paused, .finished:
+                EmptyView()
             }
         }
         .padding(AppConstants.Layout.standardPadding)
         .animation(.busnapSpring, value: viewModel.tripUIState)
-        .presentationBackground(sheetBackground)
+        .modifier(SheetBackgroundModifier())
         .fullScreenCover(isPresented: $viewModel.showSettings) {
             SettingsView(viewModel: viewModel)
                 .environment(theme)
-        }
-    }
-
-    private var sheetBackground: AnyShapeStyle {
-        switch theme.mode {
-        case .liquidGlass: AnyShapeStyle(.ultraThinMaterial)
-        case .light, .dark: AnyShapeStyle(Color(UIColor.systemBackground))
         }
     }
 
@@ -45,6 +35,12 @@ struct BottomSheetContent: View {
     private var initialState: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
+                if let ended = viewModel.undoableTrip {
+                    UndoToast(destinationName: ended.name ?? "tu parada") {
+                        viewModel.undoEndTrip()
+                    }
+                }
+
                 searchBar
 
                 if let message = viewModel.errorMessage {
@@ -73,6 +69,7 @@ struct BottomSheetContent: View {
             }
         }
         .animation(.busnapSpring, value: viewModel.searchSuggestions.isEmpty)
+        .animation(.busnapSpring, value: viewModel.undoableTrip)
         .onChange(of: isSearchFocused) { _, focused in
             if focused { viewModel.selectedDetent = .large }
         }
@@ -84,7 +81,7 @@ struct BottomSheetContent: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            TextField("¿A dónde vas?", text: $viewModel.searchText)
+            TextField("¿Dónde te bajas?", text: $viewModel.searchText)
                 .font(.body)
                 .focused($isSearchFocused)
                 .submitLabel(.search)
@@ -109,7 +106,6 @@ struct BottomSheetContent: View {
             }
         }
         .padding(12)
-        .innerClearContainer(cornerRadius: 14)
         .themeCard(cornerRadius: 14)
         .animation(.busnapSnap, value: viewModel.searchText.isEmpty)
     }
@@ -131,6 +127,12 @@ struct BottomSheetContent: View {
                     case .favorite(let dest):
                         PlaceRow(icon: dest.icon ?? "star.fill", title: dest.name ?? "Favorito",
                                  subtitle: "Favorito", tint: .yellow)
+                    case .stop(let stop):
+                        PlaceRow(icon: "bus.fill", title: stop.displayName,
+                                 subtitle: stop.detail, tint: AppConstants.Colors.primaryAccent)
+                    case .point(let dest):
+                        PlaceRow(icon: "scope", title: "Bajar en este punto exacto",
+                                 subtitle: "\(dest.latitude), \(dest.longitude)", tint: .red)
                     }
                 }
                 .buttonStyle(.hapticLight)
@@ -142,37 +144,52 @@ struct BottomSheetContent: View {
         }
         .padding(.vertical, 4)
         .themeCard(cornerRadius: 14)
+        .overlay(alignment: .bottomLeading) {
+            if hasStopSuggestions {
+                // Atribución requerida por la licencia ODbL de los datos de paradas.
+                Text("Paradas © colaboradores de OpenStreetMap")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .offset(x: 4, y: 20)
+            }
+        }
+        .padding(.bottom, hasStopSuggestions ? 20 : 0)
+    }
+
+    private var hasStopSuggestions: Bool {
+        viewModel.searchSuggestions.contains { if case .stop = $0 { true } else { false } }
     }
 
     private var favoritesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Favoritos")
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader(title: "Mis viajes")
 
-            // Cuadrícula de 4 columnas que ocupa todo el ancho y crece hacia abajo.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
-                      alignment: .center, spacing: 16) {
-                ForEach(viewModel.savedFavorites, id: \.self) { fav in
+            LazyVStack(spacing: 0) {
+                ForEach(Array(viewModel.savedFavorites.enumerated()), id: \.element) { index, favorite in
                     Button {
-                        viewModel.selectFavorite(fav)
+                        viewModel.selectFavorite(favorite)
                     } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: fav.icon ?? "star.fill")
-                                .font(.title3)
-                                .foregroundStyle(.white)
-                                .frame(width: 52, height: 52)
-                                .background(AppConstants.Colors.primaryAccent.gradient, in: Circle())
-                            Text(fav.name ?? "Favorito")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
+                        TimelineRow(icon: favorite.icon ?? "star.fill",
+                                    color: favorite.tripColor.color,
+                                    title: favorite.name ?? "Favorito",
+                                    nextColor: viewModel.savedFavorites.indices.contains(index + 1)
+                                        ? viewModel.savedFavorites[index + 1].tripColor.color : nil) {
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
                         }
-                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.hapticLight)
                     .contextMenu {
+                        Picker("Color", selection: Binding(
+                            get: { favorite.tripColor },
+                            set: { viewModel.setColor($0, for: favorite) }
+                        )) {
+                            ForEach(TripColor.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.menu)
                         Button(role: .destructive) {
-                            viewModel.removeFavorite(fav)
+                            viewModel.removeFavorite(favorite)
                         } label: {
                             Label("Eliminar favorito", systemImage: "trash")
                         }
@@ -235,42 +252,37 @@ struct BottomSheetContent: View {
     // MARK: - Configuring State
 
     private var configuringState: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 16) {
-                HStack(spacing: 8) {
-                    destinationNameField
-                    starMenu
-                    cancelPinButton
+        // El aviso y el botón van fuera del scroll: siempre visibles.
+        VStack(spacing: 12) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 16) {
+                    HStack(spacing: 8) {
+                        destinationNameField
+                        starMenu
+                        cancelPinButton
+                    }
+
+                    if let message = viewModel.errorMessage {
+                        ErrorBanner(message: message, needsSettings: viewModel.errorNeedsSettings)
+                    }
+
+                    travelModePicker
+
+                    routeSummary
                 }
-
-                if let message = viewModel.errorMessage {
-                    ErrorBanner(message: message, needsSettings: viewModel.errorNeedsSettings)
-                }
-
-                travelModePicker
-
-                routeSummary
-
-                LeadTimePickerView(viewModel: viewModel)
-
-                Label {
-                    Text("La alarma sonará al entrar en el círculo, a unos \(viewModel.settings.formattedDistance(viewModel.alarmRadius)) de tu destino.")
-                } icon: {
-                    Image(systemName: "bell.badge")
-                        .foregroundStyle(AppConstants.Colors.primaryAccent)
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                PrimaryButton(title: "Iniciar viaje", icon: "bell.and.waves.left.and.right.fill") {
-                    isNameFocused = false
-                    viewModel.confirmDestinationName()
-                    viewModel.activateTrip()
-                }
-                .disabled(viewModel.selectedDestination == nil)
-                .opacity(viewModel.selectedDestination == nil ? 0.5 : 1.0)
             }
+
+            LeadTimePickerView(viewModel: viewModel)
+
+            AlarmModePickerView(settings: viewModel.settings)
+
+            PrimaryButton(title: "Iniciar viaje", icon: "bell.and.waves.left.and.right.fill") {
+                isNameFocused = false
+                viewModel.confirmDestinationName()
+                viewModel.activateTrip()
+            }
+            .disabled(viewModel.selectedDestination == nil)
+            .opacity(viewModel.selectedDestination == nil ? 0.5 : 1.0)
         }
         .onAppear { isSaved = viewModel.isCurrentDestinationFavorite() }
         .onChange(of: viewModel.selectedDestination) { _, _ in
@@ -294,11 +306,11 @@ struct BottomSheetContent: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(isSelected ? Color.white : Color.primary)
+                    .foregroundStyle(isSelected ? Color(UIColor.systemBackground) : Color.primary)
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(isSelected ? AnyShapeStyle(AppConstants.Colors.primaryAccent) : AnyShapeStyle(Color.clear))
+                            .fill(isSelected ? AnyShapeStyle(Color(UIColor.label)) : AnyShapeStyle(Color.clear))
                     }
                     .innerClearContainer(cornerRadius: 12)
                 }
@@ -310,40 +322,45 @@ struct BottomSheetContent: View {
         }
     }
 
-    @ViewBuilder
+    /// El viaje como línea de tiempo: viajas, te despierto y bajas.
     private var routeSummary: some View {
-        if viewModel.isLoadingETA {
-            HStack(spacing: 8) {
-                ProgressView()
-                Text("Calculando ruta…")
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(14)
-            .themeCard(cornerRadius: 14)
-            .transition(.opacity)
-        } else if let eta = viewModel.simulatedETA {
-            HStack(spacing: 0) {
-                TripStat(value: formattedMinutes(eta), label: "tiempo aprox.")
-                Divider().frame(height: 32)
-                TripStat(value: viewModel.routeDistance.map(viewModel.settings.formattedDistance) ?? "—",
-                         label: "distancia")
-                Divider().frame(height: 32)
-                TripStat(value: viewModel.estimatedArrival?.formatted(date: .omitted, time: .shortened) ?? "—",
-                         label: "llegada")
-            }
-            .padding(.vertical, 12)
-            .themeCard(cornerRadius: 14)
-            .transition(.opacity)
+        let mode = viewModel.settings.travelMode
+        let trip = TripColor.coral.color, alarm = TripColor.ambar.color, arrival = TripColor.verde.color
 
-            if viewModel.isETAApproximate {
-                Label("Apple Maps no tiene horarios de transporte público en esta zona; el tiempo es una estimación según la distancia.",
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 0) {
+                TimelineRow(icon: mode.icon, color: trip, title: travelTitle, subtitle: travelSubtitle,
+                            capsuleHeight: 68, nextColor: alarm) {
+                    if viewModel.isLoadingETA { ProgressView() }
+                }
+                TimelineRow(icon: "bell.fill", color: alarm, title: "Te despierto",
+                            subtitle: "A unos \(viewModel.settings.formattedDistance(viewModel.alarmRadius)) de tu parada",
+                            nextColor: arrival) {
+                    TimelineTime(date: viewModel.estimatedAlarm)
+                }
+                TimelineRow(icon: "flag.fill", color: arrival, title: "Bajas",
+                            subtitle: viewModel.destinationName) {
+                    TimelineTime(date: viewModel.estimatedArrival)
+                }
+            }
+
+            if viewModel.isETAApproximate, viewModel.simulatedETA != nil {
+                Label("Tiempo estimado por distancia: aquí no hay horarios.",
                       systemImage: "info.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var travelTitle: String {
+        if let eta = viewModel.simulatedETA { return "Viajas \(formattedMinutes(eta))" }
+        return viewModel.isLoadingETA ? "Calculando ruta…" : "Tu viaje"
+    }
+
+    private var travelSubtitle: String? {
+        viewModel.routeDistance.map { "\(viewModel.settings.formattedDistance($0)) desde aquí" }
     }
 
     private var cancelPinButton: some View {
@@ -353,7 +370,7 @@ struct BottomSheetContent: View {
             Image(systemName: "xmark")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .floatingMapControl()
+                .sheetCircleControl()
         }
         .buttonStyle(.hapticLight)
         .accessibilityLabel("Quitar destino")
@@ -370,7 +387,6 @@ struct BottomSheetContent: View {
                 .onSubmit { viewModel.confirmDestinationName() }
         }
         .padding(12)
-        .innerClearContainer(cornerRadius: 14)
         .themeCard(cornerRadius: 14)
         .frame(maxWidth: .infinity)
     }
@@ -398,7 +414,7 @@ struct BottomSheetContent: View {
             Image(systemName: isSaved ? "star.fill" : "star")
                 .font(.title3)
                 .foregroundStyle(isSaved ? .yellow : AppConstants.Colors.primaryAccent)
-                .floatingMapControl()
+                .sheetCircleControl()
         }
         .accessibilityLabel(isSaved ? "Favorito guardado" : "Guardar favorito")
         .animation(.busnapSnap, value: isSaved)
@@ -414,140 +430,33 @@ struct BottomSheetContent: View {
         }
     }
 
-    // MARK: - Active / Paused State
-
-    private var activeState: some View {
-        let isPaused = viewModel.tripUIState == .paused
-
-        return VStack(spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(remainingDistanceText)
-                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        .contentTransition(.numericText())
-                        .foregroundStyle(viewModel.isApproachingStop ? AppConstants.Colors.warning : .primary)
-                    Text(viewModel.selectedDestination?.name ?? "Destino")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-                if let arrival = viewModel.estimatedArrival {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text(arrival.formatted(date: .omitted, time: .shortened))
-                            .font(.title3.weight(.semibold))
-                            .monospacedDigit()
-                        Text("llegada")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .animation(.busnapSpring, value: viewModel.distanceToStop)
-
-            statusRow(isPaused: isPaused)
-
-            if viewModel.notificationPermission == .denied {
-                ErrorBanner(
-                    message: "Notificaciones desactivadas: la alarma sonará, pero no verás el aviso en la pantalla bloqueada.",
-                    needsSettings: true,
-                    style: .warning
-                )
-            }
-
-            HStack(spacing: 12) {
-                Button {
-                    isPaused ? viewModel.resumeTrip() : viewModel.pauseTrip()
-                } label: {
-                    controlLabel(icon: isPaused ? "play.fill" : "pause.fill",
-                                 title: isPaused ? "Reanudar" : "Pausar",
-                                 tint: isPaused ? AppConstants.Colors.success : AppConstants.Colors.primaryAccent)
-                }
-                .buttonStyle(.hapticMedium)
-
-                Button(role: .destructive) {
-                    viewModel.cancelTrip()
-                } label: {
-                    controlLabel(icon: "xmark", title: "Terminar", tint: AppConstants.Colors.destructive)
-                }
-                .buttonStyle(.hapticHeavy)
-            }
-        }
-    }
-
-    private var remainingDistanceText: String {
-        if let distance = viewModel.distanceToStop ?? viewModel.routeDistance {
-            return viewModel.settings.formattedDistance(distance)
-        }
-        return "En camino"
-    }
-
-    private func statusRow(isPaused: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: isPaused ? "pause.circle.fill" : "bell.and.waves.left.and.right.fill")
-                .foregroundStyle(isPaused ? Color.secondary : AppConstants.Colors.primaryAccent)
-                .symbolEffect(.pulse, isActive: !isPaused)
-            Text(isPaused
-                 ? "Actualización de ruta en pausa. La alarma sigue activa."
-                 : "Alarma activa · sonará \(viewModel.leadTime.minutes) min antes de llegar")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-        }
-        .padding(12)
-        .themeCard(cornerRadius: 14)
-    }
-
-    private func controlLabel(icon: String, title: String, tint: Color) -> some View {
-        Label(title, systemImage: icon)
-            .fontWeight(.semibold)
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .frame(height: AppConstants.Layout.smallButtonHeight + 6)
-            .background(tint, in: RoundedRectangle(cornerRadius: AppConstants.Layout.cornerRadius, style: .continuous))
-    }
-
-    // MARK: - Finished State
-
-    private var finishedState: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "alarm.waves.left.and.right.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(AppConstants.Colors.primaryAccent)
-                .symbolEffect(.bounce, options: .repeating)
-
-            VStack(spacing: 4) {
-                Text("¡Has llegado!")
-                    .font(.title.weight(.bold))
-                Text("Estás cerca de \(viewModel.selectedDestination?.name ?? "tu parada"). Prepárate para bajar.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-
-            Button {
-                viewModel.dismissFinished()
-            } label: {
-                Label("Detener alarma", systemImage: "stop.fill")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 64)
-                    .background(AppConstants.Colors.destructive,
-                                in: RoundedRectangle(cornerRadius: AppConstants.Layout.cornerRadius, style: .continuous))
-            }
-            .buttonStyle(.hapticHeavy)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-    }
-
     // MARK: - Helpers
 
     private func formattedMinutes(_ seconds: TimeInterval) -> String {
         let minutes = max(1, Int(ceil(seconds / 60)))
         if minutes < 60 { return "\(minutes) min" }
         return "\(minutes / 60) h \(minutes % 60) min"
+    }
+}
+
+// MARK: - Sheet Background
+
+/// En Liquid Glass no se pone fondo propio: iOS 26 ya dibuja la hoja con su
+/// vidrio nativo; en iOS 17–25 se usa material translúcido. En Claro y Oscuro
+/// se usa un color sólido, sin desenfoque.
+private struct SheetBackgroundModifier: ViewModifier {
+    @Environment(ThemeManager.self) private var theme
+
+    func body(content: Content) -> some View {
+        if theme.mode == .liquidGlass {
+            if #available(iOS 26.0, *) {
+                content
+            } else {
+                content.presentationBackground(.regularMaterial)
+            }
+        } else {
+            content.presentationBackground(Color(UIColor.systemBackground))
+        }
     }
 }
 
@@ -597,53 +506,48 @@ private struct PlaceRow: View {
     }
 }
 
-private struct TripStat: View {
-    let value: String
-    let label: String
+/// "Viaje terminado · Deshacer". Cuenta atrás visible para que se entienda
+/// que la opción desaparece.
+private struct UndoToast: View {
+    let destinationName: String
+    let undo: () -> Void
+
+    @State private var start = Date.now
 
     var body: some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.headline)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-/// Aviso con acción opcional para abrir Ajustes cuando falta un permiso.
-struct ErrorBanner: View {
-    enum Style { case error, warning }
-
-    let message: String
-    let needsSettings: Bool
-    var style: Style = .error
-
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: style == .error ? "exclamationmark.triangle.fill" : "bell.slash.fill")
-                .foregroundStyle(style == .error ? AppConstants.Colors.destructive : AppConstants.Colors.warning)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if needsSettings, let url = URL(string: UIApplication.openSettingsURLString) {
-                    Button("Abrir Ajustes") { openURL(url) }
-                        .font(.footnote.weight(.semibold))
+        HStack(spacing: 12) {
+            TimelineView(.animation(minimumInterval: 0.1)) { context in
+                let elapsed = context.date.timeIntervalSince(start)
+                let remaining = max(0, 1 - elapsed / MapDashboardViewModel.undoWindow)
+                ZStack {
+                    Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 3)
+                    Circle().trim(from: 0, to: remaining)
+                        .stroke(Color.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(Int(ceil(remaining * MapDashboardViewModel.undoWindow)))")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
                 }
+                .frame(width: 30, height: 30)
             }
-            Spacer(minLength: 0)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Viaje terminado")
+                    .font(.subheadline.weight(.semibold))
+                Text("Aquí estaré para el siguiente.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button("Deshacer", action: undo)
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
         }
         .padding(12)
-        .themeCard(cornerRadius: 14)
+        .themeCard(cornerRadius: 18)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }

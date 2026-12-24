@@ -5,12 +5,18 @@ struct Destination: Equatable, Hashable, Codable {
     var latitude: Double
     var longitude: Double
     var icon: String?
+    /// Nombre de un `TripColor`. Opcional: los favoritos antiguos no lo tienen.
+    var color: String?
 
     init(name: String? = nil, latitude: Double, longitude: Double, icon: String? = nil) {
         self.name = name
         self.latitude = latitude
         self.longitude = longitude
         self.icon = icon
+    }
+
+    init(stop: BusStop) {
+        self.init(name: stop.displayName, latitude: stop.latitude, longitude: stop.longitude, icon: "bus.fill")
     }
 
     var coordinate: CLLocationCoordinate2D {

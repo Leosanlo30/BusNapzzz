@@ -27,11 +27,39 @@ final class MapDashboardViewModel {
     /// Whether the trip timer is in a paused state (pausa la actualización del ETA).
     var isPaused: Bool = false
 
-    /// Whether the bottom sheet is presented.
-    var showSheet: Bool = true
+    /// La hoja solo existe al elegir y preparar; el viaje y la llegada ocupan toda la pantalla.
+    var showSheet: Bool {
+        arrival == nil && (tripUIState == .initial || tripUIState == .configuring)
+    }
+
+    /// Llegada recién confirmada al deslizar (B1). Mientras existe, no se vuelve al mapa.
+    private(set) var arrival: Arrival?
+
+    /// B19: pasó el plazo sin ninguna ubicación útil.
+    private(set) var isGPSLost = false
+    @ObservationIgnored private var gpsWatchdog: Task<Void, Never>?
+    @ObservationIgnored private let gpsLostTimeout: Duration
+    /// Plazo sin ubicación para avisar. Solo cuenta desde el inicio del viaje o
+    /// desde un error de iOS: el filtro de distancia ya deja pasar minutos sin
+    /// lecturas cuando el camión está parado, y eso no es perder el GPS.
+    nonisolated static let gpsLostTimeout: Duration = .seconds(120)
+
+    /// Hora del aviso de respaldo, para decirla en pantalla.
+    var safetyNetDate: Date? { tripEngine.safetyNetDate }
+
+    /// Alarma sonando o llegada en pantalla: el amanecer.
+    var showsWakeScreen: Bool {
+        tripUIState == .finished || arrival != nil
+    }
 
     /// Whether the settings full-screen cover is presented.
     var showSettings: Bool = false
+
+    /// Viaje recién terminado que aún se puede deshacer.
+    private(set) var undoableTrip: Destination?
+    @ObservationIgnored private var undoTask: Task<Void, Never>?
+    /// Segundos para deshacer "Terminar".
+    static let undoWindow: Double = 6
 
     /// The currently selected presentation detent for the bottom sheet.
     var selectedDetent: PresentationDetent = MapDashboardViewModel.compactDetent
@@ -42,8 +70,12 @@ final class MapDashboardViewModel {
             guard searchText != oldValue else { return }
             searchResults = []
             placeSearch.updateQuery(searchText, region: mapVisibleRegion)
+            updateStopMatches()
         }
     }
+
+    /// Paradas locales que coinciden con la búsqueda. Funcionan sin conexión.
+    private(set) var stopMatches: [BusStop] = []
 
     /// Resultados de la última búsqueda completa (al pulsar "Buscar").
     var searchResults: [PlaceResult] = []
@@ -58,6 +90,24 @@ final class MapDashboardViewModel {
 
     /// The current distance from the user to the destination, in meters.
     var distanceToStop: CLLocationDistance? = nil
+
+    /// Última posición conocida durante el viaje.
+    private(set) var userCoordinate: CLLocationCoordinate2D?
+
+    /// Distancia al destino en la primera lectura del viaje.
+    private(set) var tripStartDistance: CLLocationDistance?
+
+    /// Avance del viaje, de 0 a 1.
+    var tripProgress: Double {
+        guard let start = tripStartDistance, start > 0, let distance = distanceToStop else { return 0 }
+        return min(max(1 - distance / start, 0), 1)
+    }
+
+    /// Punto del avance en el que suena la alarma.
+    var alarmProgressMark: Double {
+        guard let start = tripStartDistance ?? routeDistance, start > 0 else { return 0.5 }
+        return min(max(1 - alarmRadius / start, 0), 1)
+    }
 
     // MARK: - Map
 
@@ -118,25 +168,32 @@ final class MapDashboardViewModel {
     let settings: AppSettings
 
     /// Altura compacta: barra de búsqueda + favoritos, o el resumen del viaje.
-    static let compactDetent: PresentationDetent = .fraction(0.32)
+    static let compactDetent: PresentationDetent = .fraction(0.42)
+    /// Altura para preparar el viaje.
+    static let setupDetent: PresentationDetent = .fraction(0.74)
 
     var currentDetents: Set<PresentationDetent> {
-        [Self.compactDetent, .medium, .large]
+        [Self.compactDetent, Self.setupDetent, .large]
     }
 
     var defaultDetent: PresentationDetent {
         switch tripUIState {
         case .initial:     return Self.compactDetent
-        case .configuring: return .medium
+        case .configuring: return Self.setupDetent
         case .active:      return Self.compactDetent
         case .paused:      return Self.compactDetent
-        case .finished:    return .medium
+        case .finished:    return Self.compactDetent
         }
     }
 
     /// Radio de la zona de alarma para el tiempo de aviso actual.
     var alarmRadius: CLLocationDistance {
         TripEngine.alarmRadius(forLeadTimeMinutes: leadTime.minutes, mode: settings.travelMode)
+    }
+
+    /// Hora aproximada de la alarma.
+    var estimatedAlarm: Date? {
+        estimatedArrival?.addingTimeInterval(-leadTime.inSeconds)
     }
 
     /// Hora estimada de llegada.
@@ -152,6 +209,10 @@ final class MapDashboardViewModel {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
 
+        if let point = CoordinateParser.parse(query) {
+            return [.point(Destination(name: "Punto exacto", latitude: point.latitude, longitude: point.longitude))]
+        }
+
         let favoriteMatches = savedFavorites
             .filter { $0.name?.localizedStandardContains(query) ?? false }
             .prefix(3)
@@ -161,18 +222,25 @@ final class MapDashboardViewModel {
             ? placeSearch.suggestions.map(SearchSuggestion.completion)
             : searchResults.prefix(10).map(SearchSuggestion.place)
 
-        return favoriteMatches + remote
+        let stops = stopMatches.map(SearchSuggestion.stop)
+        // "R903" no es una dirección: Apple Maps devolvería códigos postales de otros países.
+        let mentionsRoute = query.contains(/(?i)\bR\d{1,3}\b/)
+        if mentionsRoute, !stops.isEmpty { return favoriteMatches + stops }
+        return favoriteMatches + stops + remote
     }
 
     // MARK: - Dependencies
 
     @ObservationIgnored private let routeEstimator: RouteEstimating
     @ObservationIgnored private let preferencesStore: UserPreferencesStoring
+    @ObservationIgnored private let arrivalFeedback: ArrivalFeedbackStoring
     @ObservationIgnored private let networkMonitor: NetworkMonitoring
     @ObservationIgnored private let locationManager: LocationManaging
     @ObservationIgnored private let tripEngine: TripEngine
     @ObservationIgnored private let placeSearch: PlaceSearching
+    @ObservationIgnored private let stopDirectory: StopSearching
 
+    @ObservationIgnored private var stopSearchTask: Task<Void, Never>?
     @ObservationIgnored private var etaTask: Task<Void, Never>?
     @ObservationIgnored private var lastETARequestTime: Date = .distantPast
     @ObservationIgnored private var isAppInBackground: Bool = false
@@ -183,6 +251,8 @@ final class MapDashboardViewModel {
     private let arrivalThreshold: CLLocationDistance = 100
     private let etaRefreshInterval: TimeInterval = 60
     private let maxRecents = 8
+    /// Un toque a esta distancia o menos de una parada se ajusta a ella.
+    private let stopSnapDistance: CLLocationDistance = 35
 
     // MARK: - Initialization
 
@@ -193,14 +263,20 @@ final class MapDashboardViewModel {
         locationManager: LocationManaging? = nil,
         tripEngine: TripEngine? = nil,
         placeSearch: PlaceSearching? = nil,
-        settings: AppSettings? = nil
+        stopDirectory: StopSearching? = nil,
+        settings: AppSettings? = nil,
+        arrivalFeedback: ArrivalFeedbackStoring? = nil,
+        gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout
     ) {
+        self.arrivalFeedback = arrivalFeedback ?? UserDefaultsArrivalFeedbackStore()
+        self.gpsLostTimeout = gpsLostTimeout
         self.routeEstimator = routeEstimator ?? MapKitRouteEstimator()
         self.preferencesStore = preferencesStore ?? UserDefaultsPreferencesStore()
         self.networkMonitor = networkMonitor ?? NetworkMonitor()
         self.locationManager = locationManager ?? AdaptiveLocationManager()
         self.tripEngine = tripEngine ?? TripEngine()
         self.placeSearch = placeSearch ?? PlaceSearchService()
+        self.stopDirectory = stopDirectory ?? StopDirectory()
         self.settings = settings ?? AppSettings()
 
         leadTime = self.preferencesStore.loadLeadTime()
@@ -217,6 +293,9 @@ final class MapDashboardViewModel {
         }
         self.locationManager.setAuthorizationHandler { [weak self] state in
             self?.handleAuthorizationChange(state)
+        }
+        self.locationManager.setFailureHandler { [weak self] in
+            self?.handleLocationFailure()
         }
         self.tripEngine.onAlarmTriggered = { [weak self] in
             self?.handleAlarmTriggered()
@@ -260,6 +339,22 @@ final class MapDashboardViewModel {
         }
     }
 
+    private func updateStopMatches() {
+        stopSearchTask?.cancel()
+        let query = searchText
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else {
+            stopMatches = []
+            return
+        }
+        let center = mapVisibleRegion?.center
+        stopSearchTask = Task {
+            let matches = await stopDirectory.stops(matching: query, near: center?.latitude, center?.longitude, limit: 5)
+            // Una búsqueda más reciente ya reemplazó a esta.
+            guard !Task.isCancelled, query == searchText else { return }
+            stopMatches = matches
+        }
+    }
+
     func clearSearch() {
         searchText = ""
         searchResults = []
@@ -269,9 +364,12 @@ final class MapDashboardViewModel {
         switch suggestion {
         case .place(let place):
             selectPlace(place)
-        case .favorite(let destination):
+        case .favorite(let destination), .point(let destination):
             clearSearch()
             updateDestination(destination)
+        case .stop(let stop):
+            clearSearch()
+            updateDestination(Destination(stop: stop))
         case .completion(let completion):
             isSearching = true
             defer { isSearching = false }
@@ -302,8 +400,16 @@ final class MapDashboardViewModel {
         let destination = Destination(name: placeholder, latitude: coordinate.latitude, longitude: coordinate.longitude)
         updateDestination(destination)
 
-        // Nombre real del lugar, sin pisar lo que el usuario ya haya escrito.
+        // Si hay una parada justo ahí, se usa su posición exacta. Si no, se busca
+        // el nombre del lugar, sin pisar lo que el usuario ya haya escrito.
         Task {
+            if let stop = await stopDirectory.nearestStop(toLatitude: coordinate.latitude,
+                                                          longitude: coordinate.longitude,
+                                                          within: stopSnapDistance) {
+                guard !isTripActive, selectedDestination == destination, destinationName == placeholder else { return }
+                updateDestination(Destination(stop: stop))
+                return
+            }
             guard let name = await placeSearch.name(for: coordinate),
                   selectedDestination == destination,
                   destinationName == placeholder else { return }
@@ -331,6 +437,9 @@ final class MapDashboardViewModel {
         etaTask?.cancel()
         withAnimation(.busnapSpring) {
             tripEngine.updateDestination(destination)
+            // El aviso aprendido para este lugar (B2) o, si no hay, el de siempre.
+            leadTime = arrivalFeedback.record(for: destination).leadTimeMinutes
+                .map(AlertLeadTime.from(minutes:)) ?? preferencesStore.loadLeadTime()
             destinationName = destination.name ?? ""
             simulatedETA = nil
             routeDistance = nil
@@ -373,11 +482,18 @@ final class MapDashboardViewModel {
     func saveFavorite(icon: String) {
         guard var saved = tripEngine.currentDestination else { return }
         saved.icon = icon
+        saved.color = savedFavorites.first { $0.isSamePlace(as: saved) }?.color
         if let index = savedFavorites.firstIndex(where: { $0.isSamePlace(as: saved) }) {
             savedFavorites[index] = saved
         } else {
             savedFavorites.append(saved)
         }
+        preferencesStore.saveFavorites(savedFavorites)
+    }
+
+    func setColor(_ color: TripColor, for favorite: Destination) {
+        guard let index = savedFavorites.firstIndex(where: { $0.isSamePlace(as: favorite) }) else { return }
+        savedFavorites[index].color = color.rawValue
         preferencesStore.saveFavorites(savedFavorites)
     }
 
@@ -454,16 +570,25 @@ final class MapDashboardViewModel {
                 to: destination,
                 leadTime: leadTime,
                 soundName: settings.ringtoneName,
-                vibrate: settings.vibrationEnabled,
-                mode: settings.travelMode
+                // La silenciosa siempre vibra: es su única forma de avisar.
+                vibrate: settings.vibrationEnabled || settings.alarmMode == .silent,
+                mode: settings.travelMode,
+                alarmMode: settings.alarmMode,
+                escalatesSilentAlarm: settings.escalatesSilentAlarm
             )
             isPaused = false
             errorMessage = nil
             updateDetentForCurrentState()
         }
         locationManager.startTracking(to: destination.coordinate)
+        watchGPS()
+        if let eta = simulatedETA { tripEngine.armSafetyNet(expectedTravelTime: eta) }
         addRecent(destination)
 
+        #if DEBUG
+        // Capturas automáticas: sin el diálogo del sistema encima.
+        if DemoLaunch.mode != nil { return }
+        #endif
         Task {
             notificationPermission = await tripEngine.requestNotificationPermissionIfNeeded()
         }
@@ -497,6 +622,103 @@ final class MapDashboardViewModel {
         cancelTrip()
     }
 
+    #if DEBUG
+    /// Solo para `-demo arrival`: llega sin moverse.
+    func demoTriggerArrival() {
+        tripEngine.triggerArrival()
+    }
+
+    /// Solo para `-demo gpslost`: como si venciera el plazo sin ubicación.
+    func demoLoseGPS() {
+        gpsWatchdog?.cancel()
+        gpsWatchdog = nil
+        isGPSLost = true
+    }
+    #endif
+
+    // MARK: - Llegada (B1, B2)
+
+    /// "Desliza: ya me bajé". Apaga la alarma y muestra la llegada antes de
+    /// volver al mapa: el final del viaje es el momento que más se recuerda.
+    func completeArrival() {
+        guard tripUIState == .finished, let trip = tripEngine.alarmedTrip else {
+            dismissFinished()
+            return
+        }
+        var record = arrivalFeedback.record(for: trip.destination)
+        record.trips += 1
+        arrivalFeedback.save(record, for: trip.destination)
+        let minutes = max(0, Int(Date.now.timeIntervalSince(trip.startedAt) / 60))
+
+        // Primero la llegada y después el reinicio: `cancelTrip()` publica sus
+        // cambios por separado y, en el orden inverso, la pantalla del amanecer
+        // desaparecía un cuadro y volvía sin animación.
+        arrival = Arrival(destination: trip.destination,
+                          minutesTraveled: minutes,
+                          leadTimeMinutes: trip.leadTimeMinutes,
+                          asksFeedback: ArrivalFeedbackPolicy.shouldAsk(record))
+        cancelTrip()
+    }
+
+    /// "¿Te desperté a tiempo?": ajusta el aviso de ese lugar para la próxima vez.
+    func answerArrival(_ answer: WakeFeedback) {
+        guard var current = arrival, current.asksFeedback, current.feedback == nil else { return }
+        let learned = ArrivalFeedbackPolicy.learnedLeadTime(current: current.leadTimeMinutes, answer: answer)
+        var record = arrivalFeedback.record(for: current.destination)
+        record.ignoredInARow = 0
+        record.leadTimeMinutes = learned
+        arrivalFeedback.save(record, for: current.destination)
+
+        current.feedback = answer
+        current.learnedLeadTimeMinutes = learned
+        arrival = current
+    }
+
+    /// "Listo", o la llegada se cierra sola. Una pregunta sin responder cuenta
+    /// como ignorada: a la segunda seguida, la app deja de preguntar.
+    func finishArrival() {
+        guard let current = arrival else { return }
+        if current.asksFeedback && current.feedback == nil {
+            var record = arrivalFeedback.record(for: current.destination)
+            record.ignoredInARow += 1
+            arrivalFeedback.save(record, for: current.destination)
+        }
+        withAnimation(.busnapSpring) {
+            arrival = nil
+            updateDetentForCurrentState()
+        }
+    }
+
+    /// "Ya la pedí", desde el aviso "Pide tu parada" (B17): la persona está
+    /// despierta y se va a bajar. Se apaga todo, igual que al deslizar.
+    func confirmStopRequested() {
+        guard tripUIState == .finished else { return }
+        dismissFinished()
+    }
+
+    /// "Terminar" durante el viaje: termina y deja unos segundos para deshacer,
+    /// por si fue un toque accidental (un frenón, el teléfono en la bolsa).
+    func endTripWithUndo() {
+        guard let destination = selectedDestination else { return }
+        cancelTrip()
+        withAnimation(.busnapSpring) { undoableTrip = destination }
+        undoTask?.cancel()
+        undoTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.undoWindow))
+            guard !Task.isCancelled else { return }
+            withAnimation(.busnapSpring) { self?.undoableTrip = nil }
+        }
+    }
+
+    /// Restaura el viaje que se acaba de terminar.
+    func undoEndTrip() {
+        guard let destination = undoableTrip else { return }
+        undoTask?.cancel()
+        withAnimation(.busnapSpring) { undoableTrip = nil }
+        updateDestination(destination)
+        activateTrip()
+    }
+
     // MARK: - Configuration
 
     /// Cambia la forma de viajar y recalcula la ruta del destino actual.
@@ -513,6 +735,14 @@ final class MapDashboardViewModel {
     func updateLeadTime(_ newTime: AlertLeadTime) {
         leadTime = newTime
         preferencesStore.saveLeadTime(newTime)
+        // Si este lugar tenía un aviso aprendido, la elección a mano lo reemplaza.
+        if let destination = selectedDestination {
+            var record = arrivalFeedback.record(for: destination)
+            if record.leadTimeMinutes != nil {
+                record.leadTimeMinutes = newTime.minutes
+                arrivalFeedback.save(record, for: destination)
+            }
+        }
     }
 
     // MARK: - Scene Phase
@@ -523,6 +753,7 @@ final class MapDashboardViewModel {
         case .background:
             isAppInBackground = true
             locationManager.enableEcoMode()
+            if isGPSLost { tripEngine.noticeGPSLost() }
 
         case .active:
             isAppInBackground = false
@@ -552,10 +783,43 @@ final class MapDashboardViewModel {
         }
     }
 
+    // MARK: - GPS perdido (B19)
+
+    /// Cuenta el plazo; si no llega ninguna ubicación, la app lo dice.
+    private func watchGPS() {
+        gpsWatchdog?.cancel()
+        let timeout = gpsLostTimeout
+        gpsWatchdog = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled, let self, self.isTripActive else { return }
+            self.gpsWatchdog = nil
+            self.isGPSLost = true
+            if self.isAppInBackground { self.tripEngine.noticeGPSLost() }
+        }
+    }
+
+    private func handleLocationFailure() {
+        guard isTripActive, gpsWatchdog == nil, !isGPSLost else { return }
+        watchGPS()
+    }
+
+    private func gpsRecovered() {
+        gpsWatchdog?.cancel()
+        gpsWatchdog = nil
+        guard isGPSLost else { return }
+        isGPSLost = false
+        tripEngine.clearGPSLostNotice()
+    }
+
     private func stopTracking() {
+        gpsWatchdog?.cancel()
+        gpsWatchdog = nil
+        if isGPSLost { isGPSLost = false }
         locationManager.stopTracking()
         isApproachingStop = false
         distanceToStop = nil
+        tripStartDistance = nil
+        userCoordinate = nil
     }
 
     /// Estado común de cancelar el viaje o quitar el destino.
@@ -612,6 +876,7 @@ final class MapDashboardViewModel {
                 let estimate = try await routeEstimator.estimateRoute(to: destination, from: currentLocation, mode: mode)
                 try Task.checkCancellation()
                 simulatedETA = estimate.expectedTravelTime
+                if isTripActive { tripEngine.armSafetyNet(expectedTravelTime: estimate.expectedTravelTime) }
                 routeDistance = estimate.distance
                 isETAApproximate = estimate.isApproximate
                 etaUpdatedAt = .now
@@ -626,11 +891,24 @@ final class MapDashboardViewModel {
         }
     }
 
+    /// Publica la distancia solo si cambia lo que se ve: cada asignación a una
+    /// propiedad observada vuelve a evaluar la hoja del viaje.
+    private func publishDistance(_ distance: CLLocationDistance?, at coordinate: CLLocationCoordinate2D) {
+        let rounded = distance.map { ($0 / 10).rounded() * 10 }
+        if rounded != distanceToStop {
+            distanceToStop = rounded
+            userCoordinate = coordinate
+            if tripStartDistance == nil, isTripActive { tripStartDistance = rounded }
+        }
+        let approaching = distance.map { $0 < 500 } ?? false
+        if approaching != isApproachingStop { isApproachingStop = approaching }
+    }
+
     /// Actualiza la proximidad, dispara la llegada a 100 m y refresca el ETA cada 60 s.
     private func processLocationUpdate(_ location: CLLocation) {
+        gpsRecovered()
         let distance = locationManager.distanceToDestination
-        distanceToStop = distance
-        isApproachingStop = distance.map { $0 < 500 } ?? false
+        publishDistance(distance, at: location.coordinate)
 
         guard isTripActive else { return }
 
@@ -672,11 +950,19 @@ enum SearchSuggestion: Identifiable {
     /// Un destino favorito guardado por el usuario.
     case favorite(Destination)
 
+    /// Una parada de autobús del directorio local.
+    case stop(BusStop)
+
+    /// Coordenadas pegadas en el buscador.
+    case point(Destination)
+
     var id: String {
         switch self {
         case .completion(let suggestion): return "cmp_\(suggestion.id)"
         case .place(let place): return place.id
         case .favorite(let dest): return "fav_\(dest.latitude)_\(dest.longitude)"
+        case .stop(let stop): return "stop_\(stop.id)"
+        case .point(let dest): return "point_\(dest.latitude)_\(dest.longitude)"
         }
     }
 }

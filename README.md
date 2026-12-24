@@ -9,6 +9,8 @@
 - **Arrival alarm with two triggers** — `TripEngine` fires the alarm when you enter a geofence sized from your lead time (≈ minutes × average bus speed), with a 100 m GPS threshold as a backup. The transition is idempotent: only the first trigger rings.
 - **Survives app termination** — the active trip is persisted (`ActiveTripStore`). If iOS relaunches the app from a geofence event, the trip is restored; orphan geofences from old sessions are purged on launch.
 - **Adaptive GPS, only during a trip** — `AdaptiveLocationManager` is off until you start a trip, then switches accuracy by distance (3 km → 1 km → navigation-grade under 1 km). In the background it saves battery far from the stop but never near it. Automatic pausing is disabled so a bus stuck in traffic doesn't lose tracking.
+- **Light trip screen** — once a trip starts the live map is removed; a single `MKMapSnapshotter` image with the route stays behind an arc that fills as you approach. The live map is one tap away.
+- **Map styles** — Explore, Transit, Hybrid, Satellite, and Cartoon (vivid colors and thick outlines).
 - **Apple Maps–style search** — live autocomplete (`MKLocalSearchCompleter`), full search with a bounded offline cache (`Caches/`, LRU, accent-insensitive), favorites, and recent trips. Tapping the map reverse-geocodes the point's name.
 - **Map settings** — Explore / Transit / Hybrid / Satellite styles, public-transport stops, traffic, 3D buildings, follow-me during the trip, and distance units. Route line and alarm-zone circle drawn on the map.
 - **Alarm settings** — ringtone with preview, vibration toggle (actually honored), custom lead time, and a "test alarm" button. Audio resumes after interruptions (calls, Siri) and only ducks other audio while the alarm rings.
@@ -77,7 +79,7 @@ Unit tests use in-memory mocks for location, geofences, notifications, audio, an
 
 ### GeoJSON Data
 
-`Resources/Navigation/` bundles OpenStreetMap-derived Mérida bus stop and route data (`PARADEROS_MERIDA.geojson`, `RUTAS_Merida*.geojson`), parsed by `GeoJSONManager`. Stop display is currently disabled in the UI and planned for reactivation.
+`Data/` holds the raw OpenStreetMap exports (about 13 MB) and is **not** bundled with the app. `python3 Data/build_stops.py` filters them to Mérida, Yucatán, merges routes into stops and writes `BusNap/Resources/Navigation/paradas_merida.json` (about 50 KB). `StopDirectory` searches it offline by stop name, stop number or route. Data © OpenStreetMap contributors, ODbL.
 
 ---
 
@@ -94,18 +96,17 @@ BusNap/
 │   └── UIComponents/            # Reusable SwiftUI views
 ├── Features/
 │   ├── MapDashboard/            # Main screen: ViewModel, map canvas, bottom sheet
+│   ├── Trip/                    # Trip and alarm screen over a still map image
 │   └── Settings/                # Alarm, map, permissions, appearance
 ├── Models/                      # Destination, AlertLeadTime, PlaceResult, …
-├── Resources/                   # GeoJSON, alarm sounds
-├── Services/
-│   ├── Location/                # AdaptiveLocationManager, GeofenceMonitor
-│   ├── Routing/                 # MapKit ETA + route geometry
-│   ├── Search/                  # Autocomplete, search, offline cache
-│   ├── Notifications/           # Alarm notifications
-│   ├── Network/                 # Reachability monitoring
-│   └── AudioManager.swift       # Alarm playback, vibration, preview
-└── Utilities/
-    └── GeoJSONManager.swift     # GeoJSON decoder
+├── Resources/                   # Compact stop list, alarm sounds
+└── Services/
+    ├── Location/                # AdaptiveLocationManager, GeofenceMonitor
+    ├── Routing/                 # MapKit ETA + route geometry
+    ├── Search/                  # Autocomplete, search, offline cache, bus stops
+    ├── Notifications/           # Alarm notifications
+    ├── Network/                 # Reachability monitoring
+    └── AudioManager.swift       # Alarm playback, vibration, preview
 ```
 
 ---

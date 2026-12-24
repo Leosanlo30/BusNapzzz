@@ -21,13 +21,11 @@ struct PrimaryButton: View {
                 Text(title)
                     .font(.headline)
                     .fontWeight(.semibold)
-                    .foregroundColor(.white)
             }
             .frame(maxWidth: .infinity)
             .frame(height: AppConstants.Layout.buttonHeight)
-            .background(AppConstants.Colors.primaryAccent)
-            .cornerRadius(AppConstants.Layout.cornerRadius)
-            .shadow(color: AppConstants.Colors.primaryAccent.opacity(0.3), radius: 8, x: 0, y: 4)
+            .foregroundStyle(Color(UIColor.systemBackground))
+            .background(Color(UIColor.label), in: Capsule())
         }
     }
 }

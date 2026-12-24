@@ -39,7 +39,7 @@ final class BusNapFlowUITests: XCTestCase {
         return false
     }
 
-    private var searchField: XCUIElement { app.textFields["¿A dónde vas?"] }
+    private var searchField: XCUIElement { app.textFields["¿Dónde te bajas?"] }
 
     private func assertResponsive(_ element: XCUIElement, _ message: String,
                                   timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
@@ -90,7 +90,7 @@ final class BusNapFlowUITests: XCTestCase {
                         "Permitir siempre", "Always Allow"])
         tapSystemAlert(["Permitir", "Allow"], timeout: 5) // notificaciones
 
-        let finish = app.buttons["Terminar"]
+        let finish = app.buttons["Terminar viaje"]
         assertResponsive(finish, "El viaje debe quedar activo", timeout: 15)
 
         finish.tap()

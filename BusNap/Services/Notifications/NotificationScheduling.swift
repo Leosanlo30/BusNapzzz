@@ -27,8 +27,27 @@ protocol NotificationScheduling: Sendable {
     /// - Parameters:
     ///   - title: Título principal de la alerta.
     ///   - body: Cuerpo del mensaje con detalles del destino.
-    ///   - soundName: Nombre del archivo de sonido (sin extensión).
-    func scheduleWakeUpAlarm(title: String, body: String, soundName: String) async throws
+    ///   - soundName: Nombre del archivo de sonido (sin extensión); `nil` para
+    ///     un aviso sin sonido (alarma silenciosa).
+    func scheduleWakeUpAlarm(title: String, body: String, soundName: String?) async throws
+
+    /// "Pide tu parada" (B17): aviso urgente con las acciones "Ya la pedí" y
+    /// "Abrir", para quien está usando el teléfono.
+    /// - Parameter playsSound: sonido corto del sistema (modo normal) o ninguno (silenciosa).
+    func scheduleStopRequest(title: String, body: String, playsSound: Bool) async throws
+
+    /// Respaldo (B19): suena a la hora límite aunque la geocerca o el GPS fallen.
+    /// Un respaldo nuevo reemplaza al anterior.
+    func scheduleBackupAlarm(title: String, body: String, soundName: String?, after delay: TimeInterval) async throws
+
+    /// Cancela el respaldo: la alarma normal ya sonó o el viaje terminó.
+    func cancelBackupAlarm()
+
+    /// "Perdí el GPS" (B19): aviso sin sonido para no despertar; el respaldo sigue en pie.
+    func scheduleGPSLostNotice(title: String, body: String) async throws
+
+    /// Retira el aviso de GPS perdido al recuperar la señal.
+    func removeGPSLostNotice()
 
     /// Aborta y limpia cualquier alarma que esté en cola para sonar.
     func cancelPendingAlarms()
