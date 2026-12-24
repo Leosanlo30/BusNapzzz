@@ -1,5 +1,6 @@
 import SwiftUI
 import AppIntents
+import WidgetKit
 
 @main
 struct BusNapApp: App {
@@ -16,6 +17,8 @@ struct BusNapApp: App {
         NotificationResponder.shared.onStopRequested = { viewModel.confirmStopRequested() }
         // B12: Siri y Atajos inician un viaje guardado.
         TripIntentRouter.shared.register { viewModel.startFavorite(id: $0) }
+        TripIntentRouter.shared.registerEnd { viewModel.endTripWithUndo() }
+        SharedTrips.save(viewModel.sharedFavorites)
     }
 
     var body: some Scene {
@@ -25,6 +28,17 @@ struct BusNapApp: App {
                 .task { ThemeManager.shared.activate() }
                 .onChange(of: viewModel.savedFavorites) {
                     BusNapShortcuts.updateAppShortcutParameters()
+                    SharedTrips.save(viewModel.sharedFavorites)
+                    WidgetCenter.shared.reloadTimelines(ofKind: SharedTrips.widgetKind)
+                }
+                // B21: el widget dice a qué hora suena mientras hay viaje.
+                .onChange(of: viewModel.sharedTrip, initial: true) { _, trip in
+                    SharedTrips.save(trip: trip)
+                    WidgetCenter.shared.reloadTimelines(ofKind: SharedTrips.widgetKind)
+                }
+                // B8: la Live Activity sigue al viaje.
+                .onChange(of: viewModel.activityState, initial: true) { _, state in
+                    TripActivityController.shared.sync(place: viewModel.activityPlaceName, state: state)
                 }
                 .onChange(of: viewModel.isTripActive) { _, active in
                     if active { donateTrip() }
@@ -48,6 +62,8 @@ struct BusNapApp: App {
         #if DEBUG
         if DemoLaunch.mode == "credits" {
             NavigationStack { CreditsView() }
+        } else if DemoLaunch.mode == "widgets" {
+            WidgetGallery()
         } else if DemoLaunch.mode == "settings" {
             SettingsView(viewModel: viewModel)
                 .onAppear { viewModel.settings.calmMinutes = 312 }

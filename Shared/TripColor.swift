@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// Color que el usuario da a cada destino. Se guarda por nombre en `Destination`.
-enum TripColor: String, CaseIterable, Identifiable {
+nonisolated enum TripColor: String, CaseIterable, Identifiable, Sendable {
     case coral, ambar, verde, turquesa, azul, ciruela
 
     var id: String { rawValue }
@@ -44,11 +44,5 @@ enum TripColor: String, CaseIterable, Identifiable {
         case "bag.fill": .ciruela
         default: .turquesa
         }
-    }
-}
-
-extension Destination {
-    var tripColor: TripColor {
-        color.flatMap(TripColor.init) ?? .suggested(forIcon: icon)
     }
 }

@@ -265,6 +265,53 @@ final class MapDashboardViewModel {
         stopsAhead = ahead.isEmpty ? nil : ahead
     }
 
+    // MARK: Live Activity y widget (B8, B21)
+
+    /// Lo que muestra la Live Activity ahora, o `nil` si no hay viaje.
+    var activityState: TripActivityAttributes.ContentState? {
+        let phase: TripActivityAttributes.ContentState.Phase
+        if arrival != nil {
+            phase = .arrived
+        } else if showsWakeScreen {
+            phase = .alarm
+        } else if isTripActive {
+            phase = .riding
+        } else {
+            return nil
+        }
+        let distance = distanceToStop ?? routeDistance
+        // En pasos de 2 %: menos actualizaciones, la misma tira.
+        func step(_ value: Double) -> Double { (value * 50).rounded() / 50 }
+        return .init(phase: phase,
+                     distanceText: distance.map(settings.formattedDistance) ?? "…",
+                     alarmAt: estimatedAlarm.map(Self.minute),
+                     arriveAt: estimatedArrival.map(Self.minute),
+                     isGPSLost: isGPSLost,
+                     progress: phase == .riding ? step(tripProgress) : 1,
+                     alarmMark: step(alarmProgressMark))
+    }
+
+    var activityPlaceName: String {
+        arrival?.placeName ?? missedStop?.name ?? selectedDestination?.name ?? "tu parada"
+    }
+
+    /// Los viajes guardados, como los ve el widget.
+    var sharedFavorites: [SharedFavorite] {
+        savedFavorites.map { SharedFavorite($0, summary: planSummary(for: $0)) }
+    }
+
+    /// El viaje en curso, como lo ve el widget.
+    var sharedTrip: SharedTripState? {
+        guard isTripActive else { return nil }
+        return SharedTripState(destinationName: selectedDestination?.name ?? "tu parada",
+                               alarmAt: estimatedAlarm.map(Self.minute),
+                               arriveAt: estimatedArrival.map(Self.minute))
+    }
+
+    private nonisolated static func minute(_ date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+    }
+
     /// B20: "Voy en camino. Llego a Casa cerca de las 6:51." Sin ubicación en vivo.
     var arrivalShareMessage: String? {
         guard isTripActive, let arrival = estimatedArrival else { return nil }

@@ -1,0 +1,79 @@
+//
+//  TripLiveActivity.swift
+//  BusNapWidgets
+//
+//  B8: pantalla de bloqueo (ver `LockScreenTrip`) e isla dinámica. Compacta:
+//  la hora a la que suena. Expandida: las dos horas, la tira y "Terminar viaje".
+//
+
+import ActivityKit
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+struct TripLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: TripActivityAttributes.self) { context in
+            LockScreenTrip(place: context.attributes.destinationName, state: context.state)
+                .activityBackgroundTint(LockScreenTrip.background(context.state.phase))
+        } dynamicIsland: { context in
+            let state = context.state
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    islandTime("Te despierto", state.alarmAt, color: .orange)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    islandTime("Llegas", state.arriveAt, color: .white)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    if state.phase == .riding {
+                        VStack(spacing: 10) {
+                            TripStripView(progress: state.progress, alarmMark: state.alarmMark)
+                            HStack {
+                                Text("\(state.distanceText) a \(context.attributes.destinationName)")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Button(intent: EndTripIntent()) {
+                                    Text("Terminar")
+                                        .font(.footnote.weight(.semibold))
+                                }
+                                .tint(.red)
+                            }
+                        }
+                    } else {
+                        Text(state.phase == .alarm ? "Bájate en la siguiente" : "Llegaste a \(context.attributes.destinationName)")
+                            .font(.headline)
+                    }
+                }
+            } compactLeading: {
+                Image(systemName: state.phase == .arrived ? "checkmark.circle.fill" : "alarm.fill")
+                    .foregroundStyle(state.phase == .arrived ? Color.green : Color.orange)
+            } compactTrailing: {
+                Text(state.phase == .riding
+                     ? state.alarmAt.map { $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? state.distanceText
+                     : state.phase == .alarm ? "Ya" : "Listo")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+            } minimal: {
+                Image(systemName: state.phase == .arrived ? "checkmark" : "alarm.fill")
+                    .foregroundStyle(state.phase == .arrived ? Color.green : Color.orange)
+            }
+            .keylineTint(.orange)
+        }
+    }
+
+    private func islandTime(_ label: String, _ date: Date?, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(date.map { $0.formatted(date: .omitted, time: .shortened) } ?? "--:--")
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 4)
+    }
+}

@@ -2,9 +2,8 @@
 //  TripIntents.swift
 //  BusNap
 //
-//  B12: "Despiértame en Casa con BusNap". Un atajo por viaje guardado para
-//  Siri, Atajos y Spotlight. Se dona al iniciar cada viaje para que iOS lo
-//  sugiera a la hora de siempre.
+//  B12: "Despiértame en Casa con BusNap". Los atajos que comparten la app, sus
+//  widgets (B21), la Live Activity (B8) y el Centro de Control.
 //
 
 import AppIntents
@@ -18,10 +17,10 @@ struct FavoriteEntity: AppEntity {
     let name: String
     let icon: String
 
-    init(_ destination: Destination) {
-        id = PlaceFeedback.key(for: destination)
-        name = destination.name ?? "Viaje guardado"
-        icon = destination.icon ?? "star.fill"
+    init(_ favorite: SharedFavorite) {
+        id = favorite.id
+        name = favorite.name
+        icon = favorite.icon
     }
 
     var displayRepresentation: DisplayRepresentation {
@@ -39,7 +38,7 @@ struct FavoriteQuery: EntityQuery {
     }
 
     private static func favorites() -> [FavoriteEntity] {
-        UserDefaultsPreferencesStore().loadFavorites().map(FavoriteEntity.init)
+        SharedTrips.favorites().map(FavoriteEntity.init)
     }
 }
 
@@ -69,14 +68,38 @@ struct StartTripIntent: AppIntent {
     }
 }
 
-struct BusNapShortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: StartTripIntent(),
-                    phrases: ["Despiértame en \(\.$favorite) con \(.applicationName)",
-                              "Avísame en \(\.$favorite) con \(.applicationName)",
-                              "Inicia mi viaje a \(\.$favorite) en \(.applicationName)"],
-                    shortTitle: "Despiértame en…",
-                    systemImageName: "moon.zzz.fill")
+/// "Terminar viaje" desde la Live Activity. Corre dentro de la app.
+struct EndTripIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Terminar viaje"
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        TripIntentRouter.shared.end()
+        return .result()
+    }
+}
+
+/// El control del Centro de Control: inicia el viaje elegido o, sin elegir, abre BusNap.
+struct ControlTripIntent: AppIntent {
+    static let title: LocalizedStringResource = "Iniciar viaje de BusNap"
+    static let openAppWhenRun = true
+    static let isDiscoverable = false
+
+    @Parameter(title: "Viaje")
+    var favorite: FavoriteEntity?
+
+    init() {}
+
+    init(favorite: FavoriteEntity?) {
+        self.favorite = favorite
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        if let favorite { TripIntentRouter.shared.start(favoriteID: favorite.id) }
+        return .result()
     }
 }
 
@@ -96,5 +119,18 @@ final class TripIntentRouter {
 
     func start(favoriteID: String) {
         if let handler { handler(favoriteID) } else { pending.append(favoriteID) }
+    }
+
+    private var endHandler: (() -> Void)?
+    private var pendingEnds = 0
+
+    func registerEnd(_ handler: @escaping () -> Void) {
+        endHandler = handler
+        for _ in 0..<pendingEnds { handler() }
+        pendingEnds = 0
+    }
+
+    func end() {
+        if let endHandler { endHandler() } else { pendingEnds += 1 }
     }
 }
