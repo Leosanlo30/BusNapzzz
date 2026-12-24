@@ -57,11 +57,13 @@ final class MapDashboardViewModel {
     /// Parada que la persona pasó de largo después de deslizar.
     private(set) var missedStop: Destination?
     @ObservationIgnored private var overshootTrip: ActiveTrip?
+    /// Lo más cerca que se ha estado de la parada desde que sonó.
+    @ObservationIgnored private var overshootClosest: CLLocationDistance = .infinity
     @ObservationIgnored private var overshootTimer: Task<Void, Never>?
     @ObservationIgnored private let overshootWindow: Duration
-    /// Minutos que se sigue mirando después de deslizar.
+    /// Minutos que se sigue mirando después de llegar a la parada.
     nonisolated static let overshootWindow: Duration = .seconds(180)
-    /// Más lejos que esto, y más rápido que un camión en marcha (15 km/h), es pasarse.
+    /// Alejarse esto de la parada, más rápido que un camión en marcha (15 km/h), es pasarse.
     nonisolated static let overshootDistance: CLLocationDistance = 300
     nonisolated static let busSpeed: CLLocationSpeed = 15 / 3.6
 
@@ -1040,7 +1042,9 @@ final class MapDashboardViewModel {
         overshootTrip = trip
         locationManager.startTracking(to: trip.destination.coordinate)
         overshootTimer?.cancel()
-        let window = overshootWindow
+        // La alarma suena antes de llegar: si aún falta camino, se suma el tiempo de aviso.
+        let isOnTheWay = overshootClosest > Self.overshootDistance
+        let window = overshootWindow + (isOnTheWay ? .seconds(trip.leadTimeMinutes * 60) : .zero)
         overshootTimer = Task { [weak self] in
             try? await Task.sleep(for: window)
             guard !Task.isCancelled else { return }
@@ -1059,8 +1063,10 @@ final class MapDashboardViewModel {
     /// `true` si la ubicación era de la vigilancia y ya se atendió.
     private func checkOvershoot(_ location: CLLocation) -> Bool {
         guard let trip = overshootTrip, !isTripActive else { return false }
-        if let distance = locationManager.distanceToDestination,
-           distance > Self.overshootDistance, location.speed > Self.busSpeed {
+        guard let distance = locationManager.distanceToDestination else { return true }
+        overshootClosest = min(overshootClosest, distance)
+        // Estar lejos no basta: quien apaga la alarma a 1 km todavía va llegando.
+        if distance > overshootClosest + Self.overshootDistance, location.speed > Self.busSpeed {
             stopOvershootWatch()
             arrival = nil
             missedStop = trip.destination
@@ -1283,6 +1289,8 @@ final class MapDashboardViewModel {
     private func handleAlarmTriggered() {
         quickStartNotice = nil
         etaTask?.cancel()
+        // `stopTracking()` borra la distancia, y al deslizar hace falta.
+        overshootClosest = distanceToStop ?? .infinity
         stopTracking()
         updateDetentForCurrentState()
     }
