@@ -14,6 +14,7 @@
 //  `-demo missed` muestra "Te pasaste" (B18); `-demo milestone`, una llegada con hito (B10).
 //  `-demo settings` abre Ajustes con 5 h 12 min de viaje (B10).
 //  `-demo setup` guarda solo Casa, usada a esta hora: "¿Vas a Casa?" (B13) y 1 de 3 (B9).
+//  `-demo edit` muestra "Mis viajes" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
 
 #if DEBUG
@@ -53,6 +54,17 @@ enum DemoLaunch {
             }
             try? await Task.sleep(for: .seconds(1))
             viewModel.selectedDetent = .large
+            return
+        }
+        if mode == "edit" || mode == "deleted" {
+            seedFavorites(viewModel)
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.selectedDetent = .large
+            viewModel.isEditingFavorites = true
+            if mode == "deleted", let trabajo = viewModel.savedFavorites.first(where: { $0.name == "Trabajo" }) {
+                try? await Task.sleep(for: .seconds(1))
+                viewModel.deleteFavorite(trabajo)
+            }
             return
         }
         if mode == "search" {

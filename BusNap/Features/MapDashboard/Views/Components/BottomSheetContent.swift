@@ -41,6 +41,16 @@ struct BottomSheetContent: View {
                     }
                 }
 
+                if let name = viewModel.deletedFavoriteName {
+                    UndoToast(title: "Borraste \(name)") {
+                        withAnimation(.busnapSpring) { viewModel.undoDeleteFavorite() }
+                    }
+                    .task(id: name) {
+                        try? await Task.sleep(for: .seconds(MapDashboardViewModel.undoWindow))
+                        withAnimation(.busnapSpring) { viewModel.dismissDeletedFavorite() }
+                    }
+                }
+
                 searchBar
 
                 if let message = viewModel.errorMessage {
@@ -70,6 +80,10 @@ struct BottomSheetContent: View {
         }
         .animation(.busnapSpring, value: viewModel.searchSuggestions.isEmpty)
         .animation(.busnapSpring, value: viewModel.undoableTrip)
+        .animation(.busnapSpring, value: viewModel.deletedFavoriteName)
+        .onChange(of: viewModel.savedFavorites.isEmpty) { _, isEmpty in
+            if isEmpty { viewModel.isEditingFavorites = false }
+        }
         .onChange(of: isSearchFocused) { _, focused in
             if focused { viewModel.selectedDetent = .large }
             // B9: si se cierra el buscador sin elegir, la etiqueta no queda pendiente.
@@ -173,10 +187,70 @@ struct BottomSheetContent: View {
             habitual.map { !favorite.isSamePlace(as: $0) } ?? true
         }
         return VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: "Mis viajes")
+            HStack {
+                SectionHeader(title: "Mis viajes")
+                Spacer()
+                Button(viewModel.isEditingFavorites ? "Listo" : "Editar") {
+                    withAnimation(.busnapSpring) { viewModel.isEditingFavorites.toggle() }
+                }
+                .font(.subheadline.weight(viewModel.isEditingFavorites ? .semibold : .regular))
+                .frame(minHeight: 44)
+                .accessibilityHint(viewModel.isEditingFavorites ? "" : "Para borrar viajes guardados")
+            }
 
+            if viewModel.isEditingFavorites {
+                editableFavorites
+            } else {
+                favoritesContent(habitual: habitual, asksNow: timely != nil, others: others)
+            }
+        }
+    }
+
+    /// "Editar": todos los viajes en una lista simple, cada uno con su botón de borrar.
+    private var editableFavorites: some View {
+        VStack(spacing: 0) {
+            ForEach(viewModel.savedFavorites, id: \.self) { favorite in
+                let name = favorite.name ?? "Viaje guardado"
+                HStack(spacing: 14) {
+                    Image(systemName: favorite.icon ?? "star.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 32)
+                        .background(favorite.tripColor.color, in: Capsule())
+                        .accessibilityHidden(true)
+                    Text(name)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(role: .destructive) {
+                        withAnimation(.busnapSpring) { viewModel.deleteFavorite(favorite) }
+                    } label: {
+                        Text("Borrar")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.red)
+                            .padding(.horizontal, 14)
+                            .frame(height: 44)
+                            .background(Color.red.opacity(0.12), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.hapticLight)
+                    .accessibilityLabel("Borrar \(name)")
+                }
+                .padding(.vertical, 6)
+                .transition(.opacity.combined(with: .move(edge: .leading)))
+
+                if favorite != viewModel.savedFavorites.last {
+                    Divider().padding(.leading, 58)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func favoritesContent(habitual: Destination?, asksNow: Bool, others: [Destination]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
             if let habitual {
-                habitualTrip(habitual, asksNow: timely != nil)
+                habitualTrip(habitual, asksNow: asksNow)
                     .padding(.bottom, others.isEmpty ? 0 : 8)
             }
 
@@ -281,9 +355,9 @@ struct BottomSheetContent: View {
         }
         .pickerStyle(.menu)
         Button(role: .destructive) {
-            viewModel.removeFavorite(favorite)
+            withAnimation(.busnapSpring) { viewModel.deleteFavorite(favorite) }
         } label: {
-            Label("Eliminar favorito", systemImage: "trash")
+            Label("Borrar viaje", systemImage: "trash")
         }
     }
 

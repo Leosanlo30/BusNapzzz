@@ -773,6 +773,36 @@ final class MapDashboardViewModel {
         preferencesStore.saveFavorites(savedFavorites)
     }
 
+    // MARK: - Borrar desde "Mis viajes"
+
+    /// "Editar" en "Mis viajes": como las alarmas del Reloj.
+    var isEditingFavorites = false
+
+    /// El viaje recién borrado y su lugar en la lista, por si fue sin querer.
+    @ObservationIgnored private var deletedFavorite: (favorite: Destination, index: Int)?
+    /// Nombre del viaje recién borrado: mientras exista, se ofrece "Deshacer".
+    private(set) var deletedFavoriteName: String?
+
+    func deleteFavorite(_ favorite: Destination) {
+        guard let index = savedFavorites.firstIndex(where: { $0.isSamePlace(as: favorite) }) else { return }
+        deletedFavorite = (savedFavorites[index], index)
+        deletedFavoriteName = favorite.name ?? "Viaje guardado"
+        removeFavorite(favorite)
+    }
+
+    func undoDeleteFavorite() {
+        guard let deleted = deletedFavorite else { return }
+        dismissDeletedFavorite()
+        guard !savedFavorites.contains(where: { $0.isSamePlace(as: deleted.favorite) }) else { return }
+        savedFavorites.insert(deleted.favorite, at: min(deleted.index, savedFavorites.count))
+        preferencesStore.saveFavorites(savedFavorites)
+    }
+
+    func dismissDeletedFavorite() {
+        deletedFavorite = nil
+        deletedFavoriteName = nil
+    }
+
     func isCurrentDestinationFavorite() -> Bool {
         guard let dest = tripEngine.currentDestination else { return false }
         return savedFavorites.contains { $0.isSamePlace(as: dest) }
