@@ -236,7 +236,8 @@ struct TestEnvironment {
     func makeViewModel(routeEstimator: MockRouteEstimator = MockRouteEstimator(),
                        gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout,
                        overshootWindow: Duration = MapDashboardViewModel.overshootWindow,
-                       locationManager: LocationManaging? = nil) -> MapDashboardViewModel {
+                       locationManager: LocationManaging? = nil,
+                       transitPlanner: TransitPlanning? = nil) -> MapDashboardViewModel {
         MapDashboardViewModel(
             routeEstimator: routeEstimator,
             preferencesStore: preferences,
@@ -249,7 +250,8 @@ struct TestEnvironment {
             arrivalFeedback: arrivalFeedback,
             tripHistory: tripHistory,
             gpsLostTimeout: gpsLostTimeout,
-            overshootWindow: overshootWindow
+            overshootWindow: overshootWindow,
+            transitPlanner: transitPlanner ?? TransitDirectory(network: TransitFixture.empty)
         )
     }
 }

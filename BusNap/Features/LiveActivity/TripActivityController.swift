@@ -21,7 +21,7 @@ final class TripActivityController {
         activity = Activity<TripActivityAttributes>.activities.first
     }
 
-    func sync(place: String, state: TripActivityAttributes.ContentState?) {
+    func sync(place: String, alarmTitle: String = "Bájate en la siguiente", state: TripActivityAttributes.ContentState?) {
         guard let state else {
             end()
             return
@@ -40,7 +40,7 @@ final class TripActivityController {
         case .alarm:
             // La alarma enciende la pantalla y expande la isla, una sola vez.
             let alert = previous.phase == .alarm ? nil
-                : AlertConfiguration(title: "Bájate en la siguiente", body: "Ya casi llegas a \(place).", sound: .default)
+                : AlertConfiguration(title: "\(alarmTitle)", body: "Ya casi llegas a \(place).", sound: .default)
             Task { await activity.update(content, alertConfiguration: alert) }
         case .arrived:
             Task { await activity.end(content, dismissalPolicy: .after(.now.addingTimeInterval(120))) }

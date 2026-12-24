@@ -13,30 +13,45 @@ struct LeadTimePickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Text("Avisarme antes de llegar")
+            // Con ruta del Va y Ven el aviso va por paradas, antes de cada bajada.
+            Text(viewModel.wakesByStops ? "Avisarme antes de bajar" : "Avisarme antes de llegar")
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.muted)
 
             HStack(spacing: Space.xs) {
-                ForEach(options, id: \.id) { option in
-                    let isSelected = viewModel.leadTime.minutes == option.minutes
-
-                    Button(action: {
-                        viewModel.updateLeadTime(option)
-                    }) {
-                        Text("\(option.minutes) min")
-                            .font(.body)
-                            .choiceSegment(isSelected: isSelected)
+                if viewModel.wakesByStops {
+                    ForEach(RoutePlanner.stopsBeforeOptions, id: \.self) { count in
+                        let text = count == 1 ? "1 parada" : "\(count) paradas"
+                        chip(text, isSelected: viewModel.settings.stopsBefore == count,
+                             accessibility: "\(text) antes de bajarte") {
+                            viewModel.updateStopsBefore(count)
+                        }
                     }
-                    .buttonStyle(.hapticSelection)
-                    .accessibilityLabel("\(option.minutes) minutos antes")
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    .animation(.busnapSpring, value: isSelected)
+                } else {
+                    ForEach(options, id: \.id) { option in
+                        chip("\(option.minutes) min", isSelected: viewModel.leadTime.minutes == option.minutes,
+                             accessibility: "\(option.minutes) minutos antes") {
+                            viewModel.updateLeadTime(option)
+                        }
+                    }
                 }
             }
             .choiceBand()
         }
+    }
+
+    private func chip(_ text: String, isSelected: Bool, accessibility: String,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.body)
+                .choiceSegment(isSelected: isSelected)
+        }
+        .buttonStyle(.hapticSelection)
+        .accessibilityLabel(accessibility)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .animation(.busnapSpring, value: isSelected)
     }
 }
 

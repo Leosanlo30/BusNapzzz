@@ -186,6 +186,41 @@ final class BusNapFlowUITests: XCTestCase {
         XCTAssertTrue(bus.waitForNonExistence(timeout: 5), "Al terminar ya no debe quedarse el camión")
     }
 
+    /// En camión, al elegir destino se ve qué ruta tomar; en el viaje, las paradas exactas.
+    @MainActor
+    func testRouteSuggestionAndExactStops() {
+        app.launchArguments += ["-demo", "route", "-busnap.route.travelMode", "transit"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+
+        let take = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Toma la R")).firstMatch
+        XCTAssertTrue(take.waitForExistence(timeout: 15), "Debe decir qué camión tomar")
+        attachScreenshot("1 qué ruta tomar")
+
+        app.buttons["Iniciar viaje"].tap()
+        tapSystemAlert(["Cambiar a Permitir siempre", "Change to Always Allow", "Permitir siempre", "Always Allow"], timeout: 4)
+        tapSystemAlert(["Permitir", "Allow"], timeout: 3)
+
+        let finish = app.buttons["Terminar viaje"]
+        assertResponsive(finish, "El viaje debe arrancar", timeout: 15)
+        let exact = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ AND NOT (label CONTAINS %@)", "paradas", "≈")).firstMatch
+        XCTAssertTrue(exact.waitForExistence(timeout: 20), "Con la ruta del Va y Ven, el conteo es exacto")
+        attachScreenshot("2 viaje con paradas exactas")
+
+        app.buttons["Ver mapa en vivo"].tap()
+        sleep(3)
+        attachScreenshot("3 mapa vivo con la ruta en su color")
+        finish.tap()
+    }
+
+    private func attachScreenshot(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Un dedo no cae justo en el dibujo del engrane: tocar la orilla del botón
     /// debe abrir Configuración, no poner un pin en el mapa.
     @MainActor

@@ -63,6 +63,12 @@ final class RideSimulator: LocationManaging {
         return simulated.distance(from: CLLocation(latitude: destination.latitude, longitude: destination.longitude))
     }
 
+    /// El viaje simulado empieza en su primer punto, aunque el GPS real esté en otro lado.
+    var lastKnownCoordinate: CLLocationCoordinate2D? {
+        if holdsRoute, let simulated { return simulated.coordinate }
+        return armed?.route.first ?? base.lastKnownCoordinate
+    }
+
     func requestWhenInUseAuthorization() { base.requestWhenInUseAuthorization() }
     func requestAlwaysAuthorization() { base.requestAlwaysAuthorization() }
     func enableEcoMode() { base.enableEcoMode() }

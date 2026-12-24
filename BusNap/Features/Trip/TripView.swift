@@ -49,15 +49,18 @@ struct TripView: View {
         .onDisappear { choreography?.cancel() }
     }
 
-    /// El cambio lo hace el amanecer, no una transición de SwiftUI.
-    @ViewBuilder
+    /// Al sonar, el cambio lo hace el amanecer, no una transición de SwiftUI. Si
+    /// fue para cambiar de camión, al deslizar se desvanece y sigue el viaje.
     private var screen: some View {
-        if hasArrived {
-            WakeHero(viewModel: viewModel, dot: alarmDot)
-                .foregroundStyle(Color.night)
-                .transition(.identity)
-        } else {
-            trip.transition(.identity)
+        ZStack {
+            if hasArrived {
+                WakeHero(viewModel: viewModel, dot: alarmDot)
+                    .foregroundStyle(Color.night)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    .zIndex(1)
+            } else {
+                trip.transition(.identity)
+            }
         }
     }
 
@@ -349,7 +352,12 @@ struct TripView: View {
         if viewModel.isGPSLost {
             return TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
         }
-        return "Rumbo a \(destinationName)"
+        guard viewModel.settings.travelMode == .transit, let journey = viewModel.selectedJourney else {
+            return "Rumbo a \(destinationName)"
+        }
+        // "En la R105, luego la R907, rumbo a Paseo 60"; ya en la R907, solo esa.
+        let routes = journey.legs.dropFirst(viewModel.transfersDone).map { "la \($0.route.name)" }
+        return "En \(routes.joined(separator: ", luego ")), rumbo a \(destinationName)"
     }
 }
 
@@ -412,7 +420,7 @@ private struct TripStrip: View {
 
     /// "10:03 p.m."; sin estimación todavía, cuántos minutos antes.
     private var alarmText: String {
-        guard let alarm = viewModel.estimatedAlarm else { return "\(viewModel.leadTime.minutes) min antes" }
+        guard let alarm = viewModel.estimatedAlarm else { return viewModel.alarmLeadShort }
         return time(alarm)
     }
 

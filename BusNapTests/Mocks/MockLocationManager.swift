@@ -15,6 +15,8 @@ final class MockLocationManager: LocationManaging {
 
     var permissionState: LocationPermissionState
     var distanceToDestination: CLLocationDistance? = nil
+    /// Dónde estaba el usuario la última vez, sin encender el GPS.
+    var lastKnownCoordinate: CLLocationCoordinate2D? = CLLocationCoordinate2D(latitude: 21.0, longitude: -89.6)
 
     // Banderas espía para saber qué llamó el ViewModel
     var didRequestAuthorization = false
@@ -70,6 +72,15 @@ final class MockLocationManager: LocationManaging {
     func simulateAuthorization(_ state: LocationPermissionState) {
         permissionState = state
         authorizationHandler?(state)
+    }
+
+    /// Simula una lectura de GPS en un punto concreto.
+    func simulateLocation(at coordinate: CLLocationCoordinate2D, distanceToDestination distance: CLLocationDistance,
+                          speed: CLLocationSpeed = -1) {
+        distanceToDestination = distance
+        lastKnownCoordinate = coordinate
+        locationHandler?(CLLocation(coordinate: coordinate, altitude: 0, horizontalAccuracy: 10, verticalAccuracy: 10,
+                                    course: -1, speed: speed, timestamp: .now))
     }
 
     /// Simula una lectura de GPS a `distance` metros del destino.

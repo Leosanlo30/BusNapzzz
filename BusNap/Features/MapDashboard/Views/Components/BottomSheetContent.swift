@@ -486,17 +486,86 @@ struct BottomSheetContent: View {
     }
 
     private var routeSummary: some View {
+        let journey = viewModel.settings.travelMode == .transit ? viewModel.selectedJourney : nil
         // Sin horarios oficiales el tiempo sale de la distancia: "unos" lo dice sin otra línea.
-        WakeTimeSummary(alarm: viewModel.estimatedAlarm,
-                        arrival: viewModel.estimatedArrival,
-                        leadMinutes: viewModel.leadTime.minutes,
-                        place: viewModel.destinationName.isEmpty ? "En tu parada" : viewModel.destinationName,
-                        journey: viewModel.simulatedETA.map {
-                            "Viajas \(viewModel.isETAApproximate ? "unos " : "")\(formattedMinutes($0))"
-                        },
-                        distance: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) },
-                        isLoading: viewModel.isLoadingETA,
-                        vehicle: VehicleKind(viewModel.settings.travelMode))
+        return VStack(alignment: .leading, spacing: Space.m) {
+            WakeTimeSummary(alarm: viewModel.estimatedAlarm,
+                            arrival: viewModel.estimatedArrival,
+                            leadText: viewModel.wakesByStops ? viewModel.alarmPlanLine : viewModel.alarmLeadShort,
+                            place: journey.map { alightingLine($0.last) }
+                                ?? (viewModel.destinationName.isEmpty ? "En tu parada" : viewModel.destinationName),
+                            journey: viewModel.simulatedETA.map {
+                                "Viajas \(viewModel.isETAApproximate ? "unos " : "")\(formattedMinutes($0))"
+                            },
+                            distance: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) },
+                            isLoading: viewModel.isLoadingETA,
+                            vehicle: VehicleKind(viewModel.settings.travelMode),
+                            buses: journey.map(busRows) ?? [])
+            if viewModel.settings.travelMode == .transit {
+                journeyChoices
+            }
+        }
+    }
+
+    /// Qué camión tomar y dónde: un renglón por camión, con su número y color.
+    private func busRows(_ journey: Journey) -> [WakeTimeSummary.Bus] {
+        journey.legs.enumerated().map { index, leg in
+            .init(route: leg.route,
+                  title: index == 0 ? "Toma la \(leg.route.name)" : "Cambia a la \(leg.route.name)",
+                  subtitle: boardingLine(leg, first: index == 0))
+        }
+    }
+
+    /// "En Parque de San Juan, a 4 min a pie"
+    private func boardingLine(_ leg: RouteOption, first: Bool) -> String {
+        let stop = leg.board.displayName
+        if first { return "En \(stop), a \(leg.walkMinutesToBoard) min a pie" }
+        return leg.walkToBoard < 40 ? "En \(stop)" : "Camina \(leg.walkMinutesToBoard) min a \(stop)"
+    }
+
+    /// "Walmart Paseo de Montejo, a 8 paradas"
+    private func alightingLine(_ leg: RouteOption) -> String {
+        "\(leg.alight.displayName), a \(leg.stopCount == 1 ? "1 parada" : "\(leg.stopCount) paradas")"
+    }
+
+    /// Las otras rutas posibles, para cambiar con un toque; o por qué no hay ninguna.
+    @ViewBuilder
+    private var journeyChoices: some View {
+        if viewModel.journeys.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Space.s) {
+                    Text("Otras rutas")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.muted)
+                    ForEach(viewModel.journeys) { option in
+                        let isSelected = option == viewModel.selectedJourney
+                        Button {
+                            viewModel.chooseJourney(option)
+                        } label: {
+                            HStack(spacing: Space.xs) {
+                                ForEach(option.legs) { leg in
+                                    RouteBadge(route: leg.route, font: .footnote.weight(.heavy))
+                                }
+                            }
+                            .padding(.horizontal, Space.s)
+                            .frame(minHeight: 44)
+                            .background {
+                                Capsule().strokeBorder(isSelected ? Color.choice : Color.muted.opacity(0.4),
+                                                       lineWidth: isSelected ? 2 : 1)
+                            }
+                        }
+                        .buttonStyle(.hapticSelection)
+                        .accessibilityLabel("Tomar \(option.routeNames)")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
+                }
+            }
+        } else if viewModel.hasSearchedJourneys, viewModel.journeys.isEmpty {
+            Label("No hay ruta del Va y Ven con paradas a menos de 500 m de ti y de tu destino. Te aviso igual al llegar.",
+                  systemImage: "bus")
+                .font(.caption)
+                .foregroundStyle(Color.muted)
+        }
     }
 
     private var cancelPinButton: some View {

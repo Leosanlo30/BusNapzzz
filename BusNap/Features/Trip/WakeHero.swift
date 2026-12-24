@@ -139,19 +139,25 @@ struct WakeHero: View {
         }
     }
 
+    /// Por paradas se sabe cuántas faltan. Por minutos no: "bájate en la
+    /// siguiente" solo es cierto cuando ya te pasaste.
+    private var alarmTitle: String {
+        if isMissed { return "Bájate en la siguiente" }
+        return viewModel.wakesByStops ? viewModel.wakeTitle : "Despierta,\nya casi llegas"
+    }
+
     private var alarmText: some View {
         VStack(spacing: 0) {
-            // La alarma suena minutos antes: "bájate en la siguiente" solo es
-            // cierto cuando ya te pasaste.
-            Text(isMissed ? "Bájate en la siguiente" : "Despierta,\nya casi llegas")
+            Text(alarmTitle)
                 .font(.system(size: alarmTitleSize, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
-                .accessibilityLabel(isMissed ? "Bájate en la siguiente" : "Despierta, ya casi llegas")
+                .accessibilityLabel(alarmTitle.replacing("\n", with: " "))
                 .modifier(Rise(isShown: wake.titleIn, distance: 14))
 
             Text(viewModel.missedStop.map { "Te pasaste de \($0.name ?? "tu parada")" }
+                 ?? viewModel.ringingTransfer?.from.alight.displayName
                  ?? arrival?.placeName ?? viewModel.selectedDestination?.name ?? "tu parada")
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
@@ -159,6 +165,16 @@ struct WakeHero: View {
                 .minimumScaleFactor(0.8)
                 .padding(.top, Space.s)
                 .modifier(Rise(isShown: wake.placeIn, distance: 14))
+
+            if let transfer = viewModel.ringingTransfer {
+                // Cambio de camión: qué hacer al bajarte.
+                Text(transfer.instruction)
+                    .font(.body)
+                    .foregroundStyle(Color.night.opacity(0.8))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, Space.xs)
+                    .modifier(Rise(isShown: wake.placeIn, distance: 14))
+            }
         }
     }
 

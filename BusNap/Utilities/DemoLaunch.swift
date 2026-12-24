@@ -62,6 +62,14 @@ enum DemoLaunch {
             viewModel.selectedDetent = .large
             return
         }
+        if mode == "route" {
+            try? await Task.sleep(for: .seconds(1.5))
+            if viewModel.isTripActive { viewModel.cancelTrip() }
+            // "-busnap.demo.rideSpeed 30": más rápido, para grabar el recorrido en video.
+            let speed = UserDefaults.standard.double(forKey: "busnap.demo.rideSpeed")
+            await viewModel.previewSimulatedRide(speed: speed > 0 ? speed : RideSimulator.rideSpeed)
+            return
+        }
         if mode == "ride" {
             try? await Task.sleep(for: .seconds(1.5))
             // Si se restauró el viaje de la corrida anterior, se empieza de cero.

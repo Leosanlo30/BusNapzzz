@@ -20,7 +20,11 @@ struct TripLiveActivity: Widget {
             let state = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    islandTime("Te despierto", state.alarmAt, color: .sunrise)
+                    if let stops = state.alarmStops {
+                        islandValue("Te despierto en", TripActivityAttributes.ContentState.alarmStopsText(stops), color: .sunrise)
+                    } else {
+                        islandTime("Te despierto", state.alarmAt, color: .sunrise)
+                    }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     islandTime("Llegas", state.arriveAt, color: .white)
@@ -30,7 +34,10 @@ struct TripLiveActivity: Widget {
                         VStack(spacing: 10) {
                             TripStripView(progress: state.progress, alarmMark: state.alarmMark)
                             HStack {
-                                Text("\(state.distanceText) a \(context.attributes.destinationName)")
+                                if let route = state.route {
+                                    RouteTagView(route: route, font: .footnote.weight(.heavy))
+                                }
+                                Text(state.stopsText ?? "\(state.distanceText) a \(context.attributes.destinationName)")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -43,7 +50,8 @@ struct TripLiveActivity: Widget {
                             }
                         }
                     } else {
-                        Text(state.phase == .alarm ? "Bájate en la siguiente" : "Llegaste a \(context.attributes.destinationName)")
+                        Text(state.phase == .alarm ? state.wakeTitle ?? "Bájate en la siguiente"
+                                                   : "Llegaste a \(context.attributes.destinationName)")
                             .font(.headline)
                     }
                 }
@@ -51,11 +59,18 @@ struct TripLiveActivity: Widget {
                 Image(systemName: state.phase == .arrived ? "checkmark.circle.fill" : "alarm.fill")
                     .foregroundStyle(state.phase == .arrived ? Color.safe : Color.sunrise)
             } compactTrailing: {
-                Text(state.phase == .riding
-                     ? state.alarmAt.map { $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? state.distanceText
-                     : state.phase == .alarm ? "Ya" : "Listo")
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
+                if state.phase == .riding, let route = state.route {
+                    // Con aviso por paradas no hay hora: el camión en que vas.
+                    Text(route.name)
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(Color(routeHex: route.color) == .black ? .white : Color(routeHex: route.color))
+                } else {
+                    Text(state.phase == .riding
+                         ? state.alarmAt.map { $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? state.distanceText
+                         : state.phase == .alarm ? "Ya" : "Listo")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                }
             } minimal: {
                 Image(systemName: state.phase == .arrived ? "checkmark" : "alarm.fill")
                     .foregroundStyle(state.phase == .arrived ? Color.safe : Color.sunrise)
@@ -65,11 +80,15 @@ struct TripLiveActivity: Widget {
     }
 
     private func islandTime(_ label: String, _ date: Date?, color: Color) -> some View {
+        islandValue(label, date.map { $0.formatted(date: .omitted, time: .shortened) } ?? "--:--", color: color)
+    }
+
+    private func islandValue(_ label: String, _ text: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text(date.map { $0.formatted(date: .omitted, time: .shortened) } ?? "--:--")
+            Text(text)
                 .font(.title3.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(color)
