@@ -33,22 +33,3 @@ struct PaletteTests {
         }
     }
 }
-
-struct WakeTimeSummaryTests {
-    private let noon = Date(timeIntervalSince1970: 1_766_600_880) // 18:28 UTC
-    private let utc = TimeZone(identifier: "UTC")!
-
-    @Test("La hora se separa de a.m./p.m.")
-    func twelveHours() {
-        let parts = WakeTimeSummary.split(noon, locale: Locale(identifier: "es_MX"), timeZone: utc)
-        #expect(parts.value == "6:28")
-        #expect(parts.unit == "p.m.")
-    }
-
-    @Test("Con reloj de 24 horas no sobra nada")
-    func twentyFourHours() {
-        let parts = WakeTimeSummary.split(noon, locale: Locale(identifier: "es_ES"), timeZone: utc)
-        #expect(parts.value == "18:28")
-        #expect(parts.unit.isEmpty)
-    }
-}

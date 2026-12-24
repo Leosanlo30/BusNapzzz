@@ -3,7 +3,7 @@
 //  BusNap
 //
 //  El viaje en tres renglones: viajas, te despierto, bajas. Todo va en gris
-//  menos la alarma, que es lo que BusNap promete: su campana y su hora.
+//  menos la campana de la alarma, que es lo que BusNap promete.
 //
 
 import SwiftUI
@@ -19,8 +19,6 @@ struct WakeTimeSummary: View {
     let isLoading: Bool
     let vehicle: VehicleKind
 
-    @ScaledMetric(relativeTo: .title) private var wakeSize: CGFloat = 40
-
     var body: some View {
         VStack(spacing: 0) {
             row(title: journey ?? (isLoading ? "Calculando ruta…" : "Sin ruta todavía"), subtitle: distance) {
@@ -34,7 +32,7 @@ struct WakeTimeSummary: View {
                     Image(systemName: "bell.fill").foregroundStyle(Color.night)
                 }
             } trailing: {
-                wakeTime
+                time(alarm)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenAlarm)
@@ -42,11 +40,7 @@ struct WakeTimeSummary: View {
             row(title: "Bajas", subtitle: place) {
                 stop(fill: .card) { Image(systemName: "flag.fill") }
             } trailing: {
-                if let arrival {
-                    Text(arrival.formatted(date: .omitted, time: .shortened))
-                        .font(.body.weight(.semibold))
-                        .monospacedDigit()
-                }
+                time(arrival)
             }
         }
         .animation(.busnapSnap, value: alarm)
@@ -92,37 +86,18 @@ struct WakeTimeSummary: View {
     }
 
     /// Al cambiar el aviso, los números ruedan a la hora nueva: se ve el efecto de lo que tocaste.
-    @ViewBuilder private var wakeTime: some View {
-        if let alarm {
-            let parts = Self.split(alarm)
-            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                Text(parts.value)
-                    .font(.system(size: wakeSize, weight: .bold).width(.condensed))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text(parts.unit).font(.subheadline.weight(.semibold))
-            }
-            .foregroundStyle(Color.wake)
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
+    @ViewBuilder private func time(_ date: Date?) -> some View {
+        if let date {
+            Text(date.formatted(date: .omitted, time: .shortened))
+                .font(.body.weight(.semibold))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .lineLimit(1)
         }
     }
 
     private var spokenAlarm: String {
         guard let alarm else { return "Te despierto \(leadMinutes) minutos antes de llegar a \(place)" }
         return "Te despierto a las \(alarm.formatted(date: .omitted, time: .shortened)), \(leadMinutes) minutos antes de llegar a \(place)"
-    }
-
-    /// "1:28 p.m." separado en hora y a.m./p.m.; con reloj de 24 horas no hay segunda parte.
-    static func split(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> (value: String, unit: String) {
-        var style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)
-        style.timeZone = timeZone
-        let text = date.formatted(style.attributed)
-        var value = "", unit = ""
-        for run in text.runs {
-            let piece = String(text[run.range].characters)
-            if run.dateField == .amPM { unit += piece } else { value += piece }
-        }
-        return (value.trimmingCharacters(in: .whitespacesAndNewlines), unit.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
