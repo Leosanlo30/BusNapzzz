@@ -3,7 +3,7 @@
 //  BusNap
 //
 //  B6: guía rápida la primera vez. Cuatro páginas, una idea cada una, casi sin
-//  texto: se aprende haciendo (elegir el modo, deslizar "ya me bajé").
+//  texto: se aprende haciendo (buscar, iniciar, elegir el modo, deslizar).
 //
 
 import SwiftUI
@@ -50,10 +50,8 @@ struct StartGuideView: View {
         VStack(spacing: 0) {
             topBar
             TabView(selection: $page) {
-                step(icon: "magnifyingglass", title: "Elige dónde te bajas",
-                     line: "Busca la parada o toca el mapa.").tag(0)
-                step(icon: "moon.zzz.fill", title: "Duerme tranquilo",
-                     line: "Te despierto antes de tu parada.").tag(1)
+                GuideSearchDemo(isActive: page == 0).tag(0)
+                GuideTripDemo().tag(1)
                 modeStep.tag(2)
                 slideStep.tag(3)
             }
@@ -93,28 +91,6 @@ struct StartGuideView: View {
         }
         .padding(.horizontal, 24)
         .padding(.top, 8)
-    }
-
-    private func step(icon: String, title: String, line: String) -> some View {
-        VStack(spacing: 18) {
-            Spacer()
-            Image(systemName: icon)
-                .font(.system(size: 76, weight: .semibold))
-                .foregroundStyle(Color.moonlight)
-                .symbolEffect(.bounce, value: page)
-                .frame(height: 110)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.largeTitle.weight(.bold))
-                .multilineTextAlignment(.center)
-            Text(line)
-                .font(.title3)
-                .foregroundStyle(.white.opacity(0.75))
-                .multilineTextAlignment(.center)
-            Spacer()
-            Spacer()
-        }
-        .padding(.horizontal, 32)
     }
 
     /// Página 3: se elige tocando, no leyendo.

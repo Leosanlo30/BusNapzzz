@@ -99,6 +99,59 @@ final class BusNapFlowUITests: XCTestCase {
         assertResponsive(searchField, "Terminar debe volver a la búsqueda")
     }
 
+    /// B6: la guía se aprende haciendo: buscar, iniciar, elegir modo y deslizar.
+    @MainActor
+    func testStartGuideIsInteractive() {
+        app.launchArguments = ["-busnap.guide.done", "NO"]
+        app.launch()
+
+        // 1. El buscador escribe un ejemplo y el resultado se toca.
+        let result = app.buttons["Walmart Paseo de Montejo"]
+        assertResponsive(result, "El ejemplo de búsqueda debe mostrar un resultado", timeout: 8)
+        result.tap()
+        XCTAssertTrue(app.staticTexts["Listo, ahí te bajas."].waitForExistence(timeout: 3))
+        app.buttons["Siguiente"].tap()
+
+        // 2. Iniciar el viaje de ejemplo: el camión avanza y suena antes de la parada.
+        let start = app.buttons["Iniciar viaje"]
+        assertResponsive(start, "Debe haber un viaje de ejemplo para iniciar")
+        start.tap()
+        XCTAssertTrue(app.staticTexts["Bájate en la siguiente"].waitForExistence(timeout: 8),
+                      "El ejemplo debe llegar a la alarma")
+        app.buttons["Siguiente"].tap()
+
+        // 3. Modo de alarma.
+        assertResponsive(app.buttons["Me duermo"], "Elegir modo")
+        app.buttons["Me duermo"].tap()
+        app.buttons["Siguiente"].tap()
+
+        // 4. Deslizar para apagar.
+        let slider = app.buttons["Detener alarma: ya me bajé"]
+        assertResponsive(slider, "El riel para deslizar")
+        let from = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5))
+        from.press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
+        assertResponsive(app.buttons["Empezar"], "Empezar tras deslizar")
+        app.buttons["Empezar"].tap()
+
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        assertResponsive(searchField, "Al terminar la guía se ve el mapa")
+    }
+
+    /// Un dedo no cae justo en el dibujo del engrane: tocar la orilla del botón
+    /// debe abrir Configuración, no poner un pin en el mapa.
+    @MainActor
+    func testSettingsOpensFromButtonEdge() {
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        let settings = app.buttons["Configuración"]
+        assertResponsive(settings, "El botón de ajustes debe estar")
+
+        settings.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.12)).tap()
+
+        assertResponsive(app.buttons["Listo"], "Tocar la orilla del engrane debe abrir Configuración")
+        XCTAssertFalse(app.buttons["Iniciar viaje"].exists, "No debe haber puesto un pin")
+    }
+
     /// Editar → Borrar → Deshacer en "Mis viajes", con tres viajes guardados.
     @MainActor
     func testDeleteSavedTripAndUndo() {

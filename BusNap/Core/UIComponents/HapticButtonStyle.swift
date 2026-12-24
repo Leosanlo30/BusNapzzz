@@ -5,6 +5,9 @@ struct HapticButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            // Todo el recuadro responde, no solo el dibujo: si no, un toque en la
+            // orilla del engrane pasa al mapa y pone un pin.
+            .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
