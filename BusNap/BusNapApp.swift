@@ -1,4 +1,5 @@
 import SwiftUI
+import AppIntents
 
 @main
 struct BusNapApp: App {
@@ -13,6 +14,8 @@ struct BusNapApp: App {
         // entregar la respuesta "Ya la pedí".
         NotificationResponder.shared.activate()
         NotificationResponder.shared.onStopRequested = { viewModel.confirmStopRequested() }
+        // B12: Siri y Atajos inician un viaje guardado.
+        TripIntentRouter.shared.register { viewModel.startFavorite(id: $0) }
     }
 
     var body: some Scene {
@@ -20,10 +23,24 @@ struct BusNapApp: App {
             root
                 .environment(ThemeManager.shared)
                 .task { ThemeManager.shared.activate() }
+                .onChange(of: viewModel.savedFavorites) {
+                    BusNapShortcuts.updateAppShortcutParameters()
+                }
+                .onChange(of: viewModel.isTripActive) { _, active in
+                    if active { donateTrip() }
+                }
                 .onChange(of: scenePhase) { _, newPhase in
                     viewModel.handleScenePhase(newPhase)
                 }
         }
+    }
+
+    /// B12: cada viaje a un lugar guardado le enseña a iOS cuándo sugerirlo.
+    private func donateTrip() {
+        guard let destination = viewModel.selectedDestination,
+              let favorite = viewModel.savedFavorites.first(where: { $0.isSamePlace(as: destination) }) else { return }
+        let intent = StartTripIntent(favorite: FavoriteEntity(favorite))
+        Task { _ = try? await IntentDonationManager.shared.donate(intent: intent) }
     }
 
     @ViewBuilder

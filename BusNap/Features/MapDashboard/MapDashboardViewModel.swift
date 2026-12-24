@@ -617,6 +617,12 @@ final class MapDashboardViewModel {
             .0
     }
 
+    /// B12: un atajo (Siri, Atajos, Spotlight) inicia un viaje guardado.
+    func startFavorite(id: String) {
+        guard let favorite = savedFavorites.first(where: { PlaceFeedback.key(for: $0) == id }) else { return }
+        quickStart(favorite)
+    }
+
     /// B13: el favorito al que se suele ir a esta hora (±45 min, 3 veces en 2 semanas).
     func timelyFavorite(now: Date = .now) -> Destination? {
         savedFavorites.first { HabitualTripPolicy.isUsualTime(tripHistory.starts(for: $0), now: now) }
