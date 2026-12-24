@@ -52,4 +52,23 @@ enum HabitualTripPolicy {
     static func recentCount(_ starts: [Date], now: Date = .now) -> Int {
         starts.filter { now.timeIntervalSince($0) <= window }.count
     }
+
+    /// B13: margen alrededor de la hora de siempre.
+    static let timeTolerance: TimeInterval = 45 * 60
+
+    /// Al menos 3 viajes en 2 semanas que empezaron a esta hora del día (±45 min).
+    static func isUsualTime(_ starts: [Date], now: Date = .now, calendar: Calendar = .current) -> Bool {
+        let nowSeconds = secondsOfDay(now, calendar)
+        let matches = starts.filter { start in
+            guard now.timeIntervalSince(start) <= window else { return false }
+            let gap = abs(secondsOfDay(start, calendar) - nowSeconds)
+            // Las 23:50 y las 0:10 están a 20 min, no a 23 h 40 min.
+            return min(gap, 86_400 - gap) <= timeTolerance
+        }
+        return matches.count >= minimumTrips
+    }
+
+    private static func secondsOfDay(_ date: Date, _ calendar: Calendar) -> TimeInterval {
+        date.timeIntervalSince(calendar.startOfDay(for: date))
+    }
 }

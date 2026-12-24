@@ -90,6 +90,8 @@ final class AppSettings {
 
     /// B6: la guía rápida ya se vio (o se saltó).
     var hasSeenStartGuide: Bool { didSet { defaults.set(hasSeenStartGuide, forKey: Keys.startGuide) } }
+    /// B9: la fila "Tus viajes de siempre" ya se completó o se ocultó.
+    var favoriteSetupDone: Bool { didSet { defaults.set(favoriteSetupDone, forKey: Keys.favoriteSetup) } }
     /// B10: minutos de viaje sin vigilar la parada. Solo crece.
     var calmMinutes: Int { didSet { defaults.set(calmMinutes, forKey: Keys.calmMinutes) } }
     /// B7: llegadas marcadas "Justo a tiempo".
@@ -123,6 +125,7 @@ final class AppSettings {
         hasSeenStartGuide = defaults.bool(forKey: Keys.startGuide)
         onTimeArrivals = defaults.integer(forKey: Keys.onTimeArrivals)
         calmMinutes = defaults.integer(forKey: Keys.calmMinutes)
+        favoriteSetupDone = defaults.bool(forKey: Keys.favoriteSetup)
         reviewRequestedVersion = defaults.string(forKey: Keys.reviewVersion)
         travelMode = defaults.string(forKey: Keys.travelMode).flatMap(TravelMode.init) ?? .transit
         mapStyle = defaults.string(forKey: Keys.mapStyle).flatMap(MapStyleOption.init) ?? .standard
@@ -161,6 +164,7 @@ final class AppSettings {
         static let startGuide = "busnap.guide.done"
         static let onTimeArrivals = "busnap.review.onTime"
         static let calmMinutes = "busnap.trips.calmMinutes"
+        static let favoriteSetup = "busnap.favorites.setupDone"
         static let reviewVersion = "busnap.review.version"
         static let travelMode = "busnap.route.travelMode"
         static let mapStyle = "busnap.map.style"

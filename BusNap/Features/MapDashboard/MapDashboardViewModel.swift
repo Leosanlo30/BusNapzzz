@@ -477,6 +477,7 @@ final class MapDashboardViewModel {
             updateDetentForCurrentState()
         }
         if wasTracking { stopTracking() }
+        savePreparedFavorite()
     }
 
     /// Persiste el nombre editado y actualiza el favorito si ya existe (upsert).
@@ -565,6 +566,68 @@ final class MapDashboardViewModel {
             .0
     }
 
+    /// B13: el favorito al que se suele ir a esta hora (±45 min, 3 veces en 2 semanas).
+    func timelyFavorite(now: Date = .now) -> Destination? {
+        savedFavorites.first { HabitualTripPolicy.isUsualTime(tripHistory.starts(for: $0), now: now) }
+    }
+
+    // MARK: - Tus viajes de siempre (B9)
+
+    struct FavoriteSlot: Equatable, Identifiable {
+        let label: String
+        let icon: String
+        let favorite: Destination?
+        var id: String { favorite.map { "\($0.latitude),\($0.longitude)" } ?? icon }
+    }
+
+    nonisolated static let suggestedFavorites = [("Casa", "house.fill"), ("Trabajo", "briefcase.fill"),
+                                                 ("Escuela", "graduationcap.fill")]
+
+    /// Tres espacios: primero los favoritos guardados, después las sugerencias libres.
+    var favoriteSlots: [FavoriteSlot] {
+        let saved = savedFavorites.prefix(3).map {
+            FavoriteSlot(label: $0.name ?? "Favorito", icon: $0.icon ?? "star.fill", favorite: $0)
+        }
+        let free = Self.suggestedFavorites
+            .filter { label, icon in !savedFavorites.contains { $0.icon == icon || $0.name == label } }
+            .map { FavoriteSlot(label: $0.0, icon: $0.1, favorite: nil) }
+        return Array((saved + free).prefix(3))
+    }
+
+    /// La fila se ve con 1 o 2 favoritos, hasta completarla o esconderla.
+    var showsFavoriteSetup: Bool {
+        !settings.favoriteSetupDone && (favoriteSetupCompleted || (1..<3).contains(savedFavorites.count))
+    }
+
+    /// Recién se guardó el tercero: la fila dice "Listo" antes de irse.
+    private(set) var favoriteSetupCompleted = false
+    /// Espacio libre que se tocó: el buscador pregunta por él.
+    private(set) var pendingFavoriteSlot: FavoriteSlot?
+
+    /// Tocar un espacio libre: el siguiente lugar elegido se guarda con esa etiqueta.
+    func prepareFavorite(_ slot: FavoriteSlot) {
+        guard slot.favorite == nil else { return }
+        pendingFavoriteSlot = slot
+    }
+
+    func cancelPreparedFavorite() {
+        pendingFavoriteSlot = nil
+    }
+
+    /// La fila se va para siempre: completada o escondida.
+    func finishFavoriteSetup() {
+        favoriteSetupCompleted = false
+        settings.favoriteSetupDone = true
+    }
+
+    private func savePreparedFavorite() {
+        guard let slot = pendingFavoriteSlot else { return }
+        pendingFavoriteSlot = nil
+        destinationName = slot.label
+        tripEngine.updateDestinationName(slot.label)
+        saveFavorite(icon: slot.icon)
+    }
+
     // MARK: - Favorites & Recents
 
     /// Guarda el destino actual como favorito con el ícono dado (upsert por ubicación).
@@ -576,6 +639,8 @@ final class MapDashboardViewModel {
             savedFavorites[index] = saved
         } else {
             savedFavorites.append(saved)
+            // B9: el tercero completa la fila; se celebra una sola vez.
+            if savedFavorites.count == 3, !settings.favoriteSetupDone { favoriteSetupCompleted = true }
         }
         preferencesStore.saveFavorites(savedFavorites)
     }

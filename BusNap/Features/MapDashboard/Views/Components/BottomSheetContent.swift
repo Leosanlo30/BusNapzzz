@@ -72,6 +72,8 @@ struct BottomSheetContent: View {
         .animation(.busnapSpring, value: viewModel.undoableTrip)
         .onChange(of: isSearchFocused) { _, focused in
             if focused { viewModel.selectedDetent = .large }
+            // B9: si se cierra el buscador sin elegir, la etiqueta no queda pendiente.
+            if !focused, viewModel.searchText.isEmpty { viewModel.cancelPreparedFavorite() }
         }
     }
 
@@ -81,7 +83,8 @@ struct BottomSheetContent: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            TextField("¿Dónde te bajas?", text: $viewModel.searchText)
+            TextField(viewModel.pendingFavoriteSlot.map { "¿Dónde queda \($0.label)?" } ?? "¿Dónde te bajas?",
+                      text: $viewModel.searchText)
                 .font(.body)
                 .focused($isSearchFocused)
                 .submitLabel(.search)
@@ -96,6 +99,7 @@ struct BottomSheetContent: View {
             } else if !viewModel.searchText.isEmpty {
                 Button {
                     viewModel.clearSearch()
+                    viewModel.cancelPreparedFavorite()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .symbolRenderingMode(.hierarchical)
@@ -162,7 +166,9 @@ struct BottomSheetContent: View {
     }
 
     private var favoritesSection: some View {
-        let habitual = viewModel.habitualFavorite
+        // B13: el de esta hora gana; si no, el más frecuente (B5).
+        let timely = viewModel.timelyFavorite()
+        let habitual = timely ?? viewModel.habitualFavorite
         let others = viewModel.savedFavorites.filter { favorite in
             habitual.map { !favorite.isSamePlace(as: $0) } ?? true
         }
@@ -170,7 +176,7 @@ struct BottomSheetContent: View {
             SectionHeader(title: "Mis viajes")
 
             if let habitual {
-                habitualTrip(habitual)
+                habitualTrip(habitual, asksNow: timely != nil)
                     .padding(.bottom, others.isEmpty ? 0 : 8)
             }
 
@@ -197,18 +203,29 @@ struct BottomSheetContent: View {
                     .contextMenu { favoriteMenu(favorite) }
                 }
             }
+
+            if viewModel.showsFavoriteSetup {
+                FavoriteSetupRow(slots: viewModel.favoriteSlots,
+                                 completed: viewModel.favoriteSetupCompleted) { slot in
+                    viewModel.prepareFavorite(slot)
+                    isSearchFocused = true
+                } finish: {
+                    withAnimation(.busnapSpring) { viewModel.finishFavoriteSetup() }
+                }
+                .transition(.opacity)
+            }
         }
     }
 
     /// B5: el destino al que más se viaja va primero, con un solo botón dominante.
-    private func habitualTrip(_ favorite: Destination) -> some View {
+    private func habitualTrip(_ favorite: Destination, asksNow: Bool = false) -> some View {
         let name = favorite.name ?? "Favorito"
         return VStack(alignment: .leading, spacing: 12) {
             Button {
                 viewModel.selectFavorite(favorite)
             } label: {
                 TimelineRow(icon: favorite.icon ?? "star.fill", color: favorite.tripColor.color,
-                            title: name, subtitle: viewModel.planSummary(for: favorite)) {
+                            title: asksNow ? "¿Vas a \(name)?" : name, subtitle: viewModel.planSummary(for: favorite)) {
                     Image(systemName: "slider.horizontal.3")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.secondary)

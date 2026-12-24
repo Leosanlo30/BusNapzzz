@@ -13,10 +13,12 @@
 //  `-demo guide` muestra la guía rápida (B6).
 //  `-demo missed` muestra "Te pasaste" (B18); `-demo milestone`, una llegada con hito (B10).
 //  `-demo settings` abre Ajustes con 5 h 12 min de viaje (B10).
+//  `-demo setup` guarda solo Casa, usada a esta hora: "¿Vas a Casa?" (B13) y 1 de 3 (B9).
 //
 
 #if DEBUG
 import Foundation
+import SwiftUI
 
 enum DemoLaunch {
     static var mode: String? {
@@ -34,6 +36,23 @@ enum DemoLaunch {
                 for day in [1.0, 3, 6] { history.recordStart(.now.addingTimeInterval(-day * 86_400), for: casa) }
             }
             seedFavorites(viewModel)
+            return
+        }
+        if mode == "setup" {
+            let casa = Destination(name: "Casa", latitude: 21.035199, longitude: -89.654278)
+            let history = UserDefaultsTripHistory()
+            if !HabitualTripPolicy.isUsualTime(history.starts(for: casa)) {
+                for day in [1, 2, 5] {
+                    history.recordStart(Calendar.current.date(byAdding: .day, value: -day, to: .now)!, for: casa)
+                }
+            }
+            if viewModel.savedFavorites.isEmpty {
+                viewModel.updateDestination(casa)
+                viewModel.saveFavorite(icon: "house.fill")
+                viewModel.clearDestination()
+            }
+            try? await Task.sleep(for: .seconds(1))
+            viewModel.selectedDetent = .large
             return
         }
         if mode == "search" {
@@ -86,6 +105,8 @@ enum DemoLaunch {
     @MainActor
     private static func seedFavorites(_ viewModel: MapDashboardViewModel) {
         guard viewModel.savedFavorites.isEmpty else { return }
+        // Las capturas no muestran la fila "1 de 3" (B9).
+        viewModel.settings.favoriteSetupDone = true
         let seeds: [(String, Double, Double, String, TripColor)] = [
             ("Casa", 21.035199, -89.654278, "house.fill", .coral),
             ("Trabajo", 20.985623, -89.616544, "briefcase.fill", .azul),
