@@ -34,6 +34,8 @@ struct StartGuideView: View {
     @State private var page = Self.firstPage
     @State private var answer: StartGuide.Answer?
     @State private var triedSlide = false
+    /// Pasos ya hechos: solo entonces aparece "Siguiente". Un botón por pantalla.
+    @State private var completed: Set<Int> = []
 
     private let pageCount = 4
 
@@ -50,17 +52,24 @@ struct StartGuideView: View {
         VStack(spacing: 0) {
             topBar
             TabView(selection: $page) {
-                GuideSearchDemo(isActive: page == 0).tag(0)
-                GuideTripDemo().tag(1)
+                GuideSearchDemo(isActive: page == 0) { complete(0) }.tag(0)
+                GuideTripDemo { complete(1) }.tag(1)
                 modeStep.tag(2)
                 slideStep.tag(3)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: page)
 
-            primaryButton
-                .padding(.horizontal, 24)
-                .padding(.bottom, 12)
+            // El alto queda reservado: al aparecer, nada de lo de arriba salta.
+            ZStack {
+                if completed.contains(page) {
+                    primaryButton
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .frame(height: 58)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
         }
         .foregroundStyle(.white)
         .background(background)
@@ -100,15 +109,19 @@ struct StartGuideView: View {
             Text("¿Te duermes o te distraes?")
                 .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)
-            Text(answer == .distracted ? "Solo vibra." : answer == .asleep ? "Suena y vibra." : "Así elijo cómo despertarte.")
+            Text("Así elijo cómo despertarte.")
                 .font(.title3)
                 .foregroundStyle(.white.opacity(0.75))
-                .contentTransition(.opacity)
-                .animation(.easeOut(duration: 0.2), value: answer)
-            HStack(spacing: 12) {
-                modeChoice(.asleep, icon: "speaker.wave.2.fill", label: "Me duermo")
-                modeChoice(.distracted, icon: "iphone.radiowaves.left.and.right", label: "Me distraigo")
+            VStack(spacing: 0) {
+                modeChoice(.asleep, label: "Me duermo", detail: "Suena y vibra")
+                Rectangle()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(height: 1)
+                    .opacity(answer == nil ? 1 : 0)
+                modeChoice(.distracted, label: "Me distraigo", detail: "Solo vibra")
             }
+            .background(Color.guidePanel)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .padding(.top, 10)
             .sensoryFeedback(.selection, trigger: answer)
             Spacer()
@@ -117,27 +130,36 @@ struct StartGuideView: View {
         .padding(.horizontal, 24)
     }
 
-    private func modeChoice(_ option: StartGuide.Answer, icon: String, label: String) -> some View {
+    /// Cada opción enseña su alarma: el sonido como onda, la vibración como pulsos.
+    private func modeChoice(_ option: StartGuide.Answer, label: String, detail: String) -> some View {
         let isChosen = answer == option
         return Button {
             answer = option
             StartGuide.choose(option, in: settings)
+            complete(2)
         } label: {
-            VStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.system(size: 30, weight: .semibold))
-                Text(label)
-                    .font(.headline)
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(label)
+                        .font(.title3.weight(.semibold))
+                    Text(detail)
+                        .font(.subheadline)
+                        .opacity(0.75)
+                }
+                Spacer(minLength: 8)
+                AlarmPattern(sounds: option == .asleep)
             }
             .foregroundStyle(isChosen ? Color.night : .white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 112)
-            .background(isChosen ? Color.moonlight : Color.white.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .frame(minHeight: 88)
+            .background(isChosen ? Color.moonCream : .clear)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .animation(.busnapSnap, value: isChosen)
+        .accessibilityLabel(label)
+        .accessibilityValue(detail)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
@@ -166,6 +188,7 @@ struct StartGuideView: View {
             if !triedSlide {
                 SlideToStop(title: "Desliza: ya me bajé") {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.3) : .busnapSpring) { triedSlide = true }
+                    complete(3)
                 }
                 // Sobre la noche, el riel necesita un borde para verse.
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
@@ -183,18 +206,24 @@ struct StartGuideView: View {
         return Button {
             if isLast { finish() } else { page += 1 }
         } label: {
-            Text(isLast ? "Empezar" : "Siguiente")
-                .font(.headline)
-                .foregroundStyle(Color.night)
-                .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .background(Color.moonlight, in: Capsule())
-                .contentShape(Capsule())
+            HStack {
+                Text(isLast ? "Empezar" : "Siguiente")
+                Spacer()
+                Image(systemName: "arrow.right")
+                    .accessibilityHidden(true)
+            }
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(Color.night)
+            .padding(.horizontal, 20)
+            .frame(height: 58)
+            .background(Color.moonCream, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.hapticLight)
-        // En la prueba, "Empezar" espera a que se deslice; "Saltar" sigue arriba.
-        .opacity(isLast && !triedSlide ? 0.35 : 1)
-        .disabled(isLast && !triedSlide)
+        .accessibilityLabel(isLast ? "Empezar" : "Siguiente")
+    }
+
+    private func complete(_ step: Int) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .busnapSpring) { _ = completed.insert(step) }
     }
 
     private var background: some View {
@@ -207,4 +236,27 @@ struct StartGuideView: View {
         StartGuide.finish(settings)
         done()
     }
+}
+
+/// Dibujo de la alarma: barras de sonido o pulsos iguales de vibración.
+private struct AlarmPattern: View {
+    let sounds: Bool
+    private var heights: [CGFloat] { sounds ? [10, 22, 36, 18, 30, 12] : [8, 8, 0, 8, 8, 0] }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(Array(heights.enumerated()), id: \.offset) { _, height in
+                Capsule().frame(width: 5, height: height)
+            }
+        }
+        .frame(height: 36)
+        .accessibilityHidden(true)
+    }
+}
+
+extension Color {
+    /// Crema de la luna del ícono: el botón que avanza.
+    static let moonCream = Color(red: 0.992, green: 0.965, blue: 0.878)
+    /// Panel sólido sobre la noche, sin transparencias.
+    static let guidePanel = Color(red: 0.094, green: 0.137, blue: 0.298)
 }

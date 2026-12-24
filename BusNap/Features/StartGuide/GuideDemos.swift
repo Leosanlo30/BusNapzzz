@@ -14,7 +14,7 @@ private let examplePlace = "Walmart Paseo de Montejo"
 
 /// Marco de "pantalla de ejemplo": se distingue de los botones de la guía.
 private struct DemoScreen<Content: View>: View {
-    var tint: Color = .white.opacity(0.06)
+    var tint: Color = .guidePanel
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -22,39 +22,44 @@ private struct DemoScreen<Content: View>: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(tint, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
     }
 }
 
-/// Aro que late alrededor de lo que hay que tocar. Quieto con "Reducir movimiento".
+/// Un dedo que toca donde hay que tocar. Quieto con "Reducir movimiento".
 private struct TapHint: ViewModifier {
     let active: Bool
-    let cornerRadius: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulse = false
 
     func body(content: Content) -> some View {
         content
-            .overlay {
+            .overlay(alignment: .bottomTrailing) {
                 if active {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Color.moonlight, lineWidth: 2)
-                        .opacity(reduceMotion ? 1 : (pulse ? 0.25 : 1))
-                        .scaleEffect(reduceMotion ? 1 : (pulse ? 1.04 : 1))
-                        .allowsHitTesting(false)
-                        .onAppear {
-                            guard !reduceMotion else { return }
-                            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { pulse = true }
+                    if reduceMotion {
+                        finger(pressed: false)
+                    } else {
+                        PhaseAnimator([false, true]) { finger(pressed: $0) } animation: { pressed in
+                            pressed ? .easeIn(duration: 0.22).delay(0.9) : .easeOut(duration: 0.35)
                         }
+                    }
                 }
             }
+    }
+
+    private func finger(pressed: Bool) -> some View {
+        Circle()
+            .fill(Color.white.opacity(pressed ? 0.75 : 0.38))
+            .frame(width: 40, height: 40)
+            .scaleEffect(pressed ? 0.78 : 1)
+            // Sobre la orilla: adentro parecería la perilla de un interruptor.
+            .offset(x: -36, y: 16)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
 private extension View {
-    func tapHint(_ active: Bool, cornerRadius: CGFloat) -> some View {
-        modifier(TapHint(active: active, cornerRadius: cornerRadius))
+    func tapHint(_ active: Bool) -> some View {
+        modifier(TapHint(active: active))
     }
 }
 
@@ -76,6 +81,7 @@ private func guideTitle(_ title: String, _ line: String) -> some View {
 struct GuideSearchDemo: View {
     /// La página está a la vista: empieza a escribir.
     let isActive: Bool
+    let onDone: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var typed = ""
@@ -141,6 +147,7 @@ struct GuideSearchDemo: View {
     private var result: some View {
         Button {
             withAnimation(.busnapSpring) { chosen = true }
+            onDone()
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "bus.fill")
@@ -170,7 +177,7 @@ struct GuideSearchDemo: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.hapticLight)
-        .tapHint(!chosen, cornerRadius: 14)
+        .tapHint(!chosen)
         .disabled(chosen)
         .accessibilityLabel(examplePlace)
     }
@@ -179,6 +186,8 @@ struct GuideSearchDemo: View {
 // MARK: - 2. Iniciar y dormir
 
 struct GuideTripDemo: View {
+    let onDone: () -> Void
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var started = false
     @State private var progress = 0.12
@@ -198,7 +207,7 @@ struct GuideTripDemo: View {
             guideTitle("Inicia y duérmete", line)
                 .animation(.easeOut(duration: 0.2), value: line)
 
-            DemoScreen(tint: ringing ? .sunrise : .white.opacity(0.06)) {
+            DemoScreen(tint: ringing ? .sunrise : .guidePanel) {
                 if ringing {
                     alarm
                         .transition(.opacity)
@@ -237,7 +246,7 @@ struct GuideTripDemo: View {
                     .background(TripColor.azul.color, in: Capsule())
             }
             .buttonStyle(.hapticLight)
-            .tapHint(true, cornerRadius: 25)
+            .tapHint(true)
         }
     }
 
@@ -283,6 +292,7 @@ struct GuideTripDemo: View {
             withAnimation(reduceMotion ? nil : .linear(duration: 2.6)) { progress = alarmMark }
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 800 : 2800))
             ringing = true
+            onDone()
         }
     }
 }
