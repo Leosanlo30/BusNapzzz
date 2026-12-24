@@ -773,6 +773,24 @@ final class MapDashboardViewModel {
         preferencesStore.saveFavorites(savedFavorites)
     }
 
+    // MARK: - Widget (B21)
+
+    /// Ya hay un widget de BusNap en la pantalla de inicio o de bloqueo.
+    var hasTripsWidget = false
+    /// Viajes a lugares guardados antes de sugerir el widget: ya es un hábito.
+    static let widgetTipTrips = 3
+
+    /// Cómo poner el widget, una sola vez y cuando ya sirve de algo.
+    var showsWidgetTip: Bool {
+        guard !settings.widgetTipDone, !hasTripsWidget, !showsFavoriteSetup, !savedFavorites.isEmpty else { return false }
+        let trips = savedFavorites.reduce(0) { $0 + tripHistory.starts(for: $1).count }
+        return trips >= Self.widgetTipTrips
+    }
+
+    func dismissWidgetTip() {
+        settings.widgetTipDone = true
+    }
+
     // MARK: - Borrar desde "Mis viajes"
 
     /// "Editar" en "Mis viajes": como las alarmas del Reloj.

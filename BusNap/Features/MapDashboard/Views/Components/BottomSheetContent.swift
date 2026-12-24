@@ -288,6 +288,13 @@ struct BottomSheetContent: View {
                 }
                 .transition(.opacity)
             }
+
+            if viewModel.showsWidgetTip {
+                WidgetTipRow(favorites: viewModel.sharedFavorites) {
+                    withAnimation(.busnapSpring) { viewModel.dismissWidgetTip() }
+                }
+                .transition(.opacity)
+            }
         }
     }
 
