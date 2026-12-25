@@ -4,9 +4,9 @@
 
 ## Resumen
 
-BusNap solo usa **paraderos** (con sus números de ruta) de OpenStreetMap. **Es legal mostrarlos**, con dos condiciones, y las dos ya se cumplen en la app:
+BusNap usa las **rutas y paradas** que publica la Agencia de Transporte de Yucatán (ATY) en formato GTFS, y de OpenStreetMap las paradas que faltan ahí y el mapa sin conexión. Se muestran con dos condiciones, y las dos ya se cumplen en la app:
 
-1. Dar crédito a OpenStreetMap **dentro de la app**: Ajustes → Créditos, y al pie de la búsqueda.
+1. Dar crédito a la ATY y a OpenStreetMap **dentro de la app**: Ajustes → Créditos, y al pie de la búsqueda.
 2. No presentar BusNap como app oficial de Va y Ven ni usar su logo: el aviso de app independiente está en Créditos.
 
 `RUTAS_Merida_2.geojson` (origen desconocido, la app no lo usaba) se eliminó del repositorio.
@@ -14,10 +14,12 @@ BusNap solo usa **paraderos** (con sus números de ruta) de OpenStreetMap. **Es 
 | Tema | Estado hoy | Riesgo | Qué hacer |
 |---|---|---|---|
 | Datos de OpenStreetMap (ODbL) | Crédito en Créditos y en la búsqueda, con enlace a la licencia | Bajo | Mantenerlo visible |
-| Marca "Va y Ven" | Aviso de app independiente en Créditos; sin logo ni colores oficiales | Bajo | Repetir el aviso en la ficha del App Store |
+| Rutas y paradas de la ATY (GTFS) | Crédito en Créditos y en los términos | Medio | Confirmar con la ATY sus condiciones de uso y si se pueden combinar con ODbL |
+| Marca "Va y Ven" | Aviso de app independiente en Créditos; sin logo; cada ruta lleva el color que trae el GTFS | Bajo | Repetir el aviso en la ficha del App Store |
 | Números de ruta y nombres de paradas | Se muestran | Bajo | Son hechos; se pueden mostrar |
-| Precisión de los datos y fallos de la alarma | Sin aviso en la app | Medio | Términos de uso con exención + textos honestos |
-| Ubicación "Siempre" y privacidad | Textos de permiso | Medio | Aviso de privacidad (ley mexicana) + política de privacidad para el App Store |
+| Precisión de los datos y fallos de la alarma | Términos de uso en la app | Medio | Mantener textos honestos |
+| Ubicación "Siempre" y privacidad | Aviso de privacidad y textos de permiso en la app | Medio | Publicarlo en web y revisar con un abogado los datos del responsable |
+| Tonos de alarma (`alarm*.mp3`) | Originales, hechos con `Data/build_sounds.py` | Bajo | Los anteriores, de origen desconocido, siguen en el historial de git |
 | Alertas críticas (propuestas 04 y 06) | No implementadas | Alto si se promete | Requieren autorización de Apple; usar AlarmKit como alternativa |
 | Mapas de Apple (MapKit) | Se usan | Bajo | No tapar el enlace "Legal" del mapa |
 
@@ -44,7 +46,7 @@ Los archivos `PARADEROS_MERIDA.geojson` y `RUTAS_Merida.geojson` (de este solo s
 - **Aviso sugerido** (en Acerca de y en la descripción del App Store):
   > BusNap es una app independiente. No está afiliada ni respaldada por el Gobierno de Yucatán ni por el sistema Va y Ven.
 - **En las propuestas de Figma:** los chips de color por ruta (propuesta 03) deben usar colores propios de BusNap, no los oficiales de cada ruta.
-- **Mejor opción a futuro:** preguntar a la autoridad de transporte si publica datos abiertos (por ejemplo, en formato GTFS) y bajo qué licencia.
+- **Datos oficiales:** la app ya usa el GTFS de la ATY (`Data/build_gtfs.py`). Falta confirmar con ellos bajo qué condiciones se puede usar.
 
 ## 3. Precisión de los datos y responsabilidad por la alarma
 
@@ -65,7 +67,7 @@ Los archivos `PARADEROS_MERIDA.geojson` y `RUTAS_Merida.geojson` (de este solo s
 **México:** la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (nueva versión de 2025) considera la ubicación un dato personal.
 - Si los datos **no salen del iPhone** (historial, patrones de la propuesta 08, favoritos), las obligaciones son menores. Aun así, conviene publicar un aviso de privacidad que lo diga.
 - Si algo se envía a un servidor (por ejemplo, "Reportar que la alarma no sonó"), necesitas un aviso de privacidad completo: qué datos, para qué, cuánto tiempo y cómo ejercer los derechos ARCO.
-- **Recomendación de diseño:** mantener todo en el dispositivo y decirlo en la app ("Tu ubicación no sale de tu iPhone").
+- **Recomendación de diseño:** mantener todo en el dispositivo y decirlo en la app ("BusNap no recibe tu ubicación").
 
 ## 5. Funciones de Apple que requieren permiso especial
 
@@ -81,16 +83,30 @@ Los archivos `PARADEROS_MERIDA.geojson` y `RUTAS_Merida.geojson` (de este solo s
 - **Mascota "Napi" e iconos de las propuestas:** dibujos originales hechos para este archivo.
 - **Documento de Tim Gabe:** es un resumen propio de un video. Úsalo como referencia interna y cita al autor; no republiques su contenido como si fuera tuyo.
 
+## 7. Textos y etiqueta de privacidad
+
+- **Textos:** `BusNap/Resources/Legal/privacidad.md` y `terminos.md`. Se leen en la app sin internet (Configuración → Acerca de, y al pie de la guía). `python3 Data/build_legal.py` hace con ellos las páginas de `docs/`.
+- **Qué piden:** el aviso sigue el artículo 15 de la LFPDPPP (texto vigente, reforma DOF 14-11-2025) y el lineamiento 5.1.1(i) de Apple.
+- **Etiqueta de privacidad en App Store Connect:** "No se recopilan datos". Apple aclara que lo que solo se procesa en el iPhone no cuenta como recopilado, y que lo que recibe Apple por MapKit no lo declara el desarrollador. Si algún día se agrega un servidor, analítica o anuncios, cambian la etiqueta, el aviso y `PrivacyInfo.xcprivacy`.
+- **No decir "tu ubicación no sale de tu iPhone":** con internet, Mapas de Apple recibe los puntos para calcular rutas. Lo correcto es "BusNap no recibe tu ubicación".
+- **Licencia:** se usa el contrato estándar de Apple (EULA), así no hace falta uno propio. Los términos solo agregan los avisos de la alarma.
+
 ## Checklist antes de publicar
 
 - [x] Pantalla "Acerca de / Créditos" con la atribución de OpenStreetMap y el enlace a la licencia
-- [ ] `paradas_merida.json` ofrecido bajo ODbL (archivo o script público)
+- [ ] Confirmar con la ATY las condiciones de uso de su GTFS
+- [x] Datos derivados de OpenStreetMap ofrecidos bajo ODbL (`Data/README.md`, archivos y scripts públicos)
 - [x] `Data/RUTAS_Merida_2.geojson` eliminado del repo
-- [ ] Si el repo se hace público: quitarlo también del historial de git
+- [ ] Decidir si se quita también del historial de git: el repo es público y ahí sigue (`dd28f2e`)
 - [x] Aviso de "app independiente, no afiliada a Va y Ven ni al Gobierno de Yucatán"
-- [ ] Sin logo ni colores oficiales de Va y Ven
-- [ ] Términos de uso con exención sobre la precisión de los datos y los fallos de la alarma
-- [ ] Aviso de privacidad (México) y política de privacidad (App Store)
-- [ ] Sin mencionar "alertas críticas" en la UI hasta tener el entitlement; usar AlarmKit
-- [ ] Enlace "Legal" de Mapas visible en todas las pantallas con mapa
+- [x] Sin logo de Va y Ven; los recorridos GPX de prueba no van dentro de la app
+- [x] Términos de uso con los límites de la alarma y de los datos
+- [x] Aviso de privacidad con nombre y correo del responsable
+- [ ] Revisar con un abogado qué otros datos del responsable debe llevar el aviso (LFPDPPP, art. 15)
+- [ ] Publicar `docs/` y poner las direcciones de privacidad y soporte en App Store Connect
+- [x] `PrivacyInfo.xcprivacy` en la app y en el widget
+- [x] Sin mencionar "alertas críticas" en la UI
+- [x] Enlace "Legal" de Mapas visible en el mapa principal (lo cuida `testLegalIsReachable`)
+- [x] Tonos de alarma originales (`Data/build_sounds.py`)
+- [ ] Repetir el aviso de app independiente en la ficha del App Store
 - [ ] Revisión final con un abogado

@@ -236,6 +236,33 @@ final class BusNapFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Iniciar viaje"].exists, "No debe haber puesto un pin")
     }
 
+    /// Apple exige que el enlace "Legal" de su mapa se pueda tocar; el aviso de
+    /// privacidad y los términos deben abrirse desde Configuración.
+    @MainActor
+    func testLegalIsReachable() {
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        assertResponsive(searchField, "Mapa listo")
+        let legal = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Legal'")).firstMatch
+        XCTAssertTrue(legal.waitForExistence(timeout: 6), "El mapa lleva el enlace Legal")
+        XCTAssertLessThan(legal.frame.maxY, searchField.frame.minY - 20, "La hoja no debe tapar el enlace Legal")
+        // Abre los avisos de Apple en Safari, sin elegir un destino por detrás.
+        legal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 6), "Legal debe abrir los avisos de Apple")
+        app.activate()
+        assertResponsive(searchField, "Al volver, el mapa sigue igual")
+        XCTAssertFalse(app.buttons["Iniciar viaje"].exists, "Tocar Legal no debe elegir un destino")
+
+        app.buttons["Configuración"].tap()
+        for title in ["Aviso de privacidad", "Términos de uso"] {
+            let row = app.buttons[title]
+            for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+            row.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 3), "Debe abrir \(title)")
+            app.navigationBars[title].buttons.firstMatch.tap()
+        }
+    }
+
     /// Mapa sin conexión: se puede elegir destino tocándolo y volver a tu ubicación.
     @MainActor
     func testOfflineMapPicksDestination() {
@@ -255,7 +282,8 @@ final class BusNapFlowUITests: XCTestCase {
     @MainActor
     func testDeleteSavedTripAndUndo() {
         // Sin historial: con viajes de otras pruebas, Trabajo saldría como "¿Vas a Trabajo?".
-        app.launchArguments += ["-demo", "home", "-busnap.trip.history", ""]
+        // Sin guardados: si una corrida se cortó entre Borrar y Deshacer, faltaría Trabajo.
+        app.launchArguments += ["-demo", "home", "-busnap.trip.history", "", "-com.busnap.app.preferences.favorites", ""]
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
         assertResponsive(searchField, "Mapa listo")

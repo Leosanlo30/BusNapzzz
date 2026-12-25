@@ -206,6 +206,7 @@ struct MapDashboardView: View {
                 followsUser: viewModel.settings.followsUserDuringTrip,
                 appearance: MapAppearance(settings: viewModel.settings),
                 startRegion: viewModel.mapVisibleRegion,
+                coveredHeight: coveredHeight,
                 onTap: { viewModel.handleMapTap(at: $0) },
                 onRegionChange: mapMoved
             )
@@ -220,6 +221,14 @@ struct MapDashboardView: View {
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    /// Lo que tapa la hoja, o la tarjeta del viaje. Apple exige que su logo y el
+    /// enlace "Legal" del mapa se vean: el mapa los sube hasta la parte libre.
+    private var coveredHeight: CGFloat {
+        guard viewModel.showSheet else { return 280 }
+        let fraction = viewModel.selectedDetent == MapDashboardViewModel.compactDetent ? 0.42 : 0.74
+        return UIScreen.main.bounds.height * fraction
     }
 
     private var mapControls: some View {
@@ -387,6 +396,7 @@ private struct MapCanvas: View {
     let appearance: MapAppearance
     /// Donde estaba el mapa sin conexión, al regresar de él.
     let startRegion: MKCoordinateRegion?
+    let coveredHeight: CGFloat
     let onTap: (CLLocationCoordinate2D) -> Void
     let onRegionChange: (MKCoordinateRegion) -> Void
 
@@ -480,12 +490,13 @@ private struct MapCanvas: View {
             // siempre cambia la figura de tu ubicación y podía quedarse el vehículo.
             .id(isTripActive)
             .mapStyle(appearance.mapStyle)
+            .safeAreaPadding(.bottom, coveredHeight)
             // Con los valores neutros no se aplica ningún filtro.
             .saturation(isCartoon ? 1.9 : 1)
             .contrast(isCartoon ? 1.12 : 1)
             .transformEnvironment(\.colorScheme) { if isCartoon { $0 = .light } }
             .onTapGesture { position in
-                guard let coordinate = proxy.convert(position, from: .local) else { return }
+                guard !isOnLegalLink(position), let coordinate = proxy.convert(position, from: .local) else { return }
                 onTap(coordinate)
             }
             .mapControls {
@@ -531,6 +542,12 @@ private struct MapCanvas: View {
         }
     }
 
+    /// Tocar "Legal" abre los avisos de Apple: no debe elegir también un destino.
+    private func isOnLegalLink(_ position: CGPoint) -> Bool {
+        let bottom = UIScreen.main.bounds.height - coveredHeight
+        return position.x < 110 && (bottom - 36...bottom).contains(position.y)
+    }
+
     /// Coordenada comparable para seguir al vehículo simulado.
     private nonisolated struct SimulatedPoint: Equatable {
         let latitude: Double
@@ -554,20 +571,18 @@ private struct MapCanvas: View {
         }
     }
 
-    /// Encuadra la ruta completa dejando margen para la hoja inferior.
+    /// Encuadra la ruta completa.
     private func frame(_ path: [RouteCoordinate]) {
         guard path.count > 1 else { return }
         let rect = path.reduce(MKMapRect.null) { partial, point in
             partial.union(MKMapRect(origin: MKMapPoint(point.coordinate), size: MKMapSize(width: 1, height: 1)))
         }
-        // Rectángulo con la proporción de la pantalla: la ruta ocupa la franja
-        // superior, que es la que deja libre la hoja.
-        let aspect = 2.17
-        let height = max(rect.height / 0.15, rect.width / 0.6 * aspect, 4_000)
-        let size = MKMapSize(width: height / aspect, height: height)
-        let shifted = MKMapRect(origin: MKMapPoint(x: rect.midX - size.width / 2, y: rect.midY - height * 0.16), size: size)
+        // El mapa ya encuadra en la parte que deja libre la hoja (`coveredHeight`):
+        // solo falta aire alrededor, y más arriba por la barra de estado y el pin.
+        let width = max(rect.width, 3_000), height = max(rect.height, 3_000)
+        let framed = MKMapRect(x: rect.midX - width * 0.8, y: rect.midY - height * 0.95, width: width * 1.6, height: height * 1.6)
         withAnimation(.easeInOut(duration: 0.8)) {
-            cameraPosition = .rect(shifted)
+            cameraPosition = .rect(framed)
         }
     }
 }
