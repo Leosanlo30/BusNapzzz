@@ -23,9 +23,9 @@ struct TripStatusCapsule: View {
         var tint: Color {
             switch self {
             case .following: Color.safe
-            case .searching: Color(UIColor.systemOrange)
-            case .lost: Color(UIColor.systemRed)
-            case .noBackgroundLocation: Color(UIColor.systemRed)
+            case .searching: Color.white.opacity(0.7)
+            case .lost: Color.danger
+            case .noBackgroundLocation: Color.danger
             }
         }
     }

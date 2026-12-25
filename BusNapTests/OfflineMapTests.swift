@@ -33,12 +33,14 @@ struct OfflineMapTests {
         #expect(OfflineMap(data: Data()) == nil)
     }
 
-    @Test("Todas las paradas quedan dentro y junto a una calle")
+    @Test("Casi todas las paradas quedan dentro del mapa y junto a una calle")
     func stopsOnStreets() async throws {
         let map = try #require(OfflineMap.merida)
-        let stops = await StopDirectory().stops(inLatitudes: -90...90, longitudes: -180...180)
-        #expect(stops.count > 400)
-        #expect(stops.allSatisfy { OfflineMap.covers($0.coordinate) })
+        let all = await StopDirectory().stops(inLatitudes: -90...90, longitudes: -180...180)
+        // Las rutas de la ATY llegan a Progreso y otros municipios, fuera del mapa sin conexión.
+        let stops = all.filter { OfflineMap.covers($0.coordinate) }
+        #expect(stops.count > 2_500)
+        #expect(Double(stops.count) > Double(all.count) * 0.95)
         let near = stops.filter { stop in
             let point = MKMapPoint(stop.coordinate)
             let reach = 60 * MKMapPointsPerMeterAtLatitude(stop.latitude)

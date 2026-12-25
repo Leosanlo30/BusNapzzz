@@ -102,7 +102,8 @@ struct QuickStartTests {
     func routeNumberFirst() async {
         let r64 = await StopDirectory().stops(matching: "64", near: nil, nil, limit: 60)
         #expect(r64.count == 60)
-        #expect(r64.allSatisfy { $0.routeNames.contains("R64") })
+        // La parada con el número 64 va antes, como cualquier número de parada exacto.
+        #expect(r64.filter { $0.code != "64" }.allSatisfy { $0.routeNames.contains("R64") })
     }
 
     @Test("Un número de parada exacto sigue yendo primero")

@@ -20,29 +20,21 @@ struct TripView: View {
     @State private var startHaptic = false
     @State private var choreography: Task<Void, Never>?
     @State private var appearedAt = Date.now
+    /// Lo último que se vio del arco: al sonar, la app ya borró la distancia.
+    @State private var gaugeFrame: CGRect?
+    @State private var alarmMark = 0.5
     /// Los primeros segundos del viaje: la única ventana para la háptica del GPS.
     private var isJustStarted: Bool { Date.now.timeIntervalSince(appearedAt) < 30 }
+
+    /// Crece con el tamaño de letra del sistema; el arco pone el límite.
+    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 96
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Alarma sonando o llegada en pantalla.
     private var hasArrived: Bool { viewModel.showsWakeScreen }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !hasArrived { topBar }
-            banners
-            Spacer(minLength: 0)
-            if showsLiveMap && !hasArrived {
-                liveMapCard
-            } else {
-                hero
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.bottom, 8)
-        .foregroundStyle(hasArrived ? Color.night : .white)
-        .background {
-            if hasArrived { AlarmBackground(daylight: viewModel.arrival != nil) }
-        }
+        screen
         // Siempre va sobre satélite oscurecido, también con el tema Claro.
         .environment(\.colorScheme, .dark)
         .sensoryFeedback(.start, trigger: startHaptic)
@@ -55,6 +47,50 @@ struct TripView: View {
             if hasArrived { entrance = .shown } else { playEntrance() }
         }
         .onDisappear { choreography?.cancel() }
+    }
+
+    /// Al sonar, el cambio lo hace el amanecer, no una transición de SwiftUI. Si
+    /// fue para cambiar de camión, al deslizar se desvanece y sigue el viaje.
+    private var screen: some View {
+        ZStack {
+            if hasArrived {
+                WakeHero(viewModel: viewModel, dot: alarmDot)
+                    .foregroundStyle(Color.night)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    .zIndex(1)
+            } else {
+                trip.transition(.identity)
+            }
+        }
+    }
+
+    private var trip: some View {
+        VStack(spacing: 0) {
+            topBar
+            banners
+            if !(typeSize.isAccessibilitySize && !showsLiveMap) { Spacer(minLength: 0) }
+            if showsLiveMap {
+                liveMapCard
+            } else {
+                tripHero
+                    .animation(.busnapSpring, value: viewModel.distanceToStop)
+            }
+        }
+        .padding(.horizontal, Space.l)
+        .padding(.bottom, Space.s)
+        .foregroundStyle(.white)
+        .onChange(of: viewModel.alarmProgressMark, initial: true) { _, mark in
+            alarmMark = mark
+        }
+    }
+
+    /// Dónde se ve el punto que marca la alarma; con el mapa vivo o con letra muy
+    /// grande no hay arco: la orilla de la tarjeta o de la cifra. De ahí sale el
+    /// sol. `nil` si nunca se vio el viaje.
+    private var alarmDot: CGPoint? {
+        guard let gaugeFrame else { return nil }
+        guard !showsLiveMap, !typeSize.isAccessibilitySize else { return CGPoint(x: gaugeFrame.midX, y: gaugeFrame.minY) }
+        return ArcGauge<EmptyView>.markPosition(alarmMark, in: gaugeFrame)
     }
 
     /// Tiempos de A1 (`Design/animaciones/A1-cae-la-noche.mp4`): se dibuja el
@@ -95,6 +131,7 @@ struct TripView: View {
             } label: {
                 Image(systemName: showsLiveMap ? "moon.zzz.fill" : "map.fill")
                     .font(.body.weight(.medium))
+                    .fixedGlyph()
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -112,12 +149,12 @@ struct TripView: View {
 
     @ViewBuilder
     private var banners: some View {
-        if !hasArrived, viewModel.notificationPermission == .denied {
+        if viewModel.notificationPermission == .denied {
             ErrorBanner(message: "La alarma sonará, pero no verás el aviso en la pantalla bloqueada.",
                         needsSettings: true, style: .warning, surface: .trip)
                 .padding(.top, 12)
         }
-        if !hasArrived, let place = viewModel.quickStartNotice {
+        if let place = viewModel.quickStartNotice {
             // B5: se inició con un toque; por si fue sin querer.
             UndoToast(title: "Viaje a \(place) iniciado", window: 5) {
                 viewModel.undoQuickStart()
@@ -128,7 +165,7 @@ struct TripView: View {
                 viewModel.dismissQuickStartNotice()
             }
         }
-        if !hasArrived, viewModel.isOffline {
+        if viewModel.isOffline {
             NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
                          message: "La alarma sigue activa: funciona con GPS, no con internet.",
                          surface: .trip)
@@ -138,53 +175,46 @@ struct TripView: View {
 
     // MARK: - Arco y frase
 
-    private var hero: some View {
-        VStack(spacing: 0) {
-            if hasArrived {
-                WakeHero(viewModel: viewModel)
-            } else {
-                tripHero
+    @ViewBuilder private var tripHero: some View {
+        if typeSize.isAccessibilitySize {
+            // Letra muy grande: sin arco, que encimaría la cifra, y los botones siempre a la vista.
+            VStack(spacing: Space.m) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    tripSummary.padding(.top, Space.xl)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.bottom)
+                tripActions
+            }
+        } else {
+            VStack(spacing: Space.m) {
+                tripSummary
+                tripActions
             }
         }
-        .animation(.busnapSpring, value: viewModel.distanceToStop)
     }
 
-    private var tripHero: some View {
+    private var tripSummary: some View {
         VStack(spacing: 0) {
-            ArcGauge(progress: viewModel.tripProgress,
-                     mark: viewModel.alarmProgressMark,
-                     reveal: entrance.arcDrawn ? 1 : 0,
-                     trackOpacity: entrance.trackShown ? 1 : 0) {
-                VStack(spacing: -2) {
-                    Text(figure.value)
-                        .font(.system(size: 96, weight: .bold).width(.condensed))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    Text(figure.unit)
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                    // B11: en el camión se piensa en paradas, no en metros.
-                    if let stops = viewModel.stopsAheadLine {
-                        Text(stops)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.moonlight)
-                            .contentTransition(.numericText())
-                            .padding(.top, 8)
-                    }
+            Group {
+                if typeSize.isAccessibilitySize {
+                    distance
+                } else {
+                    ArcGauge(progress: viewModel.tripProgress,
+                             mark: viewModel.alarmProgressMark,
+                             reveal: entrance.arcDrawn ? 1 : 0,
+                             trackOpacity: entrance.trackShown ? 1 : 0) { distance }
                 }
-                .opacity(entrance.figureIn ? 1 : 0)
-                .scaleEffect(entrance.figureIn || reduceMotion ? 1 : 0.92)
             }
             .accessibilityElement(children: .combine)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
 
             Text(headline)
                 .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
-                .padding(.top, 14)
+                .padding(.top, Space.m)
                 .opacity(entrance.headlineIn ? 1 : 0)
                 .offset(y: rise(entrance.headlineIn, 12))
 
@@ -192,27 +222,60 @@ struct TripView: View {
                 .font(.body)
                 .foregroundStyle(.white.opacity(0.85))
                 .multilineTextAlignment(.center)
-                .padding(.top, 8)
+                .padding(.top, Space.s)
                 .opacity(entrance.detailIn ? 1 : 0)
                 .offset(y: rise(entrance.detailIn, 8))
 
-            Group {
-                TripStrip(viewModel: viewModel)
-                    .padding(.top, 22)
-                HStack(spacing: 10) {
-                    finishButton
-                    shareArrivalButton
-                }
-                .padding(.top, 12)
+            TripStrip(viewModel: viewModel)
+                .padding(.top, Space.xl)
+                .opacity(entrance.stripIn ? 1 : 0)
+                .offset(y: rise(entrance.stripIn, 20))
+        }
+    }
+
+    private var distance: some View {
+        VStack(spacing: -2) {
+            Text(figure.value)
+                .font(.system(size: min(figureSize, 120), weight: .bold).width(.condensed))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text(figure.unit)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.85))
+            // B11: en el camión se piensa en paradas, no en metros.
+            if let stops = viewModel.stopsAheadLine {
+                Text(stops)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.moonlight)
+                    .contentTransition(.numericText())
+                    .padding(.top, Space.s)
             }
+        }
+        .opacity(entrance.figureIn ? 1 : 0)
+        .scaleEffect(entrance.figureIn || reduceMotion ? 1 : 0.92)
+    }
+
+    private var tripActions: some View {
+        actionButtons
             .opacity(entrance.stripIn ? 1 : 0)
             .offset(y: rise(entrance.stripIn, 20))
+    }
+
+    /// Lado a lado; uno sobre otro cuando la letra ya no cabe en medio renglón.
+    private var actionButtons: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.m))
+        return layout {
+            finishButton
+            shareArrivalButton
         }
     }
 
     private var liveMapCard: some View {
-        VStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.m) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(figure.value) \(figure.unit)")
                         .font(.largeTitle.weight(.bold).width(.condensed))
@@ -225,12 +288,10 @@ struct TripView: View {
                 }
                 TripStrip(viewModel: viewModel, hasBackground: false)
             }
-            .padding(18)
-            .nightGlass(in: .rect(cornerRadius: 30))
-            HStack(spacing: 10) {
-                finishButton
-                shareArrivalButton
-            }
+            .padding(Space.l)
+            .nightGlass(in: .rect(cornerRadius: Radius.floating))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
+            actionButtons
         }
     }
 
@@ -240,7 +301,9 @@ struct TripView: View {
         } label: {
             Text("Terminar viaje")
                 .font(.headline)
-                .foregroundStyle(Color(UIColor.systemRed))
+                .foregroundStyle(Color.danger)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
                 .frame(height: 56)
                 .contentShape(Capsule())
@@ -275,25 +338,26 @@ struct TripView: View {
 
     /// "2.4 km" separado en número y unidad.
     private var figure: (value: String, unit: String) {
-        if hasArrived { return ("Ya", "es hora") }
         guard let distance = viewModel.distanceToStop ?? viewModel.routeDistance else { return ("···", "ubicando") }
         let parts = viewModel.settings.formattedDistance(distance).split(whereSeparator: \.isWhitespace)
         return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " "))
     }
 
     private var headline: String {
-        if hasArrived { return "Despierta, ya casi llegas" }
         if viewModel.isGPSLost { return "Perdí el GPS" }
         return viewModel.isApproachingStop ? "Ya falta muy poco" : "Todo va bien, duerme"
     }
 
     private var detail: String {
-        if !hasArrived, viewModel.isGPSLost {
+        if viewModel.isGPSLost {
             return TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
         }
-        return hasArrived
-            ? "Prepárate para bajar en \(destinationName)."
-            : "Rumbo a \(destinationName)"
+        guard viewModel.settings.travelMode == .transit, let journey = viewModel.selectedJourney else {
+            return "Rumbo a \(destinationName)"
+        }
+        // "En la R105, luego la R907, rumbo a Paseo 60"; ya en la R907, solo esa.
+        let routes = journey.legs.dropFirst(viewModel.transfersDone).map { "la \($0.route.name)" }
+        return "En \(routes.joined(separator: ", luego ")), rumbo a \(destinationName)"
     }
 }
 
@@ -344,7 +408,7 @@ private struct TripStrip: View {
             .minimumScaleFactor(0.8)
         }
         .padding(hasBackground ? 16 : 0)
-        .background(.black.opacity(hasBackground ? 0.45 : 0), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(.black.opacity(hasBackground ? 0.45 : 0), in: RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -356,7 +420,7 @@ private struct TripStrip: View {
 
     /// "10:03 p.m."; sin estimación todavía, cuántos minutos antes.
     private var alarmText: String {
-        guard let alarm = viewModel.estimatedAlarm else { return "\(viewModel.leadTime.minutes) min antes" }
+        guard let alarm = viewModel.estimatedAlarm else { return viewModel.alarmLeadShort }
         return time(alarm)
     }
 
@@ -369,6 +433,7 @@ private struct TripStrip: View {
             .font(.caption.weight(.bold))
             .rotationEffect(.degrees(rotation))
             .foregroundStyle(foreground)
+            .fixedGlyph()
             .frame(width: 30, height: 30)
             .background(background, in: Circle())
     }
@@ -386,6 +451,12 @@ struct ArcGauge<Content: View>: View {
     @ViewBuilder var content: Content
 
     private let width: CGFloat = 300
+
+    /// Centro del punto ámbar, con `frame` como el marco de todo el arco.
+    static func markPosition(_ mark: Double, in frame: CGRect) -> CGPoint {
+        let radius: CGFloat = 150
+        return CGPoint(x: frame.midX - radius * cos(.pi * mark), y: frame.minY + radius - radius * sin(.pi * mark))
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -416,7 +487,8 @@ struct ArcGauge<Content: View>: View {
 
 // MARK: - Slide To Stop
 
-/// Deslizar evita apagar la alarma medio dormido. Con VoiceOver es un botón normal.
+/// Deslizar evita apagar la alarma medio dormido. Se arrastra desde cualquier
+/// parte del riel, con el mismo recorrido, y avisa cuando ya se puede soltar. Con VoiceOver es un botón normal.
 struct SlideToStop: View {
     var title = "Desliza para detener"
     let action: () -> Void
@@ -428,71 +500,57 @@ struct SlideToStop: View {
     var body: some View {
         GeometryReader { proxy in
             let travel = proxy.size.width - knob - 14
+            let isArmed = offset > travel * 0.75
             ZStack(alignment: .leading) {
                 Text(title)
                     .font(.title3.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity)
-                    .padding(.leading, knob - 10)
+                    // Nunca debajo de la perilla.
+                    .padding(.leading, knob + 14)
+                    .padding(.trailing, Space.xl)
                     .opacity(1 - offset / max(travel, 1) * 1.5)
 
-                Image(systemName: "chevron.right.2")
+                Image(systemName: isArmed ? "checkmark" : "chevron.right.2")
                     .font(.title2.weight(.bold))
-                    .foregroundStyle(.black)
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(Color.night)
+                    .fixedGlyph()
                     .frame(width: knob, height: knob)
-                    .background(.white, in: Circle())
+                    .background(Color.moonCream, in: Circle())
+                    .animation(.easeOut(duration: 0.15), value: isArmed)
                     .offset(x: offset)
                     .padding(7)
-                    .gesture(
-                        DragGesture()
-                            .onChanged { offset = min(max(0, $0.translation.width), travel) }
-                            .onEnded { _ in
-                                if offset > travel * 0.75 {
-                                    isDone = true
-                                    action()
-                                } else {
-                                    withAnimation(.busnapSnap) { offset = 0 }
-                                }
-                            }
-                    )
             }
             .frame(maxHeight: .infinity)
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture()
+                    .onChanged { offset = min(max(0, $0.translation.width), travel) }
+                    .onEnded { _ in
+                        if isArmed {
+                            isDone = true
+                            action()
+                        } else {
+                            withAnimation(.busnapSnap) { offset = 0 }
+                        }
+                    }
+            )
+            .sensoryFeedback(trigger: isArmed) { _, armed in armed ? .impact(weight: .medium) : nil }
         }
         .frame(height: knob + 14)
         .background(Color.night.opacity(0.92), in: Capsule())
         .foregroundStyle(.white)
         .sensoryFeedback(.success, trigger: isDone)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Detener alarma: ya me bajé")
+        .accessibilityLabel("Detener alarma: ya desperté")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, action)
     }
 }
 
-// MARK: - Alarm Background
-
-/// Amanecer: despierta sin alarmar. Al llegar, el cielo se aclara a día desde
-/// abajo (0.6 s). Texto azul noche encima en los dos (≥ 8.9:1).
-private struct AlarmBackground: View {
-    var daylight = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color.sunrise, Color.sunriseDeep],
-                           startPoint: .top, endPoint: .bottom)
-            LinearGradient(stops: [.init(color: .sunrise, location: 0),
-                                   .init(color: .sunrise, location: 0.18),
-                                   .init(color: .morning, location: 0.4),
-                                   .init(color: .day, location: 0.72),
-                                   .init(color: .day, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .opacity(daylight ? 1 : 0)
-        }
-        .animation(.easeInOut(duration: reduceMotion ? 0.3 : 0.6), value: daylight)
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-}
+// MARK: - Entrada
 
 /// Cada parte del viaje, encendida en su momento (A1).
 private struct TripEntrance {
@@ -506,16 +564,4 @@ private struct TripEntrance {
 
     static let shown = TripEntrance(started: true, trackShown: true, arcDrawn: true,
                                     figureIn: true, headlineIn: true, detailIn: true, stripIn: true)
-}
-
-/// La campana se sacude en iOS 18+. En iOS 17 no existe `.wiggle`:
-/// las ondas de la campana laten en su lugar.
-struct RingingBellEffect: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.symbolEffect(.wiggle, options: .repeat(.continuous))
-        } else {
-            content.symbolEffect(.variableColor.iterative.reversing, options: .repeating)
-        }
-    }
 }

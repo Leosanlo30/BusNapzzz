@@ -25,6 +25,7 @@ struct BusNapApp: App {
         WindowGroup {
             root
                 .environment(ThemeManager.shared)
+                .tint(.link)
                 .task { ThemeManager.shared.activate() }
                 .onChange(of: viewModel.savedFavorites) {
                     BusNapShortcuts.updateAppShortcutParameters()
@@ -38,7 +39,7 @@ struct BusNapApp: App {
                 }
                 // B8: la Live Activity sigue al viaje.
                 .onChange(of: viewModel.activityState, initial: true) { _, state in
-                    TripActivityController.shared.sync(place: viewModel.activityPlaceName, state: state)
+                    TripActivityController.shared.sync(place: viewModel.activityPlaceName, alarmTitle: viewModel.wakeTitle, state: state)
                 }
                 .onChange(of: viewModel.isTripActive) { _, active in
                     if active { donateTrip() }

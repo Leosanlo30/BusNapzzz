@@ -123,18 +123,36 @@ struct TripsWidgetView: View {
     /// Con viaje en curso: como la alarma del Reloj.
     private func tripNow(_ trip: SharedTripState) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Label("Te despierto", systemImage: "alarm.fill")
+            Label(trip.alarmStops == nil ? "Te despierto" : "Te despierto en", systemImage: "alarm.fill")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.orange)
-            Text(trip.alarmAt.map { $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? "--:--")
-                .font(.system(size: 44, weight: .semibold))
-                .monospacedDigit()
+                .foregroundStyle(Color.wake)
+            if let stops = trip.alarmStops {
+                // Con aviso por paradas: el número manda, como la hora.
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(stops)")
+                        .font(.system(size: 44, weight: .semibold))
+                        .monospacedDigit()
+                    Text(stops == 1 ? "parada" : "paradas")
+                        .font(.headline)
+                }
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+            } else {
+                Text(trip.alarmAt.map { $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? "--:--")
+                    .font(.system(size: 44, weight: .semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
             Spacer(minLength: 0)
-            Text(trip.destinationName)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+            HStack(spacing: 6) {
+                if let route = trip.route {
+                    RouteTagView(route: route, font: .caption.weight(.heavy))
+                }
+                Text(trip.destinationName)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
             if let arriveAt = trip.arriveAt {
                 Text("Llegas \(arriveAt.formatted(date: .omitted, time: .shortened))")
                     .font(.caption)
@@ -158,7 +176,14 @@ struct TripsWidgetView: View {
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
-            if let alarmAt = entry.trip?.alarmAt {
+            if let stops = entry.trip?.alarmStops {
+                VStack(spacing: 0) {
+                    Image(systemName: "alarm.fill").font(.caption2)
+                    Text("\(stops)")
+                        .font(.system(size: 17, weight: .semibold))
+                        .monospacedDigit()
+                }
+            } else if let alarmAt = entry.trip?.alarmAt {
                 VStack(spacing: 0) {
                     Image(systemName: "alarm.fill").font(.caption2)
                     Text(alarmAt.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
@@ -171,17 +196,25 @@ struct TripsWidgetView: View {
             }
         }
         .widgetAccentable()
-        .accessibilityLabel(entry.trip?.alarmAt.map { "BusNap: te despierto \($0.formatted(date: .omitted, time: .shortened))" } ?? "Abrir BusNap")
+        .accessibilityLabel(circularLabel)
+    }
+
+    private var circularLabel: String {
+        if let stops = entry.trip?.alarmStops {
+            return "BusNap: te despierto en \(TripActivityAttributes.ContentState.alarmStopsText(stops))"
+        }
+        return entry.trip?.alarmAt.map { "BusNap: te despierto \($0.formatted(date: .omitted, time: .shortened))" } ?? "Abrir BusNap"
     }
 
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 1) {
             if let trip = entry.trip {
-                Label(trip.alarmAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Viaje en curso",
+                Label(trip.alarmStops.map { "En \(TripActivityAttributes.ContentState.alarmStopsText($0))" }
+                      ?? trip.alarmAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Viaje en curso",
                       systemImage: "alarm.fill")
                     .font(.headline)
                     .widgetAccentable()
-                Text(trip.destinationName)
+                Text(trip.route.map { "\($0.name) a \(trip.destinationName)" } ?? trip.destinationName)
             } else if let first = entry.favorites.first {
                 Text("Avísame en \(first.name)")
                     .font(.headline)

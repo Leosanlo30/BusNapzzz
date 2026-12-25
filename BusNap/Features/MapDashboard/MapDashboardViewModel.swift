@@ -52,16 +52,67 @@ final class MapDashboardViewModel {
         tripUIState == .finished || arrival != nil || missedStop != nil
     }
 
+    /// La alarma suena para bajarte a cambiar de camión, no en tu destino.
+    var ringingTransfer: Transfer? { tripEngine.ringingTransfer }
+    /// Camiones de los que ya te bajaste para cambiar.
+    var transfersDone: Int { tripEngine.activeTrip?.transfersDone ?? 0 }
+
+    // MARK: Aviso por paradas (ruta del Va y Ven)
+
+    /// La ruta del viaje en curso o, al configurarlo, la elegida.
+    private var wakeJourney: Journey? {
+        if let journey = tripEngine.activeTrip?.journey ?? tripEngine.alarmedTrip?.journey { return journey }
+        return settings.travelMode == .transit ? selectedJourney : nil
+    }
+
+    /// Con ruta del Va y Ven el aviso va por paradas, no por minutos.
+    var wakesByStops: Bool { wakeJourney != nil }
+
+    /// "2 paradas antes de cada bajada", o la distancia si el aviso es por tiempo.
+    var alarmPlanLine: String {
+        guard let journey = wakeJourney else {
+            return "A unos \(settings.formattedDistance(alarmRadius)) de tu parada"
+        }
+        let count = settings.stopsBefore == 1 ? "1 parada" : "\(settings.stopsBefore) paradas"
+        return journey.hasTransfer ? "\(count) antes de cada bajada" : "\(count) antes de tu parada"
+    }
+
+    /// "2 paradas antes" o "5 min antes", cuando aún no hay hora estimada.
+    var alarmLeadShort: String {
+        guard wakesByStops else { return "\(leadTime.minutes) min antes" }
+        return settings.stopsBefore == 1 ? "1 parada antes" : "\(settings.stopsBefore) paradas antes"
+    }
+
+    func updateStopsBefore(_ count: Int) {
+        settings.stopsBefore = min(max(count, 1), 2)
+    }
+
+    /// Paradas que faltaban cuando sonó la alarma, si va por paradas.
+    private(set) var wakeStopsLeft: Int?
+
+    /// Posiciones recientes en movimiento, lejos de los camiones del plan.
+    @ObservationIgnored private var offPlanTrack: [CLLocationCoordinate2D] = []
+    @ObservationIgnored private var replanTask: Task<Void, Never>?
+    @ObservationIgnored private var lastReplan: Date = .distantPast
+
+    /// "Bájate en la siguiente" o "Te bajas en 2 paradas".
+    var wakeTitle: String {
+        guard let left = wakeStopsLeft, left >= 2 else { return "Bájate en la siguiente" }
+        return "Te bajas en \(left) paradas"
+    }
+
     // MARK: Te pasaste (B18)
 
     /// Parada que la persona pasó de largo después de deslizar.
     private(set) var missedStop: Destination?
     @ObservationIgnored private var overshootTrip: ActiveTrip?
+    /// Lo más cerca que se ha estado de la parada desde que sonó.
+    @ObservationIgnored private var overshootClosest: CLLocationDistance = .infinity
     @ObservationIgnored private var overshootTimer: Task<Void, Never>?
     @ObservationIgnored private let overshootWindow: Duration
-    /// Minutos que se sigue mirando después de deslizar.
+    /// Minutos que se sigue mirando después de llegar a la parada.
     nonisolated static let overshootWindow: Duration = .seconds(180)
-    /// Más lejos que esto, y más rápido que un camión en marcha (15 km/h), es pasarse.
+    /// Alejarse esto de la parada, más rápido que un camión en marcha (15 km/h), es pasarse.
     nonisolated static let overshootDistance: CLLocationDistance = 300
     nonisolated static let busSpeed: CLLocationSpeed = 15 / 3.6
 
@@ -189,9 +240,14 @@ final class MapDashboardViewModel {
         [Self.compactDetent, Self.setupDetent, .large]
     }
 
+    /// Letra de accesibilidad: en la altura compacta no cabe ni el primer viaje.
+    var usesLargeText = false {
+        didSet { if usesLargeText != oldValue { selectedDetent = defaultDetent } }
+    }
+
     var defaultDetent: PresentationDetent {
         switch tripUIState {
-        case .initial:     return Self.compactDetent
+        case .initial:     return usesLargeText ? Self.setupDetent : Self.compactDetent
         case .configuring: return Self.setupDetent
         case .active:      return Self.compactDetent
         case .paused:      return Self.compactDetent
@@ -201,12 +257,15 @@ final class MapDashboardViewModel {
 
     /// Radio de la zona de alarma para el tiempo de aviso actual.
     var alarmRadius: CLLocationDistance {
-        TripEngine.alarmRadius(forLeadTimeMinutes: leadTime.minutes, mode: settings.travelMode)
+        if let journey = wakeJourney { return journey.last.wakeDistance(stopsBefore: settings.stopsBefore) }
+        return TripEngine.alarmRadius(forLeadTimeMinutes: leadTime.minutes, mode: settings.travelMode)
     }
 
     /// Hora aproximada de la alarma.
     var estimatedAlarm: Date? {
-        estimatedArrival?.addingTimeInterval(-leadTime.inSeconds)
+        // Por paradas no hay una hora fija: depende de cuándo pase el camión.
+        guard !wakesByStops else { return nil }
+        return estimatedArrival?.addingTimeInterval(-leadTime.inSeconds)
     }
 
     /// Hora estimada de llegada.
@@ -220,21 +279,75 @@ final class MapDashboardViewModel {
     /// Posición (0…1) en lo que falta de ruta de cada parada por delante.
     /// `nil` si no se puede contar con confianza: se oculta.
     private(set) var stopsAhead: [Double]?
+    /// El conteo sale de la ruta del Va y Ven elegida, no de la de coche de MapKit.
+    private(set) var isStopCountExact = false
+    /// En qué camión vas, si la ruta tiene transbordo.
+    private(set) var currentLegIndex: Int?
+
+    // MARK: Qué ruta tomar (GTFS de la ATY)
+
+    /// Formas de llegar en camión desde donde estás, la mejor primero.
+    private(set) var journeys: [Journey] = []
+    private(set) var selectedJourney: Journey?
+    /// Ya se buscó ruta para este destino (aunque no haya ninguna).
+    private(set) var hasSearchedJourneys = false
+    @ObservationIgnored private var journeysTask: Task<Void, Never>?
+
+    /// Elige una ruta: su trazo pasa a ser el del viaje y el conteo es exacto.
+    func chooseJourney(_ journey: Journey) {
+        selectedJourney = journey
+        routePath = journey.legs.flatMap(\.ridePath)
+        clearRouteStops()
+    }
+
+    private func loadJourneys(for destination: Destination) {
+        clearJourneys()
+        guard settings.travelMode == .transit, let origin = locationManager.lastKnownCoordinate else { return }
+        let planner = transitPlanner
+        journeysTask = Task { [weak self] in
+            let found = await planner.journeys(from: origin, to: destination.coordinate)
+            guard !Task.isCancelled, let self else { return }
+            journeys = found
+            hasSearchedJourneys = true
+            if let best = found.first { chooseJourney(best) }
+        }
+    }
+
+    private func clearJourneys() {
+        journeysTask?.cancel()
+        journeysTask = nil
+        journeys = []
+        selectedJourney = nil
+        hasSearchedJourneys = false
+    }
     /// Paradas alrededor de la ruta actual; se piden una vez por ruta.
     @ObservationIgnored private var routeStops: [BusStop] = []
     @ObservationIgnored private var routeStopsTask: Task<Void, Never>?
 
-    /// "≈ 6 paradas", siempre aproximado: la ruta de MapKit es la de un coche.
+    /// "3 paradas" con la ruta del Va y Ven; "≈ 3 paradas" con la ruta de coche de MapKit.
     var stopsAheadLine: String? {
-        guard let count = stopsAhead?.count, count > 0 else { return nil }
-        return count == 1 ? "≈ 1 parada" : "≈ \(count) paradas"
+        guard let count = stopsAhead?.count, count > 0 else { return boardingLine }
+        let text = count == 1 ? "1 parada" : "\(count) paradas"
+        guard isStopCountExact else { return "≈ \(text)" }
+        if let journey = selectedJourney, let leg = currentLegIndex, leg + 1 < journey.legs.count {
+            return "Cambias a la \(journey.legs[leg + 1].route.name) en \(text)"
+        }
+        return text
+    }
+
+    /// Ya te bajaste para cambiar y aún no vas en el otro camión: cuál tomar y dónde.
+    private var boardingLine: String? {
+        guard isTripActive, let trip = tripEngine.activeTrip, trip.transfersDone > 0,
+              let journey = trip.journey, trip.transfersDone < journey.legs.count else { return nil }
+        let next = journey.legs[trip.transfersDone]
+        return "Toma la \(next.route.name) en \(next.board.displayName)"
     }
 
     private func loadRouteStops() {
         routeStopsTask?.cancel()
         routeStops = []
         stopsAhead = nil
-        guard settings.travelMode == .transit, routePath.count >= 2 else { return }
+        guard settings.travelMode == .transit, routePath.count >= 2, selectedJourney == nil else { return }
         // El rectángulo de la ruta, con ~50 m de margen.
         let margin = 0.0005
         let latitudes = routePath.map(\.latitude), longitudes = routePath.map(\.longitude)
@@ -257,6 +370,20 @@ final class MapDashboardViewModel {
     }
 
     private func updateStopsAhead(from coordinate: CLLocationCoordinate2D) {
+        if isTripActive, settings.travelMode == .transit, let journey = selectedJourney {
+            // El tramo en el que vas: el primero que todavía tiene paradas por delante,
+            // sin contar los camiones de los que ya te bajaste.
+            let done = tripEngine.activeTrip?.transfersDone ?? 0
+            let current = journey.legs.indices.dropFirst(done).lazy
+                .compactMap { index in journey.legs[index].stopsAhead(from: coordinate).map { (index, $0) } }
+                .first { !$0.1.isEmpty }
+            isStopCountExact = current != nil
+            currentLegIndex = current?.0
+            stopsAhead = current?.1
+            return
+        }
+        isStopCountExact = false
+        currentLegIndex = nil
         guard isTripActive, settings.travelMode == .transit, !routeStops.isEmpty else {
             if stopsAhead != nil { stopsAhead = nil }
             return
@@ -282,17 +409,50 @@ final class MapDashboardViewModel {
         let distance = distanceToStop ?? routeDistance
         // En pasos de 2 %: menos actualizaciones, la misma tira.
         func step(_ value: Double) -> Double { (value * 50).rounded() / 50 }
+        let transfer = phase == .alarm ? ringingTransfer : nil
         return .init(phase: phase,
                      distanceText: distance.map(settings.formattedDistance) ?? "…",
                      alarmAt: estimatedAlarm.map(Self.minute),
                      arriveAt: estimatedArrival.map(Self.minute),
                      isGPSLost: isGPSLost,
                      progress: phase == .riding ? step(tripProgress) : 1,
-                     alarmMark: step(alarmProgressMark))
+                     alarmMark: step(alarmProgressMark),
+                     route: phase == .riding ? rideRoute : nil,
+                     stopsText: transfer?.instruction ?? (phase == .riding ? rideStopsText : nil),
+                     alarmStops: phase == .riding ? stopsUntilAlarm : nil,
+                     wakeTitle: phase == .alarm && wakeStopsLeft != nil ? wakeTitle : nil)
+    }
+
+    /// Con ruta del Va y Ven: el camión del tramo en que vas, o el que sigue.
+    private var rideLeg: (leg: RouteOption, index: Int, journey: Journey)? {
+        guard isTripActive, let journey = tripEngine.activeTrip?.journey ?? selectedJourney else { return nil }
+        let index = currentLegIndex ?? min(transfersDone, journey.legs.count - 1)
+        return (journey.legs[index], index, journey)
+    }
+
+    private var rideRoute: RouteTag? {
+        rideLeg.map { RouteTag(name: $0.leg.route.name, color: $0.leg.route.color, textColor: $0.leg.route.textColor) }
+    }
+
+    /// "Bajas en 4 paradas", "Cambias a la R2 en 5 paradas" o qué camión tomar.
+    private var rideStopsText: String? {
+        guard let ride = rideLeg else { return nil }
+        guard isStopCountExact, let count = stopsAhead?.count, count > 0 else { return boardingLine }
+        let stops = TripActivityAttributes.ContentState.alarmStopsText(count)
+        guard ride.index + 1 < ride.journey.legs.count else { return "Bajas en \(stops)" }
+        return "Cambias a la \(ride.journey.legs[ride.index + 1].route.name) en \(stops)"
+    }
+
+    /// Paradas que faltan para que suene en el tramo en que vas.
+    private var stopsUntilAlarm: Int? {
+        guard let ride = rideLeg, isStopCountExact, let count = stopsAhead?.count, count > 0 else { return nil }
+        let before = ride.leg.wakeStops(tripEngine.activeTrip?.stopsBefore ?? settings.stopsBefore)
+        return max(count - before, 0)
     }
 
     var activityPlaceName: String {
-        arrival?.placeName ?? missedStop?.name ?? selectedDestination?.name ?? "tu parada"
+        arrival?.placeName ?? ringingTransfer?.from.alight.displayName ?? missedStop?.name
+            ?? selectedDestination?.name ?? "tu parada"
     }
 
     /// Los viajes guardados, como los ve el widget.
@@ -305,7 +465,9 @@ final class MapDashboardViewModel {
         guard isTripActive else { return nil }
         return SharedTripState(destinationName: selectedDestination?.name ?? "tu parada",
                                alarmAt: estimatedAlarm.map(Self.minute),
-                               arriveAt: estimatedArrival.map(Self.minute))
+                               arriveAt: estimatedArrival.map(Self.minute),
+                               route: rideRoute,
+                               alarmStops: stopsUntilAlarm)
     }
 
     private nonisolated static func minute(_ date: Date) -> Date {
@@ -360,6 +522,7 @@ final class MapDashboardViewModel {
     @ObservationIgnored private let tripEngine: TripEngine
     @ObservationIgnored private let placeSearch: PlaceSearching
     @ObservationIgnored private let stopDirectory: StopSearching
+    @ObservationIgnored private let transitPlanner: TransitPlanning
 
     @ObservationIgnored private var stopSearchTask: Task<Void, Never>?
     @ObservationIgnored private var etaTask: Task<Void, Never>?
@@ -389,7 +552,8 @@ final class MapDashboardViewModel {
         arrivalFeedback: ArrivalFeedbackStoring? = nil,
         tripHistory: TripHistoryStoring? = nil,
         gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout,
-        overshootWindow: Duration = MapDashboardViewModel.overshootWindow
+        overshootWindow: Duration = MapDashboardViewModel.overshootWindow,
+        transitPlanner: TransitPlanning? = nil
     ) {
         self.overshootWindow = overshootWindow
         self.arrivalFeedback = arrivalFeedback ?? UserDefaultsArrivalFeedbackStore()
@@ -407,6 +571,7 @@ final class MapDashboardViewModel {
         self.tripEngine = tripEngine ?? TripEngine()
         self.placeSearch = placeSearch ?? PlaceSearchService()
         self.stopDirectory = stopDirectory ?? StopDirectory()
+        self.transitPlanner = transitPlanner ?? TransitDirectory()
         self.settings = settings ?? AppSettings()
 
         leadTime = self.preferencesStore.loadLeadTime()
@@ -436,6 +601,11 @@ final class MapDashboardViewModel {
             destinationName = destination.name ?? ""
             selectedDetent = defaultDetent
             self.locationManager.startTracking(to: destination.coordinate)
+            if let journey = self.tripEngine.activeTrip?.journey {
+                journeys = [journey]
+                hasSearchedJourneys = true
+                chooseJourney(journey)
+            }
         }
     }
 
@@ -577,6 +747,7 @@ final class MapDashboardViewModel {
             clearRouteStops()
             errorMessage = nil
             fetchETA(for: destination)
+            loadJourneys(for: destination)
             updateDetentForCurrentState()
         }
         if wasTracking { stopTracking() }
@@ -783,7 +954,10 @@ final class MapDashboardViewModel {
     /// el movimiento y la zona de alarma hace de geocerca.
     private var arrivalDistance: CLLocationDistance {
         // La ruta simulada empieza a 2.7 km: con avisos largos sonaría al salir.
-        simulatedUserCoordinate == nil ? arrivalThreshold : min(alarmRadius, 1_650)
+        // Con un cambio de camión pendiente, primero suena el cambio.
+        // Con ruta del Va y Ven ya suena por paradas.
+        guard simulatedUserCoordinate != nil, tripEngine.activeTrip?.journey == nil else { return arrivalThreshold }
+        return min(alarmRadius, 1_650)
     }
 
     /// "Simular viaje": dónde va el viaje de prueba, para dibujarlo en el mapa vivo.
@@ -804,9 +978,38 @@ final class MapDashboardViewModel {
     /// Inicia un viaje a Walmart Paseo de Montejo y recorre la ruta real sin moverse.
     func simulateRide(speed: CLLocationSpeed = RideSimulator.rideSpeed) {
         guard let simulator = locationManager as? RideSimulator, !isTripActive else { return }
-        simulator.arm(route: RideSimulator.meridaRoute, speed: speed)
-        updateDestination(RideSimulator.meridaStop)
-        activateTrip()
+        Task { [weak self] in
+            await self?.prepareSimulatedRide(simulator, speed: speed)
+            self?.activateTrip()
+        }
+    }
+
+    /// El viaje de prueba listo para iniciar, sin iniciarlo: para ver qué ruta sugiere.
+    func previewSimulatedRide(speed: CLLocationSpeed = RideSimulator.rideSpeed) async {
+        guard let simulator = locationManager as? RideSimulator, !isTripActive else { return }
+        await prepareSimulatedRide(simulator, speed: speed)
+    }
+
+    /// En camión, el recorrido de prueba es el de la ruta del Va y Ven sugerida,
+    /// de la parada de subida a la de bajada; si no hay ruta, el de siempre.
+    private func prepareSimulatedRide(_ simulator: RideSimulator, speed: CLLocationSpeed) async {
+        var route = RideSimulator.meridaRoute
+        var destination = RideSimulator.meridaStop
+        let found = settings.travelMode == .transit
+            ? await transitPlanner.journeys(from: route[0], to: destination.coordinate) : []
+        if let best = found.first {
+            route = best.legs.flatMap(\.ridePath).map(\.coordinate)
+            destination = Destination(stop: best.last.alight)
+        }
+        simulator.arm(route: route, speed: speed)
+        updateDestination(destination)
+        if let best = found.first {
+            // La misma ruta que recorre la simulación, aunque desde la parada de subida salgan otras.
+            clearJourneys()
+            journeys = found
+            hasSearchedJourneys = true
+            chooseJourney(best)
+        }
     }
     #endif
 
@@ -926,7 +1129,9 @@ final class MapDashboardViewModel {
                 vibrate: settings.vibrationEnabled || settings.alarmMode == .silent,
                 mode: settings.travelMode,
                 alarmMode: settings.alarmMode,
-                escalatesSilentAlarm: settings.escalatesSilentAlarm
+                escalatesSilentAlarm: settings.escalatesSilentAlarm,
+                journey: settings.travelMode == .transit ? selectedJourney : nil,
+                stopsBefore: settings.stopsBefore
             )
             isPaused = false
             errorMessage = nil
@@ -1005,9 +1210,13 @@ final class MapDashboardViewModel {
 
     // MARK: - Llegada (B1, B2)
 
-    /// "Desliza: ya me bajé". Apaga la alarma y muestra la llegada antes de
+    /// "Desliza: ya desperté". Apaga la alarma y muestra la llegada antes de
     /// volver al mapa: el final del viaje es el momento que más se recuerda.
     func completeArrival() {
+        if ringingTransfer != nil {
+            continueAfterTransfer()
+            return
+        }
         guard tripUIState == .finished, let trip = tripEngine.alarmedTrip else {
             dismissFinished()
             return
@@ -1040,7 +1249,9 @@ final class MapDashboardViewModel {
         overshootTrip = trip
         locationManager.startTracking(to: trip.destination.coordinate)
         overshootTimer?.cancel()
-        let window = overshootWindow
+        // La alarma suena antes de llegar: si aún falta camino, se suma el tiempo de aviso.
+        let isOnTheWay = overshootClosest > Self.overshootDistance
+        let window = overshootWindow + (isOnTheWay ? .seconds(trip.leadTimeMinutes * 60) : .zero)
         overshootTimer = Task { [weak self] in
             try? await Task.sleep(for: window)
             guard !Task.isCancelled else { return }
@@ -1059,8 +1270,10 @@ final class MapDashboardViewModel {
     /// `true` si la ubicación era de la vigilancia y ya se atendió.
     private func checkOvershoot(_ location: CLLocation) -> Bool {
         guard let trip = overshootTrip, !isTripActive else { return false }
-        if let distance = locationManager.distanceToDestination,
-           distance > Self.overshootDistance, location.speed > Self.busSpeed {
+        guard let distance = locationManager.distanceToDestination else { return true }
+        overshootClosest = min(overshootClosest, distance)
+        // Estar lejos no basta: quien apaga la alarma a 1 km todavía va llegando.
+        if distance > overshootClosest + Self.overshootDistance, location.speed > Self.busSpeed {
             stopOvershootWatch()
             arrival = nil
             missedStop = trip.destination
@@ -1069,7 +1282,7 @@ final class MapDashboardViewModel {
         return true
     }
 
-    /// "Desliza: ya me bajé" en la alarma de "Te pasaste".
+    /// "Desliza: ya desperté" en la alarma de "Te pasaste".
     func dismissMissedStop() {
         guard missedStop != nil else { return }
         tripEngine.stopMissedStop()
@@ -1113,7 +1326,21 @@ final class MapDashboardViewModel {
     /// despierta y se va a bajar. Se apaga todo, igual que al deslizar.
     func confirmStopRequested() {
         guard tripUIState == .finished else { return }
-        dismissFinished()
+        if ringingTransfer != nil {
+            continueAfterTransfer()
+        } else {
+            dismissFinished()
+        }
+    }
+
+    /// Te bajaste para cambiar de camión: el viaje sigue hasta tu destino.
+    private func continueAfterTransfer() {
+        wakeStopsLeft = nil
+        withAnimation(.busnapSpring) {
+            tripEngine.continueAfterTransfer()
+            updateDetentForCurrentState()
+        }
+        if let userCoordinate { updateStopsAhead(from: userCoordinate) }
     }
 
     /// "Terminar" durante el viaje: termina y deja unos segundos para deshacer,
@@ -1151,6 +1378,7 @@ final class MapDashboardViewModel {
         routePath = []
         clearRouteStops()
         fetchETA(for: destination)
+        loadJourneys(for: destination)
     }
 
     func updateLeadTime(_ newTime: AlertLeadTime) {
@@ -1246,6 +1474,11 @@ final class MapDashboardViewModel {
     /// Estado común de cancelar el viaje o quitar el destino.
     private func resetTrip() {
         quickStartNotice = nil
+        wakeStopsLeft = nil
+        replanTask?.cancel()
+        replanTask = nil
+        offPlanTrack.removeAll()
+        lastReplan = .distantPast
         etaTask?.cancel()
         etaTask = nil
         pendingActivation = false
@@ -1256,6 +1489,7 @@ final class MapDashboardViewModel {
             etaUpdatedAt = nil
             routePath = []
             clearRouteStops()
+            clearJourneys()
             isLoadingETA = false
             errorMessage = nil
             isPaused = false
@@ -1282,7 +1516,18 @@ final class MapDashboardViewModel {
 
     private func handleAlarmTriggered() {
         quickStartNotice = nil
+        if wakeStopsLeft == nil, let trip = ringingTransfer != nil ? tripEngine.activeTrip : tripEngine.alarmedTrip,
+           trip.journey != nil {
+            wakeStopsLeft = trip.currentLeg?.wakeStops(trip.stopsBefore) ?? trip.stopsBefore
+        }
+        // En el cambio de camión el GPS sigue: falta el siguiente tramo.
+        if ringingTransfer != nil {
+            updateDetentForCurrentState()
+            return
+        }
         etaTask?.cancel()
+        // `stopTracking()` borra la distancia, y al deslizar hace falta.
+        overshootClosest = distanceToStop ?? .infinity
         stopTracking()
         updateDetentForCurrentState()
     }
@@ -1304,7 +1549,7 @@ final class MapDashboardViewModel {
                 routeDistance = estimate.distance
                 isETAApproximate = estimate.isApproximate
                 etaUpdatedAt = .now
-                if !estimate.path.isEmpty, estimate.path != routePath {
+                if !estimate.path.isEmpty, estimate.path != routePath, selectedJourney == nil {
                     routePath = estimate.path
                     loadRouteStops()
                 }
@@ -1316,6 +1561,57 @@ final class MapDashboardViewModel {
                 showError(error.localizedDescription, needsSettings: false)
             }
         }
+    }
+
+    /// Más rápido que esto ya no vas caminando (≈ 11 km/h).
+    nonisolated static let ridingSpeed: CLLocationSpeed = 3
+
+    /// Lejos de los camiones del plan y a velocidad de camión: busca en cuál vas
+    /// y, si también te acerca, el aviso sigue a ese.
+    private func watchForOtherBus(_ trip: ActiveTrip, at location: CLLocation) {
+        guard let journey = trip.journey else { return }
+        let onPlan = journey.legs.dropFirst(trip.transfersDone).contains { $0.isNear(location.coordinate) }
+        if onPlan { offPlanTrack.removeAll() }
+        guard !onPlan, location.speed >= Self.ridingSpeed else { return }
+        offPlanTrack = Array((offPlanTrack + [location.coordinate]).suffix(5))
+        guard offPlanTrack.count >= 3, replanTask == nil, Date.now.timeIntervalSince(lastReplan) > 20 else { return }
+        lastReplan = .now
+        let track = offPlanTrack, planner = transitPlanner, alternatives = journeys
+        let destination = trip.destination.coordinate, done = trip.transfersDone
+        replanTask = Task { [weak self] in
+            let found = await planner.replan(journey, after: done, alternatives: alternatives,
+                                             track: track, destination: destination)
+            guard let self else { return }
+            replanTask = nil
+            guard !Task.isCancelled, isTripActive, let found, tripEngine.activeTrip?.journey == journey else { return }
+            tripEngine.replaceJourney(found.journey, atLeg: found.leg)
+            offPlanTrack.removeAll()
+            if !journeys.contains(found.journey) { journeys.insert(found.journey, at: 0) }
+            hasSearchedJourneys = true
+            chooseJourney(found.journey)
+        }
+    }
+
+    /// Con ruta del Va y Ven: vas en el camión y faltan las paradas elegidas o
+    /// menos para bajarte. Por si el GPS saltó la cuenta, también a 100 m de la parada.
+    private func wakesAtStop(_ trip: ActiveTrip, at coordinate: CLLocationCoordinate2D) -> Bool {
+        guard let journey = trip.journey, var leg = trip.currentLeg else { return false }
+        // Lejos del camión que toca y ya en uno posterior: el cambio no sonó, pero lo hiciste.
+        if !leg.isNear(coordinate),
+           let later = journey.legs.indices.dropFirst(trip.transfersDone + 1)
+               .first(where: { journey.legs[$0].stopsLeft(from: coordinate) != nil }) {
+            tripEngine.advance(toLeg: later)
+            leg = journey.legs[later]
+        }
+        if let left = leg.stopsLeft(from: coordinate), left <= leg.wakeStops(trip.stopsBefore) {
+            wakeStopsLeft = left
+            return true
+        }
+        let stop = leg.alight
+        let near = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            .distance(from: CLLocation(latitude: stop.latitude, longitude: stop.longitude)) < arrivalThreshold
+        if near { wakeStopsLeft = 1 }
+        return near
     }
 
     /// Publica la distancia solo si cambia lo que se ve: cada asignación a una
@@ -1340,6 +1636,17 @@ final class MapDashboardViewModel {
         publishDistance(distance, at: location.coordinate)
 
         guard isTripActive else { return }
+
+        if let trip = tripEngine.activeTrip { watchForOtherBus(trip, at: location) }
+        if let trip = tripEngine.activeTrip, wakesAtStop(trip, at: location.coordinate) {
+            // Después de ponerse al día: el viaje pudo pasar ya al último camión.
+            if tripEngine.activeTrip?.pendingTransfer != nil {
+                tripEngine.triggerTransfer()
+            } else {
+                tripEngine.triggerArrival()
+            }
+            return
+        }
 
         if let distance, distance < arrivalDistance {
             tripEngine.triggerArrival()

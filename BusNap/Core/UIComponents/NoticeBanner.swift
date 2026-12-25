@@ -14,9 +14,9 @@ struct NoticeBanner: View {
 
         var tint: Color {
             switch self {
-            case .info: Color(UIColor.systemGray)
-            case .warning: Color(UIColor.systemOrange)
-            case .critical: Color(UIColor.systemRed)
+            case .info: Color.secondary
+            case .warning: Color.danger
+            case .critical: Color.danger
             }
         }
     }
@@ -43,9 +43,8 @@ struct NoticeBanner: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(kind.tint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .foregroundStyle(kind.tint)
+                .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -77,12 +76,12 @@ private struct NoticeSurface: ViewModifier {
     let surface: NoticeBanner.Surface
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
         switch surface {
         case .sheet:
-            content.themeCard(cornerRadius: 18)
+            content.themeCard(cornerRadius: Radius.card)
         case .map:
-            content.glassSurface(cornerRadius: 18)
+            content.glassSurface(cornerRadius: Radius.card)
         case .trip:
             content.background(.black.opacity(0.6), in: shape)
         }

@@ -80,7 +80,7 @@ struct StartGuideView: View {
 
     private var topBar: some View {
         HStack {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.s) {
                 ForEach(0..<pageCount, id: \.self) { index in
                     Capsule()
                         .fill(index == page ? Color.moonlight : Color.white.opacity(0.25))
@@ -104,12 +104,13 @@ struct StartGuideView: View {
 
     /// Página 3: se elige tocando, no leyendo.
     private var modeStep: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Space.l) {
             Spacer()
             Text("¿Te duermes o te distraes?")
                 .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)
             Text("Así elijo cómo despertarte.")
+                .multilineTextAlignment(.center)
                 .font(.title3)
                 .foregroundStyle(.white.opacity(0.75))
             VStack(spacing: 0) {
@@ -121,8 +122,8 @@ struct StartGuideView: View {
                 modeChoice(.distracted, label: "Me distraigo", detail: "Solo vibra")
             }
             .background(Color.guidePanel)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .padding(.top, 10)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .padding(.top, Space.s)
             .sensoryFeedback(.selection, trigger: answer)
             Spacer()
             Spacer()
@@ -139,7 +140,7 @@ struct StartGuideView: View {
             complete(2)
         } label: {
             HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(label)
                         .font(.title3.weight(.semibold))
                     Text(detail)
@@ -150,8 +151,8 @@ struct StartGuideView: View {
                 AlarmPattern(sounds: option == .asleep)
             }
             .foregroundStyle(isChosen ? Color.night : .white)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, Space.m)
             .frame(minHeight: 88)
             .background(isChosen ? Color.moonCream : .clear)
             .contentShape(Rectangle())
@@ -165,7 +166,7 @@ struct StartGuideView: View {
 
     /// Página 4: la prueba. Deslizar es lo mismo que al llegar de verdad.
     private var slideStep: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Space.l) {
             Spacer()
             ZStack {
                 Circle()
@@ -186,7 +187,7 @@ struct StartGuideView: View {
                 .foregroundStyle(.white.opacity(0.75))
             Spacer()
             if !triedSlide {
-                SlideToStop(title: "Desliza: ya me bajé") {
+                SlideToStop(title: "Desliza: ya desperté") {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.3) : .busnapSpring) { triedSlide = true }
                     complete(3)
                 }
@@ -212,11 +213,12 @@ struct StartGuideView: View {
                 Image(systemName: "arrow.right")
                     .accessibilityHidden(true)
             }
-            .font(.title3.weight(.semibold))
+            .font(.headline)
             .foregroundStyle(Color.night)
-            .padding(.horizontal, 20)
-            .frame(height: 58)
-            .background(Color.moonCream, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 24)
+            .frame(minHeight: AppConstants.Layout.buttonHeight)
+            .background(Color.moonCream, in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.hapticLight)
         .accessibilityLabel(isLast ? "Empezar" : "Siguiente")
@@ -227,9 +229,7 @@ struct StartGuideView: View {
     }
 
     private var background: some View {
-        LinearGradient(colors: [Color.night, Color(red: 0.03, green: 0.06, blue: 0.16)],
-                       startPoint: .top, endPoint: .bottom)
-            .ignoresSafeArea()
+        Color.night.ignoresSafeArea()
     }
 
     private func finish() {
@@ -255,8 +255,6 @@ private struct AlarmPattern: View {
 }
 
 extension Color {
-    /// Crema de la luna del ícono: el botón que avanza.
-    static let moonCream = Color(red: 0.992, green: 0.965, blue: 0.878)
     /// Panel sólido sobre la noche, sin transparencias.
-    static let guidePanel = Color(red: 0.094, green: 0.137, blue: 0.298)
+    static let guidePanel = nightMid
 }

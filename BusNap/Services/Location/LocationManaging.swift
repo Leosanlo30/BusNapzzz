@@ -16,6 +16,8 @@ import CoreLocation
 protocol LocationManaging: AnyObject {
     var permissionState: LocationPermissionState { get }
     var distanceToDestination: CLLocationDistance? { get }
+    /// Dónde estaba el usuario la última vez, sin encender el GPS.
+    var lastKnownCoordinate: CLLocationCoordinate2D? { get }
 
     func requestWhenInUseAuthorization()
     func requestAlwaysAuthorization()

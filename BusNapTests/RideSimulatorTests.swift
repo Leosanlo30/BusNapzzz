@@ -139,10 +139,9 @@ struct RideSimulatorTests {
         let viewModel = env.makeViewModel(locationManager: simulator)
 
         viewModel.simulateRide(speed: 400)
-        #expect(viewModel.isTripActive)
+        // El viaje se prepara en segundo plano y a esta velocidad termina enseguida.
+        await waitUntil { viewModel.showsWakeScreen }
         #expect(viewModel.selectedDestination?.name == "Walmart Paseo de Montejo")
-
-        try? await Task.sleep(for: .milliseconds(400))
 
         #expect(env.alarm.isPlaying || env.alarm.vibrateOnlyCount > 0)
         #expect(viewModel.showsWakeScreen)

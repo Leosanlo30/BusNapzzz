@@ -2,7 +2,7 @@ import Foundation
 import CoreLocation
 
 /// Parada de autobús de Mérida, Yucatán (datos de OpenStreetMap).
-nonisolated struct BusStop: Identifiable, Equatable, Sendable {
+nonisolated struct BusStop: Identifiable, Equatable, Sendable, Codable {
     let id: String
     let name: String
     /// Número pintado en la parada ("2795"), o vacío si no se conoce.

@@ -22,7 +22,7 @@ enum WakeFeedback: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// La llegada que se muestra después de deslizar "ya me bajé" (B1).
+/// La llegada que se muestra después de deslizar "ya desperté" (B1).
 struct Arrival: Equatable {
     let destination: Destination
     let minutesTraveled: Int

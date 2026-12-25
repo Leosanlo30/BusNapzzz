@@ -17,7 +17,7 @@ struct MissedStopTests {
     private let busSpeed = 8.0
     private let walkingSpeed = 1.4
 
-    /// Suena la alarma y la persona desliza "ya me bajé".
+    /// Suena la alarma y la persona desliza "ya desperté".
     private func slideAtStop(_ env: TestEnvironment, _ viewModel: MapDashboardViewModel) {
         viewModel.updateDestination(casa)
         viewModel.activateTrip()
@@ -38,6 +38,51 @@ struct MissedStopTests {
         #expect(env.alarm.isPlaying)
         #expect(viewModel.showsWakeScreen)
         #expect(!viewModel.showSheet)
+    }
+
+    /// Lo normal: suena con 3 minutos de aviso, a casi 1 km, y se desliza ahí mismo.
+    private func slideOnTheWay(_ env: TestEnvironment, _ viewModel: MapDashboardViewModel) {
+        viewModel.updateDestination(casa)
+        viewModel.activateTrip()
+        env.location.simulateLocation(distanceToDestination: 900, speed: busSpeed)
+        env.geofence.simulateEntry()
+        viewModel.completeArrival()
+        env.alarm.stopAlarm()
+    }
+
+    @Test("Apagar la alarma antes de llegar no es pasarse")
+    func approachingIsFine() {
+        let env = TestEnvironment()
+        let viewModel = env.makeViewModel()
+        slideOnTheWay(env, viewModel)
+        #expect(viewModel.arrival != nil, "La alarma debe haber sonado a 900 m")
+
+        for distance in [890.0, 700, 500, 310, 120, 30] {
+            env.location.simulateLocation(distanceToDestination: distance, speed: busSpeed)
+            #expect(viewModel.missedStop == nil, "Falsa alarma a \(distance) m")
+        }
+    }
+
+    @Test("Apagarla antes de llegar y seguir de largo sí es pasarse")
+    func ridingPastAfterEarlySlide() {
+        let env = TestEnvironment()
+        let viewModel = env.makeViewModel()
+        slideOnTheWay(env, viewModel)
+
+        for distance in [600.0, 200, 40, 200] { env.location.simulateLocation(distanceToDestination: distance, speed: busSpeed) }
+        #expect(viewModel.missedStop == nil)
+        env.location.simulateLocation(distanceToDestination: 380, speed: busSpeed)
+        #expect(viewModel.missedStop == casa)
+    }
+
+    @Test("La vigilancia alcanza hasta la parada aunque se deslice lejos")
+    func watchLastsUntilTheStop() async {
+        let env = TestEnvironment()
+        let viewModel = env.makeViewModel(overshootWindow: .milliseconds(50))
+        slideOnTheWay(env, viewModel)
+        try? await Task.sleep(for: .milliseconds(200))
+
+        #expect(env.location.isTracking, "Con 3 min de aviso, 3 min de vigilancia se acaban justo al llegar")
     }
 
     @Test("Caminar lejos de la parada no es pasarse")

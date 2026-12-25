@@ -21,8 +21,13 @@ import Observation
 ///                                                     alarmTriggered
 /// ```
 ///
+/// Con transbordo, la primera alarma es la de la parada donde cambias de
+/// camión: `alarmTriggered` con `ringingTransfer`. Al deslizar,
+/// `continueAfterTransfer()` vuelve a `monitoring` y vigila el destino.
+///
 /// Hay dos disparadores de llegada, y solo el primero cuenta:
-/// - **Geocerca** (radio = tiempo de aviso × velocidad estimada): la vigila iOS
+/// - **Geocerca** (radio = tiempo de aviso × velocidad estimada; con ruta del
+///   Va y Ven, desde la parada en que debe sonar hasta la de bajada): la vigila iOS
 ///   aunque la app esté suspendida o terminada.
 /// - **Umbral de 100 m** desde el GPS adaptativo, por si la geocerca se retrasa.
 ///
@@ -39,6 +44,8 @@ final class TripEngine {
     private(set) var activeTrip: ActiveTrip?
     /// El viaje que disparó la alarma, para la llegada (B1). Se borra al empezar otro.
     private(set) var alarmedTrip: ActiveTrip?
+    /// El cambio de camión por el que suena la alarma, si es para transbordar.
+    private(set) var ringingTransfer: Transfer?
     /// Hora del aviso de respaldo (B19), si hay uno programado.
     private(set) var safetyNetDate: Date?
 
@@ -72,6 +79,15 @@ final class TripEngine {
     /// Radio de la zona de alarma para un tiempo de aviso dado.
     static func alarmRadius(forLeadTimeMinutes minutes: Int, mode: TravelMode = .transit) -> CLLocationDistance {
         max(mode.minimumAlarmRadius, Double(minutes * 60) * mode.averageSpeed)
+    }
+
+    /// Zona del siguiente aviso del viaje. Con ruta del Va y Ven va por paradas:
+    /// las elegidas antes de bajarte del camión en el que vas. Sin ruta, por tiempo.
+    static func zoneRadius(for trip: ActiveTrip, mode: TravelMode) -> CLLocationDistance {
+        if let leg = trip.currentLeg {
+            return leg.wakeRadius(stopsBefore: trip.stopsBefore)
+        }
+        return alarmRadius(forLeadTimeMinutes: trip.leadTimeMinutes, mode: mode)
     }
 
     var isMonitoring: Bool { state == .monitoring || state == .criticalZone }
@@ -131,9 +147,11 @@ final class TripEngine {
 
     func startTrip(to destination: Destination, leadTime: AlertLeadTime,
                    soundName: String = "alarm", vibrate: Bool = true, mode: TravelMode = .transit,
-                   alarmMode: AlarmMode = .normal, escalatesSilentAlarm: Bool = true) {
+                   alarmMode: AlarmMode = .normal, escalatesSilentAlarm: Bool = true,
+                   journey: Journey? = nil, stopsBefore: Int = 2) {
         cancelFollowUp()
         alarmedTrip = nil
+        ringingTransfer = nil
         let trip = ActiveTrip(
             id: UUID(),
             destination: destination,
@@ -142,24 +160,76 @@ final class TripEngine {
             vibrate: vibrate,
             startedAt: .now,
             alarmMode: alarmMode,
-            escalatesSilentAlarm: escalatesSilentAlarm
+            escalatesSilentAlarm: escalatesSilentAlarm,
+            journey: journey,
+            stopsBefore: stopsBefore
         )
         activeTrip = trip
         currentDestination = destination
         store.save(trip)
 
         alarmPlayer.prepare()
-        geofenceMonitor.startMonitoring(
-            destination: destination,
-            radius: Self.alarmRadius(forLeadTimeMinutes: leadTime.minutes, mode: mode),
-            identifier: trip.regionIdentifier
-        )
+        watchNextZone(of: trip, mode: mode)
         state = .monitoring
+    }
+
+    /// Vigila el siguiente aviso: la parada donde cambias de camión o, si ya no
+    /// falta ningún cambio, tu destino.
+    private func watchNextZone(of trip: ActiveTrip, mode: TravelMode) {
+        let radius = Self.zoneRadius(for: trip, mode: mode)
+        if let transfer = trip.pendingTransfer {
+            geofenceMonitor.startMonitoring(destination: Destination(stop: transfer.from.alight), radius: radius,
+                                            identifier: trip.transferRegionIdentifier(transfer.index))
+        } else {
+            // Con ruta, la parada donde te bajas; sin ruta, el lugar elegido.
+            let target = trip.journey.map { Destination(stop: $0.last.alight) } ?? trip.destination
+            geofenceMonitor.startMonitoring(destination: target, radius: radius, identifier: trip.regionIdentifier)
+        }
+    }
+
+    /// Ya vas en un camión posterior sin que sonara el cambio (la app estaba
+    /// dormida, el GPS saltó): el viaje se pone al día, sin sonar por el cambio.
+    func advance(toLeg index: Int) {
+        guard isMonitoring, var trip = activeTrip, let journey = trip.journey,
+              index > trip.transfersDone, index < journey.legs.count else { return }
+        trip.transfersDone = index
+        activeTrip = trip
+        store.save(trip)
+        watchNextZone(of: trip, mode: .transit)
+        Log.trip.info("El cambio de camión no sonó: el viaje sigue en el tramo \(index)")
+    }
+
+    /// Vas en otro camión que también llega: el aviso sigue a ese, en el tramo `leg`.
+    func replaceJourney(_ journey: Journey, atLeg leg: Int = 0) {
+        guard isMonitoring, var trip = activeTrip, journey.legs.indices.contains(leg) else { return }
+        trip.journey = journey
+        trip.transfersDone = leg
+        activeTrip = trip
+        store.save(trip)
+        watchNextZone(of: trip, mode: .transit)
+        Log.trip.info("Vas en otra ruta: el aviso sigue a la \(journey.first.route.name, privacy: .public)")
+    }
+
+    /// "Ya me bajé" en el cambio: apaga la alarma y vigila el siguiente camión.
+    func continueAfterTransfer() {
+        guard state == .alarmTriggered, ringingTransfer != nil, var trip = activeTrip else { return }
+        cancelFollowUp()
+        alarmPlayer.stopAlarm()
+        notificationManager.cancelPendingAlarms()
+        ringingTransfer = nil
+        trip.transfersDone += 1
+        activeTrip = trip
+        store.save(trip)
+        alarmPlayer.prepare()
+        watchNextZone(of: trip, mode: .transit)
+        state = .monitoring
+        Log.trip.info("Transbordo hecho: sigue el viaje")
     }
 
     func cancelTrip() {
         cancelFollowUp()
         alarmedTrip = nil
+        ringingTransfer = nil
         endMonitoring()
         currentDestination = nil
         alarmPlayer.stopAlarm()
@@ -170,6 +240,7 @@ final class TripEngine {
     func updateDestination(_ newDestination: Destination) {
         cancelFollowUp()
         alarmedTrip = nil
+        ringingTransfer = nil
         if isMonitoring { endMonitoring() }
         currentDestination = newDestination
         state = .configured
@@ -262,10 +333,37 @@ final class TripEngine {
         handleArrival()
     }
 
+    /// Faltan las paradas elegidas para bajarte a cambiar de camión.
+    func triggerTransfer() {
+        handleTransfer()
+    }
+
     private func handleRegionEntered(_ identifier: String) {
         // Ignoramos regiones que no pertenecen al viaje actual.
-        guard identifier == activeTrip?.regionIdentifier else { return }
-        handleArrival()
+        guard let trip = activeTrip else { return }
+        if identifier == trip.regionIdentifier {
+            handleArrival()
+        } else if let transfer = trip.pendingTransfer, identifier == trip.transferRegionIdentifier(transfer.index) {
+            handleTransfer()
+        }
+    }
+
+    /// Suena para bajarte a cambiar de camión. El viaje sigue guardado y, al
+    /// deslizar, continúa hasta el destino.
+    private func handleTransfer() {
+        guard isMonitoring, let trip = activeTrip, let transfer = trip.pendingTransfer else { return }
+        state = .alarmTriggered
+        ringingTransfer = transfer
+        geofenceMonitor.stopMonitoring()
+
+        let stopName = transfer.from.alight.displayName
+        if situationProvider.currentSituation() == .phoneInUse {
+            requestStop(for: trip, destinationName: stopName)
+        } else {
+            ringFullAlarm(for: trip, destinationName: stopName)
+        }
+        onAlarmTriggered?()
+        Log.trip.info("Alarma de transbordo (\(trip.alarmMode.rawValue, privacy: .public))")
     }
 
     /// Transición síncrona e idempotente: la geocerca y el umbral de 100 m
@@ -278,6 +376,7 @@ final class TripEngine {
         guard isMonitoring, let trip = activeTrip else { return }
         state = .alarmTriggered
         alarmedTrip = trip
+        ringingTransfer = nil
         endMonitoring()
 
         let destinationName = trip.destination.name ?? "tu parada"
@@ -298,7 +397,7 @@ final class TripEngine {
             do {
                 try await notificationManager.scheduleStopRequest(
                     title: "Pide tu parada",
-                    body: "Bajas en la siguiente: \(destinationName).",
+                    body: trip.stopsPhrase(destinationName),
                     playsSound: trip.alarmMode == .normal
                 )
             } catch {
@@ -324,12 +423,16 @@ final class TripEngine {
                     Log.trip.info("Alarma silenciosa sin respuesta: ahora suena")
                     engine.alarmPlayer.playAlarm(soundName: trip.soundName, vibrate: true)
                     engine.scheduleNotification(
-                        body: "No respondiste. Estás llegando a \(destinationName): bájate en la siguiente.",
+                        body: trip.journey == nil
+                            ? "No respondiste. Estás llegando a \(destinationName): bájate en la siguiente."
+                            : "No respondiste. \(trip.stopsPhrase(destinationName))",
                         soundName: trip.soundName)
                 }
             }
         }
-        scheduleNotification(body: "Estás llegando a \(destinationName). Es hora de bajar del autobús.",
+        scheduleNotification(body: trip.journey == nil
+                                ? "Estás llegando a \(destinationName). Es hora de bajar del autobús."
+                                : trip.stopsPhrase(destinationName),
                              soundName: trip.alarmMode == .normal ? trip.soundName : nil)
     }
 

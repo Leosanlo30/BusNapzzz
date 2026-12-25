@@ -7,7 +7,8 @@
 //  `-demo undo` inicia un viaje y lo termina, con la opción de deshacer.
 //  `-demo credits` abre la pantalla de créditos.
 //  `-demo arrival` inicia un viaje silencioso, hace sonar la alarma y desliza:
-//  muestra "Cae la noche" (A1), la alarma y "Llegaste" (A2) sin ruido.
+//  muestra "Cae la noche" (A1), la alarma y "Llegaste" (A5) sin ruido.
+//  `-demo alarm` hace sonar la alarma, en silencio, y espera a que se deslice (A5).
 //  `-demo gpslost` inicia un viaje y muestra el aviso "Perdí el GPS" (B19).
 //  `-demo habitual` muestra Casa como viaje habitual; `-demo search` busca "64" (B5).
 //  `-demo guide` muestra la guía rápida (B6).
@@ -17,6 +18,7 @@
 //  `-demo widgettip` muestra cómo poner el widget (B21).
 //  `-demo ride` inicia "Simular viaje": la ruta real de San Juan a Paseo de Montejo.
 //  `-demo loading` muestra la pantalla de carga; las demás demos se la saltan.
+//  `-demo prepare` elige Casa y deja lista la pantalla para iniciar el viaje.
 //  `-busnap.map.alwaysOffline YES` abre con el mapa sin conexión, con cualquier demo.
 //  `-demo edit` muestra "Mis viajes" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
@@ -60,6 +62,14 @@ enum DemoLaunch {
             viewModel.selectedDetent = .large
             return
         }
+        if mode == "route" {
+            try? await Task.sleep(for: .seconds(1.5))
+            if viewModel.isTripActive { viewModel.cancelTrip() }
+            // "-busnap.demo.rideSpeed 30": más rápido, para grabar el recorrido en video.
+            let speed = UserDefaults.standard.double(forKey: "busnap.demo.rideSpeed")
+            await viewModel.previewSimulatedRide(speed: speed > 0 ? speed : RideSimulator.rideSpeed)
+            return
+        }
         if mode == "ride" {
             try? await Task.sleep(for: .seconds(1.5))
             // Si se restauró el viaje de la corrida anterior, se empieza de cero.
@@ -89,14 +99,20 @@ enum DemoLaunch {
             }
             return
         }
+        if mode == "prepare" {
+            seedFavorites(viewModel)
+            try? await Task.sleep(for: .seconds(1.5))
+            if let casa = viewModel.savedFavorites.first(where: { $0.name == "Casa" }) { viewModel.selectFavorite(casa) }
+            return
+        }
         if mode == "search" {
             seedFavorites(viewModel)
             try? await Task.sleep(for: .seconds(1))
             viewModel.searchText = "64"
             return
         }
-        guard ["trip", "undo", "arrival", "gpslost", "missed", "milestone"].contains(mode) else { return }
-        if mode == "arrival" || mode == "missed" || mode == "milestone" {
+        guard ["trip", "undo", "alarm", "arrival", "gpslost", "missed", "milestone"].contains(mode) else { return }
+        if mode == "alarm" || mode == "arrival" || mode == "missed" || mode == "milestone" {
             viewModel.settings.alarmMode = .silent
             // Cada grabación empieza como la primera llegada: con pregunta.
             UserDefaults.standard.removeObject(forKey: "busnap.arrival.feedback")
@@ -119,6 +135,10 @@ enum DemoLaunch {
             try? await Task.sleep(for: .seconds(1))
             viewModel.completeArrival()
             viewModel.demoMilestone(300)
+        }
+        if mode == "alarm" {
+            try? await Task.sleep(for: .seconds(3))
+            viewModel.demoTriggerArrival()
         }
         if mode == "missed" {
             viewModel.demoTriggerArrival()

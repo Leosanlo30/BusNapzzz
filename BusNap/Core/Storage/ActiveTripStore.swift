@@ -21,6 +21,34 @@ struct ActiveTrip: Codable, Equatable {
     var alarmMode: AlarmMode = .normal
     /// Si la silenciosa debe sonar cuando nadie responde.
     var escalatesSilentAlarm: Bool = true
+    /// La ruta del Va y Ven elegida: si iOS cierra la app, se vuelve a mostrar
+    /// y la alarma sabe dónde cambias de camión.
+    var journey: Journey?
+    /// Cambios de camión ya hechos.
+    var transfersDone: Int = 0
+    /// Con ruta del Va y Ven: suena estas paradas antes de cada bajada.
+    var stopsBefore: Int = 2
+
+    /// El siguiente cambio de camión, si falta alguno.
+    var pendingTransfer: Transfer? {
+        guard let journey, transfersDone + 1 < journey.legs.count else { return nil }
+        return Transfer(index: transfersDone, from: journey.legs[transfersDone], to: journey.legs[transfersDone + 1])
+    }
+
+    /// El camión en el que vas o el siguiente que tomas, con ruta del Va y Ven.
+    var currentLeg: RouteOption? {
+        guard let journey else { return nil }
+        return journey.legs[min(transfersDone, journey.legs.count - 1)]
+    }
+
+    /// "Bajas en la siguiente: X." o "Bajas en 2 paradas: X."
+    func stopsPhrase(_ place: String) -> String {
+        guard let leg = currentLeg, leg.wakeStops(stopsBefore) > 1 else { return "Bajas en la siguiente: \(place)." }
+        return "Bajas en \(leg.wakeStops(stopsBefore)) paradas: \(place)."
+    }
+
+    /// La geocerca de la parada donde se hace el cambio número `index`.
+    func transferRegionIdentifier(_ index: Int) -> String { "\(regionIdentifier).cambio.\(index)" }
 
     /// Identificador de la geocerca asociada. Usamos el UUID del viaje y no el
     /// nombre del destino: el nombre puede ser privado ("Casa") o cambiar.
@@ -30,7 +58,7 @@ struct ActiveTrip: Codable, Equatable {
 extension ActiveTrip {
     enum CodingKeys: String, CodingKey {
         case id, destination, leadTimeMinutes, soundName, vibrate, startedAt
-        case alarmMode, escalatesSilentAlarm
+        case alarmMode, escalatesSilentAlarm, journey, transfersDone, stopsBefore
     }
 
     /// Lectura tolerante: un viaje guardado por una versión anterior (sin modo
@@ -45,6 +73,9 @@ extension ActiveTrip {
         startedAt = try c.decode(Date.self, forKey: .startedAt)
         alarmMode = try c.decodeIfPresent(AlarmMode.self, forKey: .alarmMode) ?? .normal
         escalatesSilentAlarm = try c.decodeIfPresent(Bool.self, forKey: .escalatesSilentAlarm) ?? true
+        journey = try c.decodeIfPresent(Journey.self, forKey: .journey)
+        transfersDone = try c.decodeIfPresent(Int.self, forKey: .transfersDone) ?? 0
+        stopsBefore = try c.decodeIfPresent(Int.self, forKey: .stopsBefore) ?? 2
     }
 }
 
