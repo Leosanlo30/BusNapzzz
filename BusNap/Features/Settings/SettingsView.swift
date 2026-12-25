@@ -271,6 +271,16 @@ struct SettingsView: View {
             } label: {
                 SettingsLabel("Créditos y avisos", icon: "doc.text.fill", color: .gray)
             }
+            NavigationLink {
+                LegalDocumentView(.privacy)
+            } label: {
+                SettingsLabel("Aviso de privacidad", icon: "hand.raised.fill", color: .blue)
+            }
+            NavigationLink {
+                LegalDocumentView(.terms)
+            } label: {
+                SettingsLabel("Términos de uso", icon: "checkmark.seal.fill", color: .gray)
+            }
             LabeledContent("Versión", value: appVersion)
         } header: {
             Text("Acerca de")

@@ -70,6 +70,11 @@ struct StartGuideView: View {
             .frame(height: 58)
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
+
+            // En todas las páginas: también quien salta la guía lo ve antes de los permisos.
+            LegalFootnote()
+                .padding(.horizontal, 24)
+                .padding(.bottom, Space.s)
         }
         .foregroundStyle(.white)
         .background(background)
@@ -131,7 +136,7 @@ struct StartGuideView: View {
         .padding(.horizontal, 24)
     }
 
-    /// Cada opción enseña su alarma: el sonido como onda, la vibración como pulsos.
+    /// Cada opción enseña su alarma: una campana que suena o un teléfono que vibra.
     private func modeChoice(_ option: StartGuide.Answer, label: String, detail: String) -> some View {
         let isChosen = answer == option
         return Button {
@@ -148,7 +153,11 @@ struct StartGuideView: View {
                         .opacity(0.75)
                 }
                 Spacer(minLength: 8)
-                AlarmPattern(sounds: option == .asleep)
+                Image(systemName: option == .asleep ? "bell.and.waves.left.and.right.fill" : "iphone.radiowaves.left.and.right")
+                    .font(.system(size: 30, weight: .medium))
+                    .foregroundStyle(isChosen ? Color.night : Color.sunrise)
+                    .frame(width: 56)
+                    .accessibilityHidden(true)
             }
             .foregroundStyle(isChosen ? Color.night : .white)
             .padding(.horizontal, Space.l)
@@ -235,22 +244,6 @@ struct StartGuideView: View {
     private func finish() {
         StartGuide.finish(settings)
         done()
-    }
-}
-
-/// Dibujo de la alarma: barras de sonido o pulsos iguales de vibración.
-private struct AlarmPattern: View {
-    let sounds: Bool
-    private var heights: [CGFloat] { sounds ? [10, 22, 36, 18, 30, 12] : [8, 8, 0, 8, 8, 0] }
-
-    var body: some View {
-        HStack(spacing: 5) {
-            ForEach(Array(heights.enumerated()), id: \.offset) { _, height in
-                Capsule().frame(width: 5, height: height)
-            }
-        }
-        .frame(height: 36)
-        .accessibilityHidden(true)
     }
 }
 

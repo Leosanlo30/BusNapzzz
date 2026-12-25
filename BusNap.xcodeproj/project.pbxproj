@@ -61,6 +61,9 @@
 			membershipExceptions = (
 				BusNap.entitlements,
 				Info.plist,
+				TestRoutes/RutaPrueba.gpx,
+				TestRoutes/RutaVaYVenCanek.gpx,
+				"Docs/UI-Component-Map.md",
 			);
 			target = 4C73FA3A2FDA5E29009B39C8 /* BusNap */;
 		};
@@ -524,8 +527,8 @@
 				INFOPLIST_FILE = BusNap/Info.plist;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.navigation";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Para poder despertarte a tiempo, BusNap necesita monitorear tu ubicación en segundo plano mientras duermes con el teléfono bloqueado en el autobús.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BusNap necesita acceder a tu ubicación para mostrar tu posición en el mapa y permitirte elegir tu paradero de destino.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Durante un viaje, BusNap sigue tu ubicación con la pantalla bloqueada para despertarte antes de tu parada. BusNap no la recibe ni la guarda en ningún servidor.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BusNap usa tu ubicación para mostrarte en el mapa y calcular cuánto falta para tu parada. BusNap no la recibe ni la guarda en ningún servidor.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -562,8 +565,8 @@
 				INFOPLIST_FILE = BusNap/Info.plist;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.navigation";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Para poder despertarte a tiempo, BusNap necesita monitorear tu ubicación en segundo plano mientras duermes con el teléfono bloqueado en el autobús.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BusNap necesita acceder a tu ubicación para mostrar tu posición en el mapa y permitirte elegir tu paradero de destino.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Durante un viaje, BusNap sigue tu ubicación con la pantalla bloqueada para despertarte antes de tu parada. BusNap no la recibe ni la guarda en ningún servidor.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BusNap usa tu ubicación para mostrarte en el mapa y calcular cuánto falta para tu parada. BusNap no la recibe ni la guarda en ningún servidor.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

@@ -144,4 +144,6 @@ BusNap/
 
 ## License
 
-Internal project — not licensed for public distribution.
+The code and design are not licensed for reuse: all rights reserved by their authors.
+
+Routes and official stops come from the GTFS feed published by the Agencia de Transporte de Yucatán (ATY); BusNap is independent and not affiliated with it. The remaining stops and the offline map are derived from OpenStreetMap (© OpenStreetMap contributors) and offered under the ODbL 1.0. See [`Data/README.md`](Data/README.md).
