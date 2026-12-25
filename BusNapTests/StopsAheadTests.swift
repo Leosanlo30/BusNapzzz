@@ -61,9 +61,11 @@ struct StopsAheadTests {
         let viewModel = env.makeViewModel(routeEstimator: MockRouteEstimator(path: path))
         viewModel.updateDestination(Destination(name: "Centro", latitude: 21.0, longitude: -89.58))
         viewModel.activateTrip()
-        try? await Task.sleep(for: .milliseconds(300))
-
-        env.location.simulateLocation(distanceToDestination: 3_000)
+        // La ruta y sus paradas llegan en segundo plano: cada lectura vuelve a contar.
+        await waitUntil {
+            env.location.simulateLocation(distanceToDestination: 3_000)
+            return viewModel.stopsAhead != nil
+        }
 
         #expect(viewModel.stopsAhead?.count == 3)
         #expect(viewModel.stopsAheadLine == "≈ 3 paradas")

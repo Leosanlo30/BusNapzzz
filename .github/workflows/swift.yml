@@ -21,12 +21,44 @@ jobs:
       - name: Xcode version
         run: xcodebuild -version
 
+      # El servidor a veces tarda en cargar sus simuladores, o no trae el modelo
+      # exacto: se espera, se prefiere el iPhone 17 y, si no hay ninguno, se crea.
+      - name: Elegir simulador
+        run: |
+          elegir() {
+            xcrun simctl list devices available --json | jq -r '
+              [.devices | to_entries[] | select(.key | contains("iOS")) | .key as $ios
+               | .value[] | select(.name | startswith("iPhone"))
+               | {udid, name, ios: ($ios | [scan("[0-9]+") | tonumber])}]
+              | sort_by(.name == "iPhone 17", .ios) | last | .udid // empty'
+          }
+          for intento in 1 2 3 4 5 6; do
+            SIM="$(elegir)"
+            [ -n "$SIM" ] && break
+            echo "Sin simuladores todavía (intento $intento)"; sleep 10
+          done
+          [ -n "$SIM" ] || SIM="$(xcrun simctl create "BusNap CI" "iPhone 17")"
+          xcrun simctl list devices | grep "$SIM"
+          xcrun simctl bootstatus "$SIM" -b > /dev/null
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+
+      # Sin paralelo, como en local: casi todas las pruebas usan el hilo principal
+      # y juntas se lo quitan unas a otras.
       - name: Build & unit tests
         run: |
           set -o pipefail
           xcodebuild test \
             -project BusNap.xcodeproj \
             -scheme BusNap \
-            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -destination "id=$SIM" \
             -only-testing:BusNapTests \
+            -parallel-testing-enabled NO \
+            -maximum-concurrent-test-simulator-destinations 1 \
+            -resultBundlePath resultado.xcresult \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Qué falló
+        if: failure()
+        run: |
+          [ -d resultado.xcresult ] || exit 0
+          xcrun xcresulttool get test-results summary --path resultado.xcresult | jq '.testFailures'

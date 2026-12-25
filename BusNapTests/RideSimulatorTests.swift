@@ -43,7 +43,7 @@ struct RideSimulatorTests {
 
         simulator.arm(route: route, speed: 400)
         simulator.startTracking(to: stop)
-        try? await Task.sleep(for: .milliseconds(400))
+        await waitUntil { !simulator.isSimulating }
 
         #expect(received.count > 5)
         #expect(received.allSatisfy { $0.speed == 400 })

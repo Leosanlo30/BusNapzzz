@@ -81,7 +81,7 @@ struct LiveActivityTests {
         viewModel.updateDestination(casa)
         viewModel.activateTrip()
 
-        try? await Task.sleep(for: .milliseconds(200))
+        await waitUntil { viewModel.activityState?.isGPSLost == true }
 
         #expect(viewModel.activityState?.isGPSLost == true)
     }

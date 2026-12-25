@@ -257,8 +257,11 @@ struct TestEnvironment {
 }
 
 /// Espera activa hasta que se cumpla la condición (evita `sleep` fijos frágiles).
+///
+/// Termina en cuanto se cumple; el límite solo se agota si de verdad falla. Es
+/// amplio porque en GitHub el hilo principal llega a estar ocupado varios segundos.
 @MainActor
-func waitUntil(timeout: Duration = .seconds(2), _ condition: @MainActor () -> Bool) async {
+func waitUntil(timeout: Duration = .seconds(30), _ condition: @MainActor () -> Bool) async {
     let deadline = ContinuousClock.now + timeout
     while !condition() && ContinuousClock.now < deadline {
         try? await Task.sleep(for: .milliseconds(10))

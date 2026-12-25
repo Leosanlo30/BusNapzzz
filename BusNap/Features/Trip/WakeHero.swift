@@ -546,10 +546,19 @@ private struct FeedbackBand: View {
                 }
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FeedbackChoiceStyle())
         .disabled(arrival.feedback != nil)
         .opacity(arrival.feedback == nil || isChosen ? 1 : 0.4)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}
+
+/// Al responder, la banda se desactiva. `.plain` atenúa todo botón desactivado y
+/// la respuesta elegida quedaba gris; aquí conserva su color, que es la confirmación.
+private struct FeedbackChoiceStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
