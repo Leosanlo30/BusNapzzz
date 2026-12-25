@@ -29,8 +29,6 @@ struct CalmMinutesSection: View {
             }
         } header: {
             ListHeader("Viajes tranquilos")
-        } footer: {
-            Text("Suma los minutos de cada viaje en que BusNap te avisó. Nunca vuelve a cero.")
         }
     }
 

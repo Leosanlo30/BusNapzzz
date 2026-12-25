@@ -4,6 +4,14 @@
 
 - `BusNap/Resources/Navigation/rutas_merida.json`: rutas, recorridos y paradas oficiales. Lo genera `Data/build_gtfs.py` a partir del GTFS que publica la ATY.
 
+También trae los horarios programados. La ATY los publica por temporada, así que vencen: cuando pasa la fecha, BusNap deja de mostrarlos y sigue funcionando sin ellos. Para renovarlos:
+
+```sh
+python3 Data/build_gtfs.py --descargar
+```
+
+Los del paquete actual (GTFS 12.5) cubren entre semana hasta el 7 de enero de 2027.
+
 Estos datos son de la ATY y la licencia de abajo no los cubre. BusNap es una app independiente, no afiliada a la ATY.
 
 ## De OpenStreetMap

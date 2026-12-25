@@ -255,7 +255,7 @@ struct HomeView: View {
                     }
                     .frame(minHeight: 44)
                 } else {
-                    Text("Nada todavía. Toca Buscar en el teclado para ver más lugares.")
+                    Text("Toca Buscar para ver más lugares.")
                         .foregroundStyle(Color.muted)
                         .frame(minHeight: 44)
                 }

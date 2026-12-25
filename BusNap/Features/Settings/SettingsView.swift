@@ -69,7 +69,7 @@ private struct ReadinessSection: View {
                     .foregroundStyle(isReady ? Color.safe : .danger)
                     .fixedGlyph()
                     .accessibilityHidden(true)
-                Text(isReady ? "Todo listo para despertarte" : "Falta un paso para despertarte")
+                Text(isReady ? "Listo para despertarte" : "Falta un permiso")
                     .font(.title3.weight(.semibold))
             }
             .padding(.vertical, Space.s)
@@ -83,7 +83,7 @@ private struct ReadinessSection: View {
             }
         } footer: {
             if !isReady {
-                Text("Con la pantalla bloqueada, BusNap necesita la ubicación en \"Siempre\" y las notificaciones activadas.")
+                Text("Pon la ubicación en \"Siempre\" y activa las notificaciones.")
             }
         }
     }
@@ -137,6 +137,14 @@ private struct AlarmSettingsSection: View {
                 }
                 Toggle("Vibración", isOn: $settings.vibrationEnabled)
             }
+            Stepper(value: $settings.customLeadTimeMinutes, in: 1...19) {
+                LabeledContent("Aviso propio", value: "\(settings.customLeadTimeMinutes) min")
+                    .monospacedDigit()
+            }
+            .onChange(of: settings.customLeadTimeMinutes) { _, minutes in
+                // Si está en uso, se actualiza al momento.
+                if case .custom = viewModel.leadTime { viewModel.updateLeadTime(.safeCustom(minutes: minutes)) }
+            }
             Button("Probar alarma") {
                 if isSilent {
                     AudioManager.shared.previewVibration()
@@ -149,7 +157,7 @@ private struct AlarmSettingsSection: View {
             Text("Alarma")
         } footer: {
             if !isSilent {
-                Text("Suena aunque el iPhone esté en silencio. Sube el volumen antes de dormirte.")
+                Text("Suena aun en silencio. Sube el volumen.")
             }
         }
         .animation(.busnapSnap, value: isSilent)
@@ -175,7 +183,7 @@ private struct MapSettingsView: View {
             Section {
                 Toggle("Usar siempre el mapa sin conexión", isOn: $settings.alwaysUsesOfflineMap)
             } footer: {
-                Text("El mapa de Mérida ya viene en la app y sale solo cuando te quedas sin internet. Actívalo para no gastar datos.")
+                Text("Úsalo para no gastar datos.")
             }
             Section {
                 Picker("Distancias", selection: $settings.distanceUnit) {

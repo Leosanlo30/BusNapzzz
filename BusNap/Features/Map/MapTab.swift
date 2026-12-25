@@ -39,7 +39,7 @@ struct MapTab: View {
     private var hint: some View {
         if viewModel.isOffline {
             NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
-                         message: "Toca donde te bajas. La alarma funciona igual.", surface: .map)
+                         message: "Toca donde te bajas.", surface: .map)
         } else {
             Label("Toca donde te bajas", systemImage: "hand.tap.fill")
                 .font(.headline)

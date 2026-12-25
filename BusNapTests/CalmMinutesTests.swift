@@ -15,9 +15,9 @@ struct CalmMinutesTests {
 
     @Test("El total se escribe en horas y minutos")
     func totalLine() {
-        #expect(CalmMinutes.totalLine(252) == "Llevas 4 h 12 min de viaje sin vigilar tu parada")
-        #expect(CalmMinutes.totalLine(45) == "Llevas 45 min de viaje sin vigilar tu parada")
-        #expect(CalmMinutes.totalLine(300) == "Llevas 5 h de viaje sin vigilar tu parada")
+        #expect(CalmMinutes.totalLine(252) == "4 h 12 min sin vigilar tu parada")
+        #expect(CalmMinutes.totalLine(45) == "45 min sin vigilar tu parada")
+        #expect(CalmMinutes.totalLine(300) == "5 h sin vigilar tu parada")
     }
 
     @Test("El siguiente hito siempre a la vista")
@@ -34,8 +34,8 @@ struct CalmMinutesTests {
         #expect(CalmMinutes.crossed(from: 50, to: 65) == 60)
         #expect(CalmMinutes.crossed(from: 65, to: 80) == nil)
         #expect(CalmMinutes.crossed(from: 1_430, to: 1_450) == 1_440)
-        #expect(CalmMinutes.milestoneLine(1_440) == "Ya es un día entero de viaje sin vigilar tu parada.")
-        #expect(CalmMinutes.milestoneLine(300) == "Ya son 5 horas de viaje sin vigilar tu parada.")
+        #expect(CalmMinutes.milestoneLine(1_440) == "Un día entero sin vigilar tu parada.")
+        #expect(CalmMinutes.milestoneLine(300) == "5 horas sin vigilar tu parada.")
     }
 
     @Test("Cada llegada suma sus minutos y nunca resta")
@@ -54,25 +54,8 @@ struct CalmMinutesTests {
 
     @Test("La tarjeta para compartir no lleva la parada ni la ubicación")
     func shareTextIsPrivate() {
-        #expect(CalmMinutes.shareLine(300) == "5 horas de viaje sin vigilar mi parada")
-        #expect(CalmMinutes.shareLine(1_440) == "Un día entero de viaje sin vigilar mi parada")
+        #expect(CalmMinutes.shareLine(300) == "5 horas sin vigilar mi parada")
+        #expect(CalmMinutes.shareLine(1_440) == "Un día entero sin vigilar mi parada")
     }
 
-    // MARK: - B20
-
-    @Test("'Avisar que llego' dice la parada y la hora, sin ubicación en vivo")
-    func arrivalMessage() {
-        let date = Calendar.current.date(bySettingHour: 18, minute: 51, second: 0, of: .now)!
-        let time = date.formatted(date: .omitted, time: .shortened)
-
-        #expect(MapDashboardViewModel.arrivalMessage(place: "Casa", at: date)
-                == "Voy en camino. Llego a Casa cerca de las \(time).")
-    }
-
-    @Test("Sin hora estimada no hay mensaje")
-    func noMessageWithoutETA() {
-        let env = TestEnvironment()
-        let viewModel = env.makeViewModel()
-        #expect(viewModel.arrivalShareMessage == nil)
-    }
 }

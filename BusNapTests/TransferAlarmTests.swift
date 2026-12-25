@@ -163,7 +163,7 @@ struct TransferAlarmTests {
     func transferInstruction() throws {
         let transfer = try #require(ActiveTrip(id: UUID(), destination: far, leadTimeMinutes: 5, soundName: "alarm",
                                                vibrate: true, startedAt: .now, journey: journey).pendingTransfer)
-        #expect(transfer.instruction == "Ahí tomas la R2")
+        #expect(transfer.instruction == "Toma ahí la R2")
 
         let next = transfer.to
         let walked = RouteOption(id: next.id, route: next.route, headsign: next.headsign, board: next.board,
@@ -171,7 +171,7 @@ struct TransferAlarmTests {
                                  stopCount: next.stopCount, ridePath: next.ridePath, rideStops: next.rideStops,
                                  rideStopAlongs: next.rideStopAlongs, rideAlongs: next.rideAlongs)
         let walking = Transfer(index: 0, from: transfer.from, to: walked)
-        #expect(walking.instruction == "Camina 4 min a Parada F y toma la R2")
+        #expect(walking.instruction == "Toma la R2 en Parada F")
     }
 
     // MARK: Pantalla del viaje
@@ -195,9 +195,9 @@ struct TransferAlarmTests {
         await waitUntil { viewModel.selectedJourney != nil }
 
         #expect(viewModel.wakesByStops)
-        #expect(viewModel.alarmPlanLine == "2 paradas antes de cada bajada")
+        #expect(viewModel.alarmLeadShort == "2 paradas antes")
         viewModel.updateStopsBefore(1)
-        #expect(viewModel.alarmPlanLine == "1 parada antes de cada bajada")
+        #expect(viewModel.alarmLeadShort == "1 parada antes")
         #expect(env.settings.stopsBefore == 1)
 
         viewModel.updateTravelMode(.automobile)
@@ -282,11 +282,14 @@ struct TransferAlarmTests {
         #expect(viewModel.isTripActive)
         #expect(viewModel.arrival == nil)
         #expect(!viewModel.showsWakeScreen)
+        // Sigues en la R1: primero hay que bajarse.
+        #expect(viewModel.tripInstruction(at: .now)?.title == "Bájate en 2 paradas")
 
         // Caminando, lejos de la R2: a qué camión subirte.
         env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.0, longitude: TransitFixture.lon(5) + 0.002),
                                       distanceToDestination: 1_400)
-        #expect(viewModel.stopsAheadLine == "Toma la R2 en Parada F")
+        #expect(viewModel.tripInstruction(at: .now)?.title == "Camina 4 min")
+        #expect(viewModel.tripInstruction(at: .now)?.detail == "A Parada F")
 
         // En la parada de subida de la R2: todavía no.
         env.location.simulateLocation(at: TransitFixture.coordinate(5, north: 0), distanceToDestination: 1_330)

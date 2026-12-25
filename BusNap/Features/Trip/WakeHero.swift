@@ -525,8 +525,7 @@ private struct FeedbackBand: View {
 
     private var reply: String? {
         guard let feedback = arrival.feedback, let learned = arrival.learnedLeadTimeMinutes else { return nil }
-        return ArrivalFeedbackPolicy.reply(to: feedback, placeName: arrival.placeName,
-                                           from: arrival.leadTimeMinutes, to: learned)
+        return ArrivalFeedbackPolicy.reply(to: feedback, from: arrival.leadTimeMinutes, to: learned)
     }
 
     private func choice(_ option: WakeFeedback) -> some View {

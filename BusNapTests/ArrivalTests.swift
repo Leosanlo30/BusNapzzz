@@ -52,10 +52,9 @@ struct ArrivalTests {
         #expect(ArrivalFeedbackPolicy.learnedLeadTime(current: 1, answer: .tooEarly) == 1)
     }
 
-    @Test("La respuesta dice qué cambió, con el lugar y los minutos")
-    func replyNamesPlaceAndMinutes() {
-        let reply = ArrivalFeedbackPolicy.reply(to: .tooLate, placeName: "Casa", from: 5, to: 6)
-        #expect(reply.contains("Casa"))
+    @Test("La respuesta dice cuántos minutos antes avisa")
+    func replyNamesMinutes() {
+        let reply = ArrivalFeedbackPolicy.reply(to: .tooLate, from: 5, to: 6)
         #expect(reply.contains("6 min antes"))
     }
 

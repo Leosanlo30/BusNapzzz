@@ -35,7 +35,7 @@ Si en Ajustes de iOS aceptaste compartir datos con los desarrolladores, Apple pu
 
 ## Qué compartes tú
 
-"Avisar que llego" y "Compartir" abren el menú de iOS y envían solo el mensaje o la imagen que ves, a quien tú elijas. No incluyen tu ubicación en vivo.
+"Compartir" abre el menú de iOS y envía solo la imagen que ves, a quien tú elijas. No incluye tu ubicación.
 
 ## Cómo limitar o borrar tus datos
 

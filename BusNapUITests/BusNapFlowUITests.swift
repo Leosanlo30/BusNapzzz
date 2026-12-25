@@ -19,6 +19,9 @@ final class BusNapFlowUITests: XCTestCase {
         app = XCUIApplication()
         // La guía rápida (B6) tiene sus propias pruebas; aquí se salta.
         app.launchArguments += ["-busnap.guide.done", "YES"]
+        // Xcode reinstala la app entre corridas, a veces antes de que iOS escriba en
+        // disco que el viaje terminó: sin esto, reaparece el de la corrida anterior.
+        app.launchArguments += ["-com.busnap.app.activeTrip", ""]
         app.resetAuthorizationStatus(for: .location)
     }
 
@@ -82,7 +85,7 @@ final class BusNapFlowUITests: XCTestCase {
         assertResponsive(searchField, "La app debe seguir usable sin permiso de ubicación")
         assertResponsive(settingsTab, "La pestaña Ajustes debe responder")
         settingsTab.tap()
-        XCTAssertTrue(app.staticTexts["Falta un paso para despertarte"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["Falta un permiso"].waitForExistence(timeout: 5),
                       "Sin permiso, Ajustes dice que falta algo")
         app.tabBars.buttons["Inicio"].tap()
         assertResponsive(searchField, "Debe volver a Inicio")
@@ -96,8 +99,11 @@ final class BusNapFlowUITests: XCTestCase {
         mapTab.tap()
         XCTAssertTrue(legalLink.waitForExistence(timeout: 10), "Mapa listo")
 
-        // Elegir destino tocando el mapa.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
+        // Elegir destino tocando el mapa, alejado antes: a una cuadra ya estarías en
+        // la zona de la alarma y sonaría al iniciar.
+        app.maps.firstMatch.pinch(withScale: 0.1, velocity: -3)
+        sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.15)).tap()
         let start = app.buttons["Iniciar viaje"]
         assertResponsive(start, "Tocar el mapa debe abrir la hoja del viaje")
         XCTAssertTrue(app.buttons["Cancelar"].exists, "La hoja se puede cancelar")
@@ -139,7 +145,7 @@ final class BusNapFlowUITests: XCTestCase {
     /// B6: la guía se aprende haciendo: buscar, iniciar, elegir modo y deslizar.
     @MainActor
     func testStartGuideIsInteractive() {
-        app.launchArguments = ["-busnap.guide.done", "NO"]
+        app.launchArguments = ["-busnap.guide.done", "NO", "-com.busnap.app.activeTrip", ""]
         app.launch()
 
         // 1. El buscador escribe un ejemplo y el resultado se toca.

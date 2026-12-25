@@ -73,7 +73,7 @@ final class TripEngine {
     /// Lo que se dice al perder el GPS, en la pantalla y en el aviso.
     static func gpsLostMessage(backupAt date: Date?) -> String {
         guard let date else { return "Fíjate en tu parada." }
-        return "Fíjate en tu parada. A las \(date.formatted(date: .omitted, time: .shortened)) suena un aviso de respaldo."
+        return "Fíjate en tu parada. Sonará a las \(date.formatted(date: .omitted, time: .shortened))"
     }
 
     /// Radio de la zona de alarma para un tiempo de aviso dado.
@@ -424,14 +424,14 @@ final class TripEngine {
                     engine.alarmPlayer.playAlarm(soundName: trip.soundName, vibrate: true)
                     engine.scheduleNotification(
                         body: trip.journey == nil
-                            ? "No respondiste. Estás llegando a \(destinationName): bájate en la siguiente."
-                            : "No respondiste. \(trip.stopsPhrase(destinationName))",
+                            ? "Bájate en la siguiente: \(destinationName)."
+                            : trip.stopsPhrase(destinationName),
                         soundName: trip.soundName)
                 }
             }
         }
         scheduleNotification(body: trip.journey == nil
-                                ? "Estás llegando a \(destinationName). Es hora de bajar del autobús."
+                                ? "Ya casi llegas a \(destinationName)."
                                 : trip.stopsPhrase(destinationName),
                              soundName: trip.alarmMode == .normal ? trip.soundName : nil)
     }

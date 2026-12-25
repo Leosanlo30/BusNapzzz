@@ -61,7 +61,7 @@ struct SavePlaceView: View {
                 }
             } else {
                 // Tope de 5: se dice qué pasa y cómo hacer lugar.
-                Text("Ya tienes \(MapDashboardViewModel.maxFavorites) lugares. Borra uno en Inicio para guardar este.")
+                Text("Ya tienes \(MapDashboardViewModel.maxFavorites) lugares. Borra uno para guardar este.")
             }
             if let saved {
                 Section {

@@ -306,7 +306,7 @@ struct MapDashboardViewModelTests {
         viewModel.activateTrip()
 
         #expect(viewModel.alarmStatus == .configured)
-        #expect(viewModel.errorMessage == "No podemos activar la alarma sin acceso al GPS.")
+        #expect(viewModel.errorMessage == "Activa la ubicación para usar la alarma.")
         #expect(viewModel.errorNeedsSettings)
     }
 

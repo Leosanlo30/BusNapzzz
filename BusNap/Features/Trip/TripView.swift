@@ -150,7 +150,7 @@ struct TripView: View {
     @ViewBuilder
     private var banners: some View {
         if viewModel.notificationPermission == .denied {
-            ErrorBanner(message: "La alarma sonará, pero no verás el aviso en la pantalla bloqueada.",
+            ErrorBanner(message: "Activa las notificaciones para ver el aviso.",
                         needsSettings: true, style: .warning, surface: .trip)
                 .padding(.top, 12)
         }
@@ -167,7 +167,7 @@ struct TripView: View {
         }
         if viewModel.isOffline {
             NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
-                         message: "La alarma sigue activa: funciona con GPS, no con internet.",
+                         message: "La alarma funciona igual.",
                          surface: .trip)
                 .padding(.top, 12)
         }
@@ -209,22 +209,28 @@ struct TripView: View {
             .accessibilityElement(children: .combine)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
 
-            Text(headline)
-                .font(.largeTitle.weight(.bold))
+            // Cada minuto: mientras esperas, el próximo camión programado cambia.
+            TimelineView(.everyMinute) { now in
+                let step = viewModel.tripInstruction(at: now.date)
+                VStack(spacing: Space.s) {
+                    Text(headline(step?.title))
+                        .font(.largeTitle.weight(.bold))
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
+                        .contentTransition(.opacity)
+                        .opacity(entrance.headlineIn ? 1 : 0)
+                        .offset(y: rise(entrance.headlineIn, 12))
+                    Text(detail(step?.detail))
+                        .font(.body)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .contentTransition(.opacity)
+                        .opacity(entrance.detailIn ? 1 : 0)
+                        .offset(y: rise(entrance.detailIn, 8))
+                }
                 .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
-                .padding(.top, Space.m)
-                .opacity(entrance.headlineIn ? 1 : 0)
-                .offset(y: rise(entrance.headlineIn, 12))
-
-            Text(detail)
-                .font(.body)
-                .foregroundStyle(.white.opacity(0.85))
-                .multilineTextAlignment(.center)
-                .padding(.top, Space.s)
-                .opacity(entrance.detailIn ? 1 : 0)
-                .offset(y: rise(entrance.detailIn, 8))
+                .animation(.busnapSnap, value: step?.title)
+            }
+            .padding(.top, Space.m)
 
             // Sin GPS estas horas ya no valen: el detalle dice cuándo suena el respaldo.
             if !viewModel.isGPSLost {
@@ -255,24 +261,14 @@ struct TripView: View {
     }
 
     private var tripActions: some View {
-        actionButtons
+        finishButton
             .opacity(entrance.stripIn ? 1 : 0)
             .offset(y: rise(entrance.stripIn, 20))
     }
 
-    /// Lado a lado; uno sobre otro cuando la letra ya no cabe en medio renglón.
-    private var actionButtons: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.m))
-        return layout {
-            finishButton
-            shareArrivalButton
-        }
-    }
-
     private var liveMapCard: some View {
         VStack(spacing: Space.m) {
-            VStack(alignment: .leading, spacing: Space.m) {
+            VStack(spacing: Space.m) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     Text(figure.value)
                         .font(.largeTitle.weight(.bold).width(.condensed))
@@ -283,11 +279,11 @@ struct TripView: View {
                 .accessibilityElement(children: .combine)
                 TripFacts(viewModel: viewModel)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(Space.l)
             .nightGlass(in: .rect(cornerRadius: Radius.floating))
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
-            actionButtons
+            finishButton
         }
     }
 
@@ -308,24 +304,6 @@ struct TripView: View {
         .accessibilityHint("Apaga la alarma. Podrás deshacerlo unos segundos.")
     }
 
-    /// B20: "Llego 6:51" a quien la persona elija. Sin ubicación en vivo ni cuenta.
-    @ViewBuilder
-    private var shareArrivalButton: some View {
-        if let message = viewModel.arrivalShareMessage {
-            ShareLink(item: message) {
-                Label("Avisar que llego", systemImage: "paperplane.fill")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .contentShape(Capsule())
-            }
-            .nightGlass(in: .capsule, interactive: true)
-            .accessibilityHint("Comparte a qué hora llegas, sin tu ubicación.")
-        }
-    }
-
     // MARK: - Textos
 
     private var destinationName: String {
@@ -343,23 +321,18 @@ struct TripView: View {
         return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " ") + " a tu parada")
     }
 
-    /// Qué hacer ahora, en una frase.
-    private var headline: String {
-        switch viewModel.tripPhase {
-        case .gpsLost: "Perdí el GPS"
-        case .walk: "Camina a tu parada"
-        case .wait(let route): "Espera la \(route)"
-        case .near: "Ya falta muy poco"
-        case .ride: "Ya puedes dormir"
-        }
+    /// Con ruta del Va y Ven, el paso que toca; sin ella, que todo va bien.
+    private func headline(_ step: String?) -> String {
+        if viewModel.isGPSLost { return "Perdí el GPS" }
+        if let step, viewModel.tripStep != .ride || !viewModel.isApproachingStop { return step }
+        return viewModel.isApproachingStop ? "Ya casi llegas" : "Ya puedes dormir"
     }
 
-    private var detail: String {
-        switch viewModel.tripPhase {
-        case .gpsLost: TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
-        case .walk(let stop, let route): "Toma la \(route) en \(stop)"
-        case .wait, .near, .ride: "Te bajas en \(destinationName)"
+    private func detail(_ step: String?) -> String {
+        if viewModel.isGPSLost {
+            return TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
         }
+        return step ?? "Bajas en \(destinationName)"
     }
 }
 
@@ -372,7 +345,7 @@ private struct TripFacts: View {
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.l))
+            ? AnyLayout(VStackLayout(spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.l))
         layout {
             fact("Te despierto", viewModel.estimatedAlarm.map(time) ?? viewModel.alarmLeadShort,
                  icon: "bell.fill", tint: .sunrise)
@@ -384,7 +357,7 @@ private struct TripFacts: View {
     }
 
     private func fact(_ title: String, _ value: String, icon: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(spacing: 2) {
             Label(title, systemImage: icon)
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.8))
@@ -396,7 +369,7 @@ private struct TripFacts: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 

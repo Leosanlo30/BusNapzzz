@@ -13,12 +13,26 @@ struct RoutePreview: View {
     let destination: Destination?
     let routePath: [RouteCoordinate]
     let journey: Journey?
+    /// Lo que se revisó para sugerirla: se enseña una sola vez.
+    let search: RouteSearch?
+    @Binding var shownSearch: RouteSearch?
     let alarmRadius: CLLocationDistance
     let vehicle: VehicleKind
     let usesOfflineMap: Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position: MapCameraPosition = .automatic
+    /// La búsqueda dibujándose sobre el mapa; `nil` casi siempre.
+    @State private var reveal: RouteRevealScene?
+    /// Las líneas del mapa esperan a que se dibujen las de encima.
+    @State private var hidesRoute = false
+    @State private var camera = CameraMotion()
+
+    /// Cuándo se movió el mapa por última vez, sin volver a dibujar la vista.
+    private final class CameraMotion {
+        var last = ContinuousClock.now
+    }
 
     var body: some View {
         Group {
@@ -29,18 +43,28 @@ struct RoutePreview: View {
     }
 
     private var apple: some View {
+        MapReader { proxy in
+            map
+                .onMapCameraChange(frequency: .continuous) { _ in camera.last = .now }
+                .overlay { if let reveal { RouteRevealLayer(scene: reveal) } }
+                .clipped()
+                .task(id: search) { await play(on: proxy) }
+        }
+    }
+
+    private var map: some View {
         // Sin gestos, pero el logo y el enlace "Legal" de Apple siguen ahí.
         Map(position: $position, interactionModes: []) {
-            if let journey {
+            if hidesRoute {
+                // La capa de encima las está dibujando.
+            } else if let journey {
                 ForEach(journey.legs) { leg in
                     MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
                         .stroke(Color(routeHex: leg.route.color),
                                 style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                 }
                 Annotation("", coordinate: journey.first.board.coordinate, anchor: .bottom) {
-                    RouteBadge(route: journey.first.route)
-                        .overlay(Capsule().strokeBorder(.white, lineWidth: 2))
-                        .fixedGlyph()
+                    BoardingBadge(route: journey.first.route).fixedGlyph()
                 }
                 .annotationTitles(.hidden)
             } else if routePath.count > 1 {
@@ -56,6 +80,46 @@ struct RoutePreview: View {
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .onChange(of: routePath, initial: true) { frame() }
         .onChange(of: destination) { frame() }
+    }
+
+    /// Paradas cercanas, otras rutas y la tuya, cuando el mapa ya está quieto. No
+    /// hace esperar: "Iniciar viaje" sirve desde el principio.
+    private func play(on proxy: MapProxy) async {
+        defer { reveal = nil; hidesRoute = false }
+        guard let search, search != shownSearch else { return }
+        shownSearch = search
+        guard !search.journeys.isEmpty, !reduceMotion else { return }
+        hidesRoute = true
+        let start = ContinuousClock.now
+        try? await Task.sleep(for: .milliseconds(500))
+        while !Task.isCancelled, ContinuousClock.now - camera.last < .milliseconds(120) {
+            guard ContinuousClock.now - start < .seconds(2) else { return }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        guard !Task.isCancelled, let scene = scene(of: search, on: proxy) else { return }
+        reveal = scene
+        try? await Task.sleep(for: .seconds(RouteReveal.complete))
+        guard !Task.isCancelled else { return }
+        hidesRoute = false
+        try? await Task.sleep(for: .seconds(RouteReveal.duration - RouteReveal.complete))
+    }
+
+    private func scene(of search: RouteSearch, on proxy: MapProxy) -> RouteRevealScene? {
+        guard let journey else { return nil }
+        func points(_ path: [RouteCoordinate]) -> [CGPoint] {
+            path.compactMap { proxy.convert($0.coordinate, to: .local) }
+        }
+        func lines(_ legs: [RouteOption]) -> [RouteRevealScene.Line] {
+            legs.map { .init(points($0.ridePath), color: Color(routeHex: $0.route.color)) }
+        }
+        let legs = lines(journey.legs)
+        guard legs.allSatisfy({ $0.length > 0 }) else { return nil }
+        return RouteRevealScene(
+            stops: points(search.nearby),
+            others: lines(search.journeys.filter { $0 != journey }.flatMap(\.legs)),
+            legs: legs,
+            board: proxy.convert(journey.first.board.coordinate, to: .local).map { (journey.first.route, $0) },
+            accent: .mapAccent(colorScheme), halo: nil, width: 5, pitch: 0)
     }
 
     private var flag: some View {

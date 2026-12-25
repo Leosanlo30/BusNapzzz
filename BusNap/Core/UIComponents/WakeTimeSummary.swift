@@ -19,6 +19,7 @@ struct WakeTimeSummary: View {
     let journey: String?
     let distance: String?
     let isLoading: Bool
+    var loadingText = "Calculando ruta…"
     let vehicle: VehicleKind
     /// Los camiones de la ruta elegida, en orden; vacío si no hay ruta.
     var buses: [Bus] = []
@@ -27,6 +28,8 @@ struct WakeTimeSummary: View {
         let route: TransitNetwork.Route
         let title: String
         let subtitle: String
+        /// "Cada 9 min. Programado a las 2:32 p.m."
+        var note: String?
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -34,19 +37,17 @@ struct WakeTimeSummary: View {
     var body: some View {
         VStack(spacing: 0) {
             if buses.isEmpty {
-                row(title: journey ?? (isLoading ? "Calculando ruta…" : "Sin ruta todavía"), subtitle: distance) {
+                row(title: journey ?? (isLoading ? loadingText : "Sin ruta todavía"), subtitle: distance) {
                     stop(fill: .card) { Image(systemName: vehicle.symbol) }
                 } trailing: {
                     if isLoading { ProgressView() }
                 }
                 link
             }
-            ForEach(Array(buses.enumerated()), id: \.offset) { index, bus in
-                row(title: bus.title, subtitle: bus.subtitle, wraps: true) {
+            ForEach(Array(buses.enumerated()), id: \.offset) { _, bus in
+                row(title: bus.title, subtitle: bus.subtitle, note: bus.note, wraps: true) {
                     routeStop(bus.route)
-                } trailing: {
-                    if index == 0, isLoading { ProgressView() }
-                }
+                } trailing: {}
                 .accessibilityElement(children: .combine)
                 link
             }
@@ -70,7 +71,7 @@ struct WakeTimeSummary: View {
         .animation(.busnapSnap, value: leadText)
     }
 
-    private func row(title: String, subtitle: String?, wraps: Bool = false, @ViewBuilder icon: () -> some View,
+    private func row(title: String, subtitle: String?, note: String? = nil, wraps: Bool = false, @ViewBuilder icon: () -> some View,
                      @ViewBuilder trailing: () -> some View) -> some View {
         // Con letra muy grande la hora baja de renglón: lado a lado, una de las dos se corta.
         let large = typeSize.isAccessibilitySize
@@ -85,6 +86,12 @@ struct WakeTimeSummary: View {
                             .font(.subheadline)
                             .foregroundStyle(Color.muted)
                             .contentTransition(.numericText())
+                    }
+                    if let note {
+                        Text(note)
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.muted)
                     }
                 }
                 // El nombre de la parada es para encontrarla: no se corta.

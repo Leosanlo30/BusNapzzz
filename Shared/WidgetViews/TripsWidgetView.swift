@@ -51,7 +51,7 @@ struct TripsWidgetView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Sin viajes guardados")
                     .font(.headline)
-                Text("Guarda Casa o Trabajo en BusNap para iniciarlos desde aquí.")
+                Text("Guarda Casa o Trabajo en BusNap.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

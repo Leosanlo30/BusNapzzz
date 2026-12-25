@@ -24,7 +24,7 @@ nonisolated enum CalmMinutes {
     }
 
     static func totalLine(_ total: Int) -> String {
-        "Llevas \(duration(total, minutesUpTo: 59)) de viaje sin vigilar tu parada"
+        "\(duration(total, minutesUpTo: 59)) sin vigilar tu parada"
     }
 
     static func nextLine(_ total: Int) -> String {
@@ -35,13 +35,13 @@ nonisolated enum CalmMinutes {
     /// Línea extra en la tarjeta de llegada al cruzar un hito.
     static func milestoneLine(_ milestone: Int) -> String {
         milestone == 1_440
-            ? "Ya es un día entero de viaje sin vigilar tu parada."
-            : "Ya son \(name(milestone)) de viaje sin vigilar tu parada."
+            ? "Un día entero sin vigilar tu parada."
+            : "\(name(milestone)) sin vigilar tu parada."
     }
 
     /// Texto de la tarjeta para compartir (B14): sin parada ni ubicación.
     static func shareLine(_ milestone: Int) -> String {
-        let text = "\(name(milestone)) de viaje sin vigilar mi parada"
+        let text = "\(name(milestone)) sin vigilar mi parada"
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
