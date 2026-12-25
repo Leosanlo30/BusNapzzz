@@ -66,6 +66,23 @@ struct JourneyTests {
         #expect(viewModel.routePath == other.first.ridePath)
     }
 
+    @Test("Destino elegido antes de la primera ubicación: la ruta llega en cuanto se sabe dónde estás")
+    func lateLocation() async {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        let here = env.location.lastKnownCoordinate
+        env.location.lastKnownCoordinate = nil
+        viewModel.updateDestination(destinationE)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(viewModel.isSearchingJourneys)
+        #expect(viewModel.selectedJourney == nil)
+
+        env.location.lastKnownCoordinate = here
+        await waitUntil { viewModel.selectedJourney != nil }
+        #expect(viewModel.selectedJourney != nil)
+        #expect(!viewModel.isSearchingJourneys)
+    }
+
     @Test("En coche no sugiere rutas de camión")
     func carModeHasNoJourneys() async {
         let env = TestEnvironment()
@@ -107,7 +124,8 @@ struct JourneyTests {
                                       distanceToDestination: 900)
 
         #expect(viewModel.stopsAhead?.count == 2)
-        #expect(viewModel.stopsAheadLine == "2 paradas")
+        #expect(viewModel.isStopCountExact)
+        #expect(viewModel.stopsAheadLine == nil)
     }
 
     @Test("Con transbordo, el conteo dice cuántas paradas faltan para cambiar de camión")
@@ -122,12 +140,13 @@ struct JourneyTests {
         // En la R1 entre C y D: faltan D, E y F, donde se cambia a la R2.
         env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.0, longitude: TransitFixture.lon(2) + 0.001),
                                       distanceToDestination: 2_000)
-        #expect(viewModel.stopsAheadLine == "Cambias a la R2 en 3 paradas")
+        #expect(viewModel.stopsAhead?.count == 3)
+        #expect(viewModel.tripInstruction(at: .now)?.detail == "Te despierto en 1 parada para cambiar a la R2.")
 
         // Ya en la R2: el conteo es hasta tu parada.
         env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.003, longitude: TransitFixture.lon(5)),
                                       distanceToDestination: 1_000)
-        #expect(viewModel.stopsAheadLine == "2 paradas")
+        #expect(viewModel.stopsAhead?.count == 2)
     }
 
     @Test("Quitar el destino borra las rutas sugeridas")

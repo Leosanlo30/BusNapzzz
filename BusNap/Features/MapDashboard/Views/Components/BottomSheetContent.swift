@@ -487,8 +487,15 @@ struct BottomSheetContent: View {
 
     private var routeSummary: some View {
         let journey = viewModel.settings.travelMode == .transit ? viewModel.selectedJourney : nil
-        // Sin horarios oficiales el tiempo sale de la distancia: "unos" lo dice sin otra línea.
-        return VStack(alignment: .leading, spacing: Space.m) {
+        // Cada minuto: el próximo camión programado y la hora de llegada cambian.
+        // Sin ruta del Va y Ven el tiempo sale de la distancia: "unos" lo dice sin otra línea.
+        return TimelineView(.everyMinute) { now in
+            routeSummary(journey, at: now.date)
+        }
+    }
+
+    private func routeSummary(_ journey: Journey?, at date: Date) -> some View {
+        VStack(alignment: .leading, spacing: Space.m) {
             WakeTimeSummary(alarm: viewModel.estimatedAlarm,
                             arrival: viewModel.estimatedArrival,
                             leadText: viewModel.wakesByStops ? viewModel.alarmPlanLine : viewModel.alarmLeadShort,
@@ -498,21 +505,30 @@ struct BottomSheetContent: View {
                                 "Viajas \(viewModel.isETAApproximate ? "unos " : "")\(formattedMinutes($0))"
                             },
                             distance: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) },
-                            isLoading: viewModel.isLoadingETA,
+                            isLoading: viewModel.isLoadingETA || viewModel.isSearchingJourneys,
+                            loadingText: viewModel.isSearchingJourneys ? "Buscando tu camión…" : "Calculando ruta…",
                             vehicle: VehicleKind(viewModel.settings.travelMode),
-                            buses: journey.map(busRows) ?? [])
+                            buses: journey.map { busRows($0, at: date) } ?? [])
             if viewModel.settings.travelMode == .transit {
+                if let summary = viewModel.searchSummary(at: date) {
+                    Text(summary)
+                        .font(.footnote)
+                        .foregroundStyle(Color.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 journeyChoices
             }
         }
     }
 
     /// Qué camión tomar y dónde: un renglón por camión, con su número y color.
-    private func busRows(_ journey: Journey) -> [WakeTimeSummary.Bus] {
-        journey.legs.enumerated().map { index, leg in
+    private func busRows(_ journey: Journey, at date: Date) -> [WakeTimeSummary.Bus] {
+        let notes = journey.notes(leavingAt: date)
+        return journey.legs.enumerated().map { index, leg in
             .init(route: leg.route,
                   title: index == 0 ? "Toma la \(leg.route.name)" : "Cambia a la \(leg.route.name)",
-                  subtitle: boardingLine(leg, first: index == 0))
+                  subtitle: boardingLine(leg, first: index == 0),
+                  note: notes[index])
         }
     }
 

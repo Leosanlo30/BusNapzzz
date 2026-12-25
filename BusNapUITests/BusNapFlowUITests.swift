@@ -82,8 +82,11 @@ final class BusNapFlowUITests: XCTestCase {
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
         assertResponsive(searchField, "Mapa listo")
 
-        // Elegir destino tocando el mapa.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
+        // Elegir destino tocando el mapa, alejado antes: a una cuadra ya estarías en
+        // la zona de la alarma y sonaría al iniciar.
+        app.maps.firstMatch.pinch(withScale: 0.1, velocity: -3)
+        sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.15)).tap()
         let start = app.buttons["Iniciar viaje"]
         assertResponsive(start, "Tocar el mapa debe abrir la configuración del viaje")
 

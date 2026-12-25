@@ -209,22 +209,28 @@ struct TripView: View {
             .accessibilityElement(children: .combine)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
 
-            Text(headline)
-                .font(.largeTitle.weight(.bold))
+            // Cada minuto: mientras esperas, el próximo camión programado cambia.
+            TimelineView(.everyMinute) { now in
+                let step = viewModel.tripInstruction(at: now.date)
+                VStack(spacing: Space.s) {
+                    Text(headline(step?.title))
+                        .font(.largeTitle.weight(.bold))
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
+                        .contentTransition(.opacity)
+                        .opacity(entrance.headlineIn ? 1 : 0)
+                        .offset(y: rise(entrance.headlineIn, 12))
+                    Text(detail(step?.detail))
+                        .font(.body)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .contentTransition(.opacity)
+                        .opacity(entrance.detailIn ? 1 : 0)
+                        .offset(y: rise(entrance.detailIn, 8))
+                }
                 .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
-                .padding(.top, Space.m)
-                .opacity(entrance.headlineIn ? 1 : 0)
-                .offset(y: rise(entrance.headlineIn, 12))
-
-            Text(detail)
-                .font(.body)
-                .foregroundStyle(.white.opacity(0.85))
-                .multilineTextAlignment(.center)
-                .padding(.top, Space.s)
-                .opacity(entrance.detailIn ? 1 : 0)
-                .offset(y: rise(entrance.detailIn, 8))
+                .animation(.busnapSnap, value: step?.title)
+            }
+            .padding(.top, Space.m)
 
             TripStrip(viewModel: viewModel)
                 .padding(.top, Space.xl)
@@ -343,21 +349,18 @@ struct TripView: View {
         return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " "))
     }
 
-    private var headline: String {
+    /// Con ruta del Va y Ven, el paso que toca; sin ella, que todo va bien.
+    private func headline(_ step: String?) -> String {
         if viewModel.isGPSLost { return "Perdí el GPS" }
+        if let step, viewModel.tripStep != .ride || !viewModel.isApproachingStop { return step }
         return viewModel.isApproachingStop ? "Ya falta muy poco" : "Todo va bien, duerme"
     }
 
-    private var detail: String {
+    private func detail(_ step: String?) -> String {
         if viewModel.isGPSLost {
             return TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
         }
-        guard viewModel.settings.travelMode == .transit, let journey = viewModel.selectedJourney else {
-            return "Rumbo a \(destinationName)"
-        }
-        // "En la R105, luego la R907, rumbo a Paseo 60"; ya en la R907, solo esa.
-        let routes = journey.legs.dropFirst(viewModel.transfersDone).map { "la \($0.route.name)" }
-        return "En \(routes.joined(separator: ", luego ")), rumbo a \(destinationName)"
+        return step ?? "Rumbo a \(destinationName)"
     }
 }
 

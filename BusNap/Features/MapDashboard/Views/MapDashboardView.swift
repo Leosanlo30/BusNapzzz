@@ -42,6 +42,9 @@ struct MapDashboardView: View {
 
     /// El usuario pidió ver el mapa vivo durante el viaje.
     @State private var showsLiveMap = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// "159 rutas revisadas: 3 te llevan", unos segundos sobre el mapa.
+    @State private var found: String?
 
     /// Durante el viaje el mapa vivo se retira por completo y deja de gastar GPU.
     private var isResting: Bool {
@@ -87,6 +90,7 @@ struct MapDashboardView: View {
 
             if viewModel.showSheet {
                 mapControls
+                foundCaption
             } else {
                 TripView(viewModel: viewModel, showsLiveMap: $showsLiveMap)
             }
@@ -138,6 +142,38 @@ struct MapDashboardView: View {
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled(true)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
+        }
+    }
+
+    /// Qué se revisó, junto a las líneas que se dibujan. Se va solo: en la hoja se
+    /// queda escrito.
+    private var foundCaption: some View {
+        ZStack {
+            // Con letra muy grande taparía el mapa; en la hoja también está.
+            if let found, !typeSize.isAccessibilitySize {
+                Text(found)
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, Space.m)
+                    .padding(.vertical, Space.s)
+                    .glassSurface(cornerRadius: Radius.floating)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, Space.l)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        // Entre la hoja y el logo de Mapas, que Apple pide dejar a la vista. La hoja
+        // mide su fracción sin la barra de estado: un 7 % menos que `coveredHeight`.
+        .padding(.bottom, coveredHeight * 0.93 + Space.s)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .task(id: viewModel.routeSearch) {
+            guard let summary = viewModel.routeSearch?.headline else { found = nil; return }
+            withAnimation(.easeOut(duration: 0.25)) { found = summary }
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.4)) { found = nil }
         }
     }
 
@@ -200,6 +236,7 @@ struct MapDashboardView: View {
                 alarmRadius: viewModel.alarmRadius,
                 routePath: viewModel.routePath,
                 journey: viewModel.settings.travelMode == .transit ? viewModel.selectedJourney : nil,
+                search: viewModel.routeSearch,
                 isTripActive: viewModel.isTripActive,
                 vehicle: VehicleKind(viewModel.settings.travelMode),
                 simulatedUser: viewModel.simulatedUserCoordinate,
@@ -387,6 +424,8 @@ private struct MapCanvas: View {
     let routePath: [RouteCoordinate]
     /// La ruta del Va y Ven elegida: cada camión se dibuja con su color.
     let journey: Journey?
+    /// Lo que se revisó para sugerirla: al llegar, se enseña una vez.
+    let search: RouteSearch?
     let isTripActive: Bool
     /// Camión, coche o flecha a pie, según la forma de viajar.
     let vehicle: VehicleKind
@@ -409,8 +448,15 @@ private struct MapCanvas: View {
     /// Orientación de la cámara, para que el autobús apunte a la calle correcta.
     @State private var cameraHeading: CLLocationDirection = 0
     @State private var cameraPitch: Double = 0
+    /// La búsqueda enseñándose sobre el mapa; `nil` casi siempre.
+    @State private var reveal: RouteRevealScene?
+    /// La línea del mapa espera a que se dibuje la de encima.
+    @State private var hidesRoute = false
+    @State private var revealTask: Task<Void, Never>?
+    @State private var cameraMotion = CameraMotion()
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isCartoon: Bool { appearance.style == .cartoon }
 
@@ -443,32 +489,12 @@ private struct MapCanvas: View {
                     UserAnnotation()
                 }
 
-                if routePath.count > 1 {
-                    if isCartoon {
-                        MapPolyline(coordinates: routePath.map(\.coordinate))
-                            .stroke(Color.ink, style: StrokeStyle(lineWidth: 15, lineCap: .round, lineJoin: .round))
-                    } else if appearance.style.isImagery {
-                        MapPolyline(coordinates: routePath.map(\.coordinate))
-                            .stroke(.white, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
-                    }
-                    if let journey {
-                        ForEach(journey.legs) { leg in
-                            MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
-                                .stroke(Color(routeHex: leg.route.color),
-                                        style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
-                        }
-                    } else {
-                        MapPolyline(coordinates: routePath.map(\.coordinate))
-                            .stroke(accent,
-                                    style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
-                    }
-                }
+                if !hidesRoute { routeLines }
 
                 if let leg = journey?.first, !isTripActive {
                     // Dónde subirte. El transbordo ya lo marca el cambio de color de la línea.
                     Annotation("", coordinate: leg.board.coordinate, anchor: .bottom) {
-                        RouteBadge(route: leg.route)
-                            .overlay(Capsule().strokeBorder(.white, lineWidth: 2))
+                        BoardingBadge(route: leg.route)
                             .accessibilityLabel("Súbete a la \(leg.route.name) aquí")
                     }
                     .annotationTitles(.hidden)
@@ -518,6 +544,15 @@ private struct MapCanvas: View {
                 guard !isTripActive || !followsUser else { return }
                 frame(newPath)
             }
+            .onMapCameraChange(frequency: .continuous) { context in
+                if cameraMotion.moved(to: context.region.center) { stopReveal() }
+            }
+            .onChange(of: search) { _, found in
+                play(found, on: proxy)
+            }
+            .overlay {
+                if let reveal { RouteRevealLayer(scene: reveal).ignoresSafeArea() }
+            }
             .onChange(of: destination) { _, newDestination in
                 guard let newDestination, routePath.isEmpty, !isTripActive else { return }
                 withAnimation(.easeInOut(duration: 0.6)) {
@@ -540,6 +575,95 @@ private struct MapCanvas: View {
                 }
             }
         }
+    }
+
+    @MapContentBuilder private var routeLines: some MapContent {
+        if routePath.count > 1 {
+            if isCartoon {
+                MapPolyline(coordinates: routePath.map(\.coordinate))
+                    .stroke(Color.ink, style: StrokeStyle(lineWidth: 15, lineCap: .round, lineJoin: .round))
+            } else if appearance.style.isImagery {
+                MapPolyline(coordinates: routePath.map(\.coordinate))
+                    .stroke(.white, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+            }
+            if let journey {
+                ForEach(journey.legs) { leg in
+                    MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
+                        .stroke(Color(routeHex: leg.route.color),
+                                style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
+                }
+            } else {
+                MapPolyline(coordinates: routePath.map(\.coordinate))
+                    .stroke(accent,
+                            style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+
+    /// Cuándo se movió el mapa por última vez, sin volver a dibujar la vista.
+    private final class CameraMotion {
+        var last = ContinuousClock.now
+        var center: CLLocationCoordinate2D?
+        /// El centro mientras se enseña la búsqueda: si cambia, la capa ya no encaja.
+        var fixed: CLLocationCoordinate2D?
+
+        func moved(to center: CLLocationCoordinate2D) -> Bool {
+            last = .now
+            self.center = center
+            return fixed.map { Geometry.distance($0, center) > 25 } ?? false
+        }
+    }
+
+    /// Enseña la búsqueda una vez, cuando la cámara ya encuadró la ruta. Con
+    /// "Reducir movimiento" o durante un viaje, la ruta sale completa.
+    private func play(_ found: RouteSearch?, on proxy: MapProxy) {
+        stopReveal()
+        guard let found, !found.journeys.isEmpty, !isTripActive, !reduceMotion else { return }
+        hidesRoute = true
+        revealTask = Task {
+            let start = ContinuousClock.now
+            try? await Task.sleep(for: .milliseconds(500))
+            // Hasta que el mapa esté quieto; si tarda demasiado, sin animación.
+            while !Task.isCancelled, ContinuousClock.now - cameraMotion.last < .milliseconds(120) {
+                guard ContinuousClock.now - start < .seconds(2) else { return stopReveal() }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard !Task.isCancelled else { return }
+            guard let scene = scene(of: found, on: proxy) else { return stopReveal() }
+            cameraMotion.fixed = cameraMotion.center
+            reveal = scene
+            try? await Task.sleep(for: .seconds(RouteReveal.complete))
+            guard !Task.isCancelled else { return }
+            hidesRoute = false
+            try? await Task.sleep(for: .seconds(RouteReveal.duration - RouteReveal.complete))
+            if !Task.isCancelled { stopReveal() }
+        }
+    }
+
+    private func stopReveal() {
+        revealTask?.cancel()
+        revealTask = nil
+        cameraMotion.fixed = nil
+        if reveal != nil { reveal = nil }
+        if hidesRoute { hidesRoute = false }
+    }
+
+    private func scene(of found: RouteSearch, on proxy: MapProxy) -> RouteRevealScene? {
+        guard let journey else { return nil }
+        func points(_ path: [RouteCoordinate]) -> [CGPoint] {
+            path.compactMap { proxy.convert($0.coordinate, to: .global) }
+        }
+        let legs = journey.legs.map { RouteRevealScene.Line(points($0.ridePath), color: Color(routeHex: $0.route.color)) }
+        guard legs.allSatisfy({ $0.length > 0 }) else { return nil }
+        return RouteRevealScene(
+            stops: points(found.nearby),
+            others: found.journeys.filter { $0 != journey }.flatMap(\.legs)
+                .map { .init(points($0.ridePath), color: Color(routeHex: $0.route.color)) },
+            legs: legs,
+            board: proxy.convert(journey.first.board.coordinate, to: .global).map { (journey.first.route, $0) },
+            accent: accent,
+            halo: isCartoon ? (.ink, 15) : appearance.style.isImagery ? (.white, 10) : nil,
+            width: isCartoon ? 8 : 6, pitch: cameraPitch)
     }
 
     /// Tocar "Legal" abre los avisos de Apple: no debe elegir también un destino.
