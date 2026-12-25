@@ -113,7 +113,7 @@ struct MissedStopTests {
         let env = TestEnvironment()
         let viewModel = env.makeViewModel(overshootWindow: .milliseconds(50))
         slideAtStop(env, viewModel)
-        try? await Task.sleep(for: .milliseconds(150))
+        await waitUntil { !env.location.isTracking }
 
         env.location.simulateLocation(distanceToDestination: 450, speed: busSpeed)
 
