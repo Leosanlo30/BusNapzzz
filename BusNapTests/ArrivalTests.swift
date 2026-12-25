@@ -109,7 +109,7 @@ struct ArrivalTests {
         #expect(viewModel.arrival?.asksFeedback == true)
         #expect(viewModel.alarmStatus == .idle)
         #expect(env.alarm.isPlaying == false)
-        #expect(viewModel.showSheet == false)
+        #expect(viewModel.isPlanning == false)
     }
 
     @Test("Al llegar suena una campanita corta")
@@ -145,7 +145,7 @@ struct ArrivalTests {
         viewModel.finishArrival()
 
         #expect(viewModel.arrival == nil)
-        #expect(viewModel.showSheet)
+        #expect(viewModel.isPlanning)
     }
 
     @Test("'Muy tarde' hace que la próxima vez a ese lugar avise 1 min antes")
@@ -209,6 +209,6 @@ struct ArrivalTests {
         viewModel.confirmStopRequested()
 
         #expect(viewModel.arrival == nil)
-        #expect(viewModel.showSheet)
+        #expect(viewModel.isPlanning)
     }
 }

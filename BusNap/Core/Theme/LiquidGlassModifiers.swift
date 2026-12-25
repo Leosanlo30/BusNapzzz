@@ -3,7 +3,7 @@
 //  BusNap
 //
 //  Vidrio nativo de iOS 26, solo para controles que flotan sobre el mapa.
-//  El contenido de la hoja usa rellenos sólidos (`themeCard`).
+//  El contenido usa listas del sistema o rellenos sólidos (`themeCard`).
 //  En iOS 17–25 no existe `glassEffect`: se usa material translúcido.
 //
 
@@ -11,31 +11,17 @@ import SwiftUI
 
 // MARK: - Glass Surface
 
-/// Superficie flotante. `glassEffect` ya incluye borde, sombra y la versión
-/// opaca de "Reducir transparencia". Claro y Oscuro usan un color sólido.
-private struct GlassSurfaceModifier: ViewModifier {
-    @Environment(ThemeManager.self) private var theme
-    let cornerRadius: CGFloat
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        switch theme.mode {
-        case .liquidGlass:
-            if #available(iOS 26.0, *) {
-                content.glassEffect(.regular, in: shape)
-            } else {
-                content.background(.regularMaterial, in: shape)
-            }
-        case .light, .dark:
-            content.background(Color(UIColor.secondarySystemBackground), in: shape)
-        }
-    }
-}
-
 extension View {
-    /// Solo para controles sobre el mapa, nunca dentro de la hoja.
+    /// Solo para lo que flota: controles sobre el mapa y avisos que se van solos.
+    /// `glassEffect` ya incluye borde, sombra y la versión opaca de "Reducir transparencia".
+    @ViewBuilder
     func glassSurface(cornerRadius: CGFloat = Radius.card) -> some View {
-        modifier(GlassSurfaceModifier(cornerRadius: cornerRadius))
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+        }
     }
 
     /// Vidrio oscuro para los controles del viaje, sobre la noche.
@@ -54,11 +40,6 @@ extension View {
         }
     }
 
-    /// Relleno tenue para opciones no seleccionadas.
-    func innerClearContainer(cornerRadius: CGFloat = 12) -> some View {
-        background(Color(UIColor.tertiarySystemFill),
-                   in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    }
 }
 
 // MARK: - Shared Motion Constants

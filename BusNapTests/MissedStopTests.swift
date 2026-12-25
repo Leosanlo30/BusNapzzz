@@ -37,7 +37,7 @@ struct MissedStopTests {
         #expect(viewModel.missedStop == casa)
         #expect(env.alarm.isPlaying)
         #expect(viewModel.showsWakeScreen)
-        #expect(!viewModel.showSheet)
+        #expect(!viewModel.isPlanning)
     }
 
     /// Lo normal: suena con 3 minutos de aviso, a casi 1 km, y se desliza ahí mismo.
@@ -132,7 +132,7 @@ struct MissedStopTests {
 
         #expect(viewModel.missedStop == nil)
         #expect(!env.alarm.isPlaying)
-        #expect(viewModel.showSheet)
+        #expect(viewModel.isPlanning)
     }
 
     @Test("En modo silencioso, 'Te pasaste' vibra sin sonido")

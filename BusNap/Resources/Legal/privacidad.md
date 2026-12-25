@@ -40,8 +40,8 @@ Si en Ajustes de iOS aceptaste compartir datos con los desarrolladores, Apple pu
 ## Cómo limitar o borrar tus datos
 
 - **Ubicación:** Ajustes de iOS → Privacidad y seguridad → Localización → BusNap. Sin ella, la alarma no puede funcionar.
-- **Un viaje guardado:** Mis viajes → Editar → Borrar.
-- **Tus viajes recientes:** Viajes recientes → Borrar.
+- **Un lugar guardado:** Inicio → Mis lugares → Editar.
+- **Tus viajes recientes:** Inicio → Recientes → desliza el renglón → Eliminar.
 - **Todo:** borra la app. Se elimina lo que BusNap guardó en tu iPhone.
 
 Si respaldas tu iPhone en iCloud o en una computadora, el respaldo puede incluir los datos de BusNap. Ese respaldo es tuyo y lo controlas en Ajustes de iOS.

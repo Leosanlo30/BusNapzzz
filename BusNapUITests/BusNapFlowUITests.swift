@@ -42,7 +42,18 @@ final class BusNapFlowUITests: XCTestCase {
         return false
     }
 
-    private var searchField: XCUIElement { app.textFields["¿Dónde te bajas?"] }
+    private var searchField: XCUIElement { app.searchFields.firstMatch }
+    private var mapTab: XCUIElement { app.tabBars.buttons["Mapa"] }
+    private var settingsTab: XCUIElement { app.tabBars.buttons["Ajustes"] }
+    /// El enlace de Apple sobre su mapa: "Legal" o "Aviso legal", según la versión.
+    private var legalLink: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Legal', 'Aviso legal'}")).firstMatch
+    }
+
+    /// Los renglones de una lista se crean al llegar a ellos.
+    private func scroll(to element: XCUIElement) {
+        for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp() }
+    }
 
     private func assertResponsive(_ element: XCUIElement, _ message: String,
                                   timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
@@ -69,23 +80,27 @@ final class BusNapFlowUITests: XCTestCase {
         tapSystemAlert(["No permitir", "Don’t Allow", "Don't Allow"])
 
         assertResponsive(searchField, "La app debe seguir usable sin permiso de ubicación")
-        assertResponsive(app.buttons["Configuración"], "El botón de ajustes debe responder")
-        app.buttons["Configuración"].tap()
-        assertResponsive(app.buttons["Listo"], "Ajustes debe abrirse")
-        app.buttons["Listo"].tap()
-        assertResponsive(searchField, "Debe volver al mapa")
+        assertResponsive(settingsTab, "La pestaña Ajustes debe responder")
+        settingsTab.tap()
+        XCTAssertTrue(app.staticTexts["Falta un paso para despertarte"].waitForExistence(timeout: 5),
+                      "Sin permiso, Ajustes dice que falta algo")
+        app.tabBars.buttons["Inicio"].tap()
+        assertResponsive(searchField, "Debe volver a Inicio")
     }
 
     @MainActor
     func testFullTripFlow() {
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
-        assertResponsive(searchField, "Mapa listo")
+        assertResponsive(mapTab, "Pestañas listas")
+        mapTab.tap()
+        XCTAssertTrue(legalLink.waitForExistence(timeout: 10), "Mapa listo")
 
         // Elegir destino tocando el mapa.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
         let start = app.buttons["Iniciar viaje"]
-        assertResponsive(start, "Tocar el mapa debe abrir la configuración del viaje")
+        assertResponsive(start, "Tocar el mapa debe abrir la hoja del viaje")
+        XCTAssertTrue(app.buttons["Cancelar"].exists, "La hoja se puede cancelar")
 
         // Iniciar: pide "Siempre" y el viaje arranca al concederlo.
         start.tap()
@@ -97,7 +112,7 @@ final class BusNapFlowUITests: XCTestCase {
         assertResponsive(finish, "El viaje debe quedar activo", timeout: 15)
 
         finish.tap()
-        assertResponsive(searchField, "Terminar debe volver a la búsqueda")
+        assertResponsive(app.buttons["Deshacer"], "Terminar vuelve a planear y se puede deshacer")
     }
 
     /// A5: la alarma se apaga deslizando aunque la animación no haya terminado, y
@@ -118,7 +133,7 @@ final class BusNapFlowUITests: XCTestCase {
         assertResponsive(done, "Al llegar a la parada sube la hoja con Listo", timeout: 6)
         XCTAssertFalse(slider.exists, "El deslizador ya no debe estar")
         done.tap()
-        assertResponsive(searchField, "Listo vuelve al mapa")
+        assertResponsive(searchField, "Listo vuelve a Inicio")
     }
 
     /// B6: la guía se aprende haciendo: buscar, iniciar, elegir modo y deslizar.
@@ -157,7 +172,7 @@ final class BusNapFlowUITests: XCTestCase {
         app.buttons["Empezar"].tap()
 
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
-        assertResponsive(searchField, "Al terminar la guía se ve el mapa")
+        assertResponsive(searchField, "Al terminar la guía se ve Inicio")
     }
 
     /// "Simular viaje" con el mapa vivo: se ve el camión y, al terminar, vuelve
@@ -183,6 +198,8 @@ final class BusNapFlowUITests: XCTestCase {
 
         finish.tap()
         assertResponsive(searchField, "Terminar vuelve a la búsqueda")
+        mapTab.tap()
+        XCTAssertTrue(legalLink.waitForExistence(timeout: 10), "Mapa listo")
         XCTAssertTrue(bus.waitForNonExistence(timeout: 5), "Al terminar ya no debe quedarse el camión")
     }
 
@@ -221,42 +238,42 @@ final class BusNapFlowUITests: XCTestCase {
         add(shot)
     }
 
-    /// Un dedo no cae justo en el dibujo del engrane: tocar la orilla del botón
-    /// debe abrir Configuración, no poner un pin en el mapa.
+    /// Cancelar la hoja del viaje quita el destino, sin iniciar nada.
     @MainActor
-    func testSettingsOpensFromButtonEdge() {
+    func testCancelPreparingReturnsHome() {
+        app.launchArguments += ["-demo", "prepare"]
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
-        let settings = app.buttons["Configuración"]
-        assertResponsive(settings, "El botón de ajustes debe estar")
-
-        settings.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.12)).tap()
-
-        assertResponsive(app.buttons["Listo"], "Tocar la orilla del engrane debe abrir Configuración")
-        XCTAssertFalse(app.buttons["Iniciar viaje"].exists, "No debe haber puesto un pin")
+        assertResponsive(app.buttons["Iniciar viaje"], "La hoja del viaje")
+        app.buttons["Cancelar"].tap()
+        XCTAssertTrue(app.buttons["Cancelar"].waitForNonExistence(timeout: 4), "La hoja se cierra")
+        assertResponsive(searchField, "Vuelve a Inicio")
     }
 
     /// Apple exige que el enlace "Legal" de su mapa se pueda tocar; el aviso de
-    /// privacidad y los términos deben abrirse desde Configuración.
+    /// privacidad y los términos deben abrirse desde Ajustes.
     @MainActor
     func testLegalIsReachable() {
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
-        assertResponsive(searchField, "Mapa listo")
-        let legal = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Legal'")).firstMatch
-        XCTAssertTrue(legal.waitForExistence(timeout: 6), "El mapa lleva el enlace Legal")
-        XCTAssertLessThan(legal.frame.maxY, searchField.frame.minY - 20, "La hoja no debe tapar el enlace Legal")
+        assertResponsive(mapTab, "Pestañas listas")
+        mapTab.tap()
+        XCTAssertTrue(legalLink.waitForExistence(timeout: 10), "El mapa lleva el enlace Legal")
+        XCTAssertLessThan(legalLink.frame.maxY, mapTab.frame.minY, "La barra no debe tapar el enlace Legal")
         // Abre los avisos de Apple en Safari, sin elegir un destino por detrás.
-        legal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        legalLink.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 6), "Legal debe abrir los avisos de Apple")
         app.activate()
-        assertResponsive(searchField, "Al volver, el mapa sigue igual")
+        assertResponsive(mapTab, "Al volver, el mapa sigue igual")
         XCTAssertFalse(app.buttons["Iniciar viaje"].exists, "Tocar Legal no debe elegir un destino")
 
-        app.buttons["Configuración"].tap()
+        settingsTab.tap()
+        let help = app.buttons["Ayuda y legal"]
+        scroll(to: help)
+        help.tap()
         for title in ["Aviso de privacidad", "Términos de uso"] {
             let row = app.buttons[title]
-            for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+            assertResponsive(row, "Debe estar \(title)")
             row.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 3), "Debe abrir \(title)")
             app.navigationBars[title].buttons.firstMatch.tap()
@@ -269,37 +286,36 @@ final class BusNapFlowUITests: XCTestCase {
         app.launchArguments += ["-busnap.map.alwaysOffline", "YES"]
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
-        assertResponsive(searchField, "Mapa listo")
-        XCTAssertTrue(app.staticTexts["© OpenStreetMap"].exists, "El mapa incluido lleva su crédito")
+        assertResponsive(mapTab, "Pestañas listas")
+        mapTab.tap()
+        XCTAssertTrue(app.staticTexts["© OpenStreetMap"].waitForExistence(timeout: 5), "El mapa incluido lleva su crédito")
         assertResponsive(app.buttons["Mi ubicación"], "Botón de ubicación del mapa incluido")
         app.buttons["Mi ubicación"].tap()
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
-        assertResponsive(app.buttons["Iniciar viaje"], "Tocar el mapa debe abrir la configuración del viaje")
+        assertResponsive(app.buttons["Iniciar viaje"], "Tocar el mapa debe abrir la hoja del viaje")
     }
 
-    /// Editar → Borrar → Deshacer en "Mis viajes", con tres viajes guardados.
+    /// Deslizar → Borrar → Deshacer en "Mis lugares", con tres lugares guardados.
     @MainActor
-    func testDeleteSavedTripAndUndo() {
+    func testDeleteSavedPlaceAndUndo() {
         // Sin historial: con viajes de otras pruebas, Trabajo saldría como "¿Vas a Trabajo?".
         // Sin guardados: si una corrida se cortó entre Borrar y Deshacer, faltaría Trabajo.
         app.launchArguments += ["-demo", "home", "-busnap.trip.history", "", "-com.busnap.app.preferences.favorites", ""]
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
-        assertResponsive(searchField, "Mapa listo")
-        app.swipeUp()
+        let place = app.buttons["Trabajo"]
+        assertResponsive(place, "Trabajo está en Mis lugares")
+        assertResponsive(app.buttons["Editar"], "Mis lugares debe tener Editar")
 
-        assertResponsive(app.buttons["Editar"], "Mis viajes debe tener Editar")
-        app.buttons["Editar"].tap()
-        assertResponsive(app.buttons["Borrar Trabajo"], "Cada viaje debe tener su botón Borrar")
-        app.buttons["Borrar Trabajo"].tap()
+        place.swipeLeft()
+        let delete = app.buttons["Eliminar"]
+        assertResponsive(delete, "Deslizar muestra Eliminar, en español")
+        delete.tap()
 
         XCTAssertTrue(app.staticTexts["Borraste Trabajo"].waitForExistence(timeout: 3), "Debe avisar qué se borró")
-        XCTAssertFalse(app.buttons["Borrar Trabajo"].exists, "Trabajo ya no debe estar en la lista")
-
+        XCTAssertFalse(place.exists, "Trabajo ya no debe estar en la lista")
         app.buttons["Deshacer"].tap()
-        assertResponsive(app.buttons["Borrar Trabajo"], "Deshacer debe devolver Trabajo")
-        app.buttons["Listo"].tap()
-        XCTAssertTrue(app.staticTexts["Trabajo"].waitForExistence(timeout: 3), "Trabajo vuelve a Mis viajes")
+        assertResponsive(place, "Deshacer debe devolver Trabajo")
     }
 }

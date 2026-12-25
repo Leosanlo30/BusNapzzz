@@ -13,14 +13,14 @@
 //  `-demo habitual` muestra Casa como viaje habitual; `-demo search` busca "64" (B5).
 //  `-demo guide` muestra la guía rápida (B6).
 //  `-demo missed` muestra "Te pasaste" (B18); `-demo milestone`, una llegada con hito (B10).
-//  `-demo settings` abre Ajustes con 5 h 12 min de viaje (B10).
+//  `-demo empty` muestra Inicio la primera vez, sin nada guardado.
 //  `-demo setup` guarda solo Casa, usada a esta hora: "¿Vas a Casa?" (B13) y 1 de 3 (B9).
 //  `-demo widgettip` muestra cómo poner el widget (B21).
 //  `-demo ride` inicia "Simular viaje": la ruta real de San Juan a Paseo de Montejo.
-//  `-demo loading` muestra la pantalla de carga; las demás demos se la saltan.
+//  `-demo map` abre la pestaña Mapa; `-demo settings`, Ajustes; `-demo save`, guardar un lugar.
 //  `-demo prepare` elige Casa y deja lista la pantalla para iniciar el viaje.
 //  `-busnap.map.alwaysOffline YES` abre con el mapa sin conexión, con cualquier demo.
-//  `-demo edit` muestra "Mis viajes" en modo Editar; `-demo deleted`, además, borra Trabajo.
+//  `-demo edit` muestra "Mis lugares" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
 
 #if DEBUG
@@ -36,6 +36,7 @@ enum DemoLaunch {
     static func apply(to viewModel: MapDashboardViewModel) async {
         if mode == "home" { seedFavorites(viewModel); return }
         if mode == "habitual" {
+            viewModel.settings.calmMinutes = 312
             // Casa con 3 viajes esta semana: aparece como viaje habitual (B5).
             let casa = Destination(name: "Casa", latitude: 21.035199, longitude: -89.654278)
             let history = UserDefaultsTripHistory()
@@ -58,8 +59,6 @@ enum DemoLaunch {
                 viewModel.saveFavorite(icon: "house.fill")
                 viewModel.clearDestination()
             }
-            try? await Task.sleep(for: .seconds(1))
-            viewModel.selectedDetent = .large
             return
         }
         if mode == "route" {
@@ -84,14 +83,11 @@ enum DemoLaunch {
                 for day in [1.0, 2, 4] { history.recordStart(.now.addingTimeInterval(-day * 86_400), for: casa) }
             }
             viewModel.settings.widgetTipDone = false
-            try? await Task.sleep(for: .seconds(1))
-            viewModel.selectedDetent = .large
             return
         }
         if mode == "edit" || mode == "deleted" {
             seedFavorites(viewModel)
             try? await Task.sleep(for: .seconds(1))
-            viewModel.selectedDetent = .large
             viewModel.isEditingFavorites = true
             if mode == "deleted", let trabajo = viewModel.savedFavorites.first(where: { $0.name == "Trabajo" }) {
                 try? await Task.sleep(for: .seconds(1))
@@ -103,6 +99,10 @@ enum DemoLaunch {
             seedFavorites(viewModel)
             try? await Task.sleep(for: .seconds(1.5))
             if let casa = viewModel.savedFavorites.first(where: { $0.name == "Casa" }) { viewModel.selectFavorite(casa) }
+            return
+        }
+        if mode == "save" {
+            viewModel.updateDestination(Destination(name: "Walmart Paseo de Montejo", latitude: 20.985623, longitude: -89.616544))
             return
         }
         if mode == "search" {

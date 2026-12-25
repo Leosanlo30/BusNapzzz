@@ -35,7 +35,7 @@ struct TripView: View {
 
     var body: some View {
         screen
-        // Siempre va sobre satélite oscurecido, también con el tema Claro.
+        // Siempre de noche, también con el iPhone en claro.
         .environment(\.colorScheme, .dark)
         .sensoryFeedback(.start, trigger: startHaptic)
         // B3: un toque leve cuando el GPS te encuentra al empezar. Después,
@@ -96,7 +96,7 @@ struct TripView: View {
     /// Tiempos de A1 (`Design/animaciones/A1-cae-la-noche.mp4`): se dibuja el
     /// arco (0.25–0.8 s) y entran la distancia, la frase y la tira (0.45–0.8 s).
     /// La luna del video no pasó a la app: tapaba el autobús del mapa. El mapa se vuelve noche en
-    /// `MapDashboardView`. Con "Reducir movimiento", un fundido de 0.3 s.
+    /// `RootView`. Con "Reducir movimiento", un fundido de 0.3 s.
     private func playEntrance() {
         guard !entrance.started else { return }
         entrance.started = true
@@ -226,13 +226,17 @@ struct TripView: View {
                 .opacity(entrance.detailIn ? 1 : 0)
                 .offset(y: rise(entrance.detailIn, 8))
 
-            TripStrip(viewModel: viewModel)
-                .padding(.top, Space.xl)
-                .opacity(entrance.stripIn ? 1 : 0)
-                .offset(y: rise(entrance.stripIn, 20))
+            // Sin GPS estas horas ya no valen: el detalle dice cuándo suena el respaldo.
+            if !viewModel.isGPSLost {
+                TripFacts(viewModel: viewModel)
+                    .padding(.top, Space.xl)
+                    .opacity(entrance.stripIn ? 1 : 0)
+                    .offset(y: rise(entrance.stripIn, 20))
+            }
         }
     }
 
+    /// Lo que falta: en paradas si se sabe con certeza; si no, en distancia.
     private var distance: some View {
         VStack(spacing: -2) {
             Text(figure.value)
@@ -244,14 +248,7 @@ struct TripView: View {
             Text(figure.unit)
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.85))
-            // B11: en el camión se piensa en paradas, no en metros.
-            if let stops = viewModel.stopsAheadLine {
-                Text(stops)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.moonlight)
-                    .contentTransition(.numericText())
-                    .padding(.top, Space.s)
-            }
+                .multilineTextAlignment(.center)
         }
         .opacity(entrance.figureIn ? 1 : 0)
         .scaleEffect(entrance.figureIn || reduceMotion ? 1 : 0.92)
@@ -276,18 +273,17 @@ struct TripView: View {
     private var liveMapCard: some View {
         VStack(spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.m) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("\(figure.value) \(figure.unit)")
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    Text(figure.value)
                         .font(.largeTitle.weight(.bold).width(.condensed))
                         .monospacedDigit()
-                    Spacer()
-                    Text(destinationName)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(figure.unit)
+                        .font(.headline)
                 }
-                TripStrip(viewModel: viewModel, hasBackground: false)
+                .accessibilityElement(children: .combine)
+                TripFacts(viewModel: viewModel)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Space.l)
             .nightGlass(in: .rect(cornerRadius: Radius.floating))
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
@@ -336,106 +332,76 @@ struct TripView: View {
         viewModel.selectedDestination?.name ?? "tu parada"
     }
 
-    /// "2.4 km" separado en número y unidad.
+    /// "4" y "paradas para bajar", o "2.4" y "km".
     private var figure: (value: String, unit: String) {
+        if viewModel.isStopCountExact, let count = viewModel.stopsAhead?.count, count > 0 {
+            let changes = viewModel.currentLegIndex.map { $0 + 1 < viewModel.selectedJourney?.legs.count ?? 0 } ?? false
+            return ("\(count)", (count == 1 ? "parada para " : "paradas para ") + (changes ? "cambiar" : "bajar"))
+        }
         guard let distance = viewModel.distanceToStop ?? viewModel.routeDistance else { return ("···", "ubicando") }
         let parts = viewModel.settings.formattedDistance(distance).split(whereSeparator: \.isWhitespace)
-        return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " "))
+        return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " ") + " a tu parada")
     }
 
+    /// Qué hacer ahora, en una frase.
     private var headline: String {
-        if viewModel.isGPSLost { return "Perdí el GPS" }
-        return viewModel.isApproachingStop ? "Ya falta muy poco" : "Todo va bien, duerme"
+        switch viewModel.tripPhase {
+        case .gpsLost: "Perdí el GPS"
+        case .walk: "Camina a tu parada"
+        case .wait(let route): "Espera la \(route)"
+        case .near: "Ya falta muy poco"
+        case .ride: "Ya puedes dormir"
+        }
     }
 
     private var detail: String {
-        if viewModel.isGPSLost {
-            return TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
+        switch viewModel.tripPhase {
+        case .gpsLost: TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
+        case .walk(let stop, let route): "Toma la \(route) en \(stop)"
+        case .wait, .near, .ride: "Te bajas en \(destinationName)"
         }
-        guard viewModel.settings.travelMode == .transit, let journey = viewModel.selectedJourney else {
-            return "Rumbo a \(destinationName)"
-        }
-        // "En la R105, luego la R907, rumbo a Paseo 60"; ya en la R907, solo esa.
-        let routes = journey.legs.dropFirst(viewModel.transfersDone).map { "la \($0.route.name)" }
-        return "En \(routes.joined(separator: ", luego ")), rumbo a \(destinationName)"
     }
 }
 
-// MARK: - Trip Strip
+// MARK: - Las dos horas
 
-/// Avance del viaje: salida, autobús, alarma y llegada.
-private struct TripStrip: View {
+/// A qué hora te despierto y a qué hora llegas. El sol es solo para la alarma.
+private struct TripFacts: View {
     let viewModel: MapDashboardViewModel
-    var hasBackground = true
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(spacing: 10) {
-            GeometryReader { proxy in
-                let width = proxy.size.width
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.22)).frame(height: 8)
-                    Capsule().fill(Color.dusk).frame(width: max(8, width * viewModel.tripProgress), height: 8)
-                    // B11: una marca por cada parada que falta.
-                    ForEach(Array((viewModel.stopsAhead ?? []).enumerated()), id: \.offset) { _, fraction in
-                        Capsule()
-                            .fill(.white.opacity(0.6))
-                            .frame(width: 3, height: 12)
-                            .offset(x: position(viewModel.tripProgress + (1 - viewModel.tripProgress) * fraction,
-                                                in: width) + 13.5)
-                    }
-                    marker("bell.fill", foreground: .night, background: .sunrise)
-                        .offset(x: position(viewModel.alarmProgressMark, in: width))
-                    marker(vehicle.symbol, foreground: .night, background: .moonlight,
-                           rotation: vehicle == .walker ? 90 : 0)
-                        .offset(x: position(viewModel.tripProgress, in: width))
-                }
-                .frame(maxHeight: .infinity)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.l))
+        layout {
+            fact("Te despierto", viewModel.estimatedAlarm.map(time) ?? viewModel.alarmLeadShort,
+                 icon: "bell.fill", tint: .sunrise)
+            if let arrival = viewModel.estimatedArrival {
+                fact("Llegas", time(arrival), icon: "flag.fill", tint: .white)
             }
-            .frame(height: 30)
-
-            HStack {
-                // Solo las horas: la campana y la bandera ya dicen qué es cada una.
-                Label(alarmText, systemImage: "bell.fill")
-                    .accessibilityLabel(viewModel.estimatedAlarm.map { "Te despierto a las \(time($0))" } ?? alarmText)
-                Spacer()
-                if let arrival = viewModel.estimatedArrival {
-                    Label(time(arrival), systemImage: "flag.fill")
-                        .accessibilityLabel("Llegas a las \(time(arrival))")
-                }
-            }
-            .font(.footnote.weight(.medium))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
         }
-        .padding(hasBackground ? 16 : 0)
-        .background(.black.opacity(hasBackground ? 0.45 : 0), in: RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
+        .frame(maxWidth: .infinity)
+    }
+
+    private func fact(_ title: String, _ value: String, icon: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(title, systemImage: icon)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.8))
+            Text(value)
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .contentTransition(.numericText())
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-
-    private func position(_ progress: Double, in width: CGFloat) -> CGFloat {
-        (width - 30) * progress
-    }
-
-    private var vehicle: VehicleKind { VehicleKind(viewModel.settings.travelMode) }
-
-    /// "10:03 p.m."; sin estimación todavía, cuántos minutos antes.
-    private var alarmText: String {
-        guard let alarm = viewModel.estimatedAlarm else { return viewModel.alarmLeadShort }
-        return time(alarm)
     }
 
     private func time(_ date: Date) -> String {
         date.formatted(date: .omitted, time: .shortened)
-    }
-
-    private func marker(_ icon: String, foreground: Color, background: Color, rotation: Double = 0) -> some View {
-        Image(systemName: icon)
-            .font(.caption.weight(.bold))
-            .rotationEffect(.degrees(rotation))
-            .foregroundStyle(foreground)
-            .fixedGlyph()
-            .frame(width: 30, height: 30)
-            .background(background, in: Circle())
     }
 }
 
@@ -490,7 +456,7 @@ struct ArcGauge<Content: View>: View {
 /// Deslizar evita apagar la alarma medio dormido. Se arrastra desde cualquier
 /// parte del riel, con el mismo recorrido, y avisa cuando ya se puede soltar. Con VoiceOver es un botón normal.
 struct SlideToStop: View {
-    var title = "Desliza para detener"
+    var title = "Ya desperté"
     let action: () -> Void
 
     @State private var offset: CGFloat = 0
@@ -537,6 +503,8 @@ struct SlideToStop: View {
                         }
                     }
             )
+            // Quien lo toca como botón ve la perilla avanzar y volver: se desliza.
+            .onTapGesture { nudge() }
             .sensoryFeedback(trigger: isArmed) { _, armed in armed ? .impact(weight: .medium) : nil }
         }
         .frame(height: knob + 14)
@@ -547,6 +515,16 @@ struct SlideToStop: View {
         .accessibilityLabel("Detener alarma: ya desperté")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, action)
+    }
+
+    private func nudge() {
+        guard offset == 0 else { return }
+        withAnimation(.busnapSnap) { offset = 56 }
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard offset == 56 else { return }
+            withAnimation(.busnapSnap) { offset = 0 }
+        }
     }
 }
 

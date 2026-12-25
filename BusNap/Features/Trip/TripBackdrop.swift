@@ -89,7 +89,7 @@ struct TripBackdrop: View {
     }
 
     private var isCartoon: Bool { style == .cartoon }
-    private var night: Color { isCartoon ? .ink : .black }
+    private var night: Color { isCartoon ? .ink : .night }
 
     @ViewBuilder
     private func marker(angle: Double?, pitch: Double) -> some View {
@@ -219,7 +219,7 @@ struct TripBackdrop: View {
                 (isCartoon ? UIColor(Color.ink) : .white).setStroke()
                 line.lineWidth = isCartoon ? 15 : 10
                 line.stroke()
-                UIColor(isCartoon ? Color.cartoonRed : .dusk).setStroke()
+                UIColor(isCartoon ? Color.cartoonRed : .moonlight).setStroke()
                 line.lineWidth = isCartoon ? 8 : 6
                 line.stroke()
             }

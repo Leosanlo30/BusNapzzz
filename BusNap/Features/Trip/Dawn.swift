@@ -187,7 +187,7 @@ final class DawnStreetView: UIView {
         guard startedAt == nil, !isArriving, window != nil else { return }
         startedAt = CACurrentMediaTime()
         guard !isStill else { return }
-        street.drive(from: LoadingDrive.start)
+        street.drive(from: StreetDrive.start)
         if enters { street.enter(duration: 1.85) }
     }
 
@@ -199,7 +199,7 @@ final class DawnStreetView: UIView {
             return
         }
         let elapsed = CACurrentMediaTime() - startedAt
-        let stop = LoadingDrive.arrival(from: LoadingDrive.start + LoadingDrive.speed * elapsed)
+        let stop = StreetDrive.arrival(from: StreetDrive.start + StreetDrive.speed * elapsed)
         street.brake(stop)
         stopping = Task { [weak self] in
             try? await Task.sleep(for: .seconds(stop.duration))

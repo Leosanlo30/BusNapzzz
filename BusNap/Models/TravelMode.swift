@@ -22,10 +22,11 @@ enum TravelMode: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    var shortLabel: String {
+    /// "Voy en…"
+    var spokenLabel: String {
         switch self {
         case .automobile: "Coche"
-        case .transit: "Transporte"
+        case .transit: "Camión"
         case .walking: "A pie"
         }
     }

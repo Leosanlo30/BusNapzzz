@@ -224,7 +224,7 @@ struct WakeHero: View {
     }
 
     private var slider: some View {
-        SlideToStop(title: "Desliza: ya desperté") {
+        SlideToStop {
             if isMissed {
                 viewModel.dismissMissedStop()
             } else {

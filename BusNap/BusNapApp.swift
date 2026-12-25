@@ -24,9 +24,7 @@ struct BusNapApp: App {
     var body: some Scene {
         WindowGroup {
             root
-                .environment(ThemeManager.shared)
                 .tint(.link)
-                .task { ThemeManager.shared.activate() }
                 .onChange(of: viewModel.savedFavorites) {
                     BusNapShortcuts.updateAppShortcutParameters()
                     SharedTrips.save(viewModel.sharedFavorites)
@@ -76,15 +74,12 @@ struct BusNapApp: App {
             NavigationStack { CreditsView() }
         } else if DemoLaunch.mode == "widgets" {
             WidgetGallery()
-        } else if DemoLaunch.mode == "settings" {
-            SettingsView(viewModel: viewModel)
-                .onAppear { viewModel.settings.calmMinutes = 312 }
         } else {
-            MapDashboardView(viewModel: viewModel)
+            RootView(viewModel: viewModel)
                 .task { await DemoLaunch.apply(to: viewModel) }
         }
         #else
-        MapDashboardView(viewModel: viewModel)
+        RootView(viewModel: viewModel)
         #endif
     }
 }

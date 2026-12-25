@@ -1,252 +1,59 @@
-import SwiftUI
-import StoreKit
-import MapKit
+//
+//  MapTab.swift
+//  BusNap
+//
+//  El mapa, entero. Sirve para una cosa: tocar el punto donde te bajas.
+//
+
 import CoreLocation
+import MapKit
+import SwiftUI
 
-/// Root dashboard. The Map layer and the bottom sheet are deliberately
-/// separated: `MapCanvas` only receives plain map values, so sheet state
-/// transitions (Initial → Configuring → Active) never redraw the Map.
-@MainActor
-struct MapDashboardView: View {
+struct MapTab: View {
+    let viewModel: MapDashboardViewModel
+    let usesOfflineMap: Bool
 
-    @Bindable var viewModel: MapDashboardViewModel
-    @Environment(ThemeManager.self) private var theme
-    @Environment(\.requestReview) private var requestReview
-    /// B6: la guía rápida tapa todo la primera vez; la hoja espera a que termine.
-    @State private var showsGuide: Bool
-    /// Pantalla de carga: solo la primera vez, antes de la guía.
-    @State private var showsLoading: Bool
-    /// El mapa ya dio su primera región: la pantalla de carga puede terminar.
-    @State private var isMapReady = false
-    @State private var canStartGuide: Bool
-    /// El mapa de Mérida incluido en la app, en lugar del de Apple.
-    @State private var usesOfflineMap: Bool
+    @Namespace private var mapScope
     /// Cada toque en el botón de ubicación del mapa incluido lo centra en ti.
     @State private var recenter = 0
 
-    init(viewModel: MapDashboardViewModel) {
-        self.viewModel = viewModel
-        var shows = StartGuide.shouldShow(viewModel.settings)
-        var demoMode: String?
-        #if DEBUG
-        demoMode = DemoLaunch.mode
-        if let demoMode { shows = demoMode == "guide" }
-        #endif
-        _showsGuide = State(initialValue: shows)
-        let loads = LoadingDrive.shouldShow(isFirstTime: shows, isTripActive: viewModel.isTripActive, demoMode: demoMode)
-        _showsLoading = State(initialValue: loads)
-        _canStartGuide = State(initialValue: !loads)
-        _usesOfflineMap = State(initialValue: Self.wantsOfflineMap(viewModel))
-    }
-    @Namespace private var mapScope
-
-    /// El usuario pidió ver el mapa vivo durante el viaje.
-    @State private var showsLiveMap = false
-
-    /// Durante el viaje el mapa vivo se retira por completo y deja de gastar GPU.
-    private var isResting: Bool {
-        viewModel.showsWakeScreen || (viewModel.isTripActive && !showsLiveMap)
-    }
-
-    private static func wantsOfflineMap(_ viewModel: MapDashboardViewModel) -> Bool {
-        let place = viewModel.userCoordinate ?? viewModel.mapVisibleRegion?.center
-        return OfflineMapPolicy.shouldUse(isOffline: viewModel.isOffline,
-                                          always: viewModel.settings.alwaysUsesOfflineMap,
-                                          isInsideMerida: place.map(OfflineMap.covers) ?? true)
-    }
-
-    /// Sin internet el cambio es inmediato; de regreso se espera a que la señal aguante.
-    private func chooseMap(wantsOffline: Bool) async {
-        if !wantsOffline, usesOfflineMap {
-            try? await Task.sleep(for: OfflineMapPolicy.steadyConnection)
-            guard !Task.isCancelled else { return }
-        }
-        usesOfflineMap = wantsOffline
-    }
-
-    /// "Cae la noche": el mapa vivo se funde con la noche del viaje en 0.5 s.
-    private var nightfall: AnyTransition {
-        .opacity.animation(.easeInOut(duration: 0.5))
-    }
-
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            if isResting {
-                TripBackdrop(destination: viewModel.selectedDestination,
-                             routePath: viewModel.routePath,
-                             userCoordinate: viewModel.userCoordinate,
-                             style: viewModel.settings.mapStyle,
-                             hasArrived: viewModel.showsWakeScreen,
-                             usesOfflineMap: usesOfflineMap,
-                             vehicle: VehicleKind(viewModel.settings.travelMode))
-                    .transition(nightfall)
-            } else {
-                liveMap
-                    .transition(nightfall)
+        GeometryReader { proxy in
+            LiveMap(viewModel: viewModel, usesOfflineMap: usesOfflineMap,
+                    coveredHeight: proxy.safeAreaInsets.bottom, scope: mapScope, recenter: recenter)
+        }
+        .overlay(alignment: .top) {
+            HStack(alignment: .top, spacing: Space.m) {
+                hint
+                Spacer(minLength: 0)
+                controls
             }
-
-            if viewModel.showSheet {
-                mapControls
-            } else {
-                TripView(viewModel: viewModel, showsLiveMap: $showsLiveMap)
-            }
+            .padding(.horizontal, Space.m)
+            .padding(.top, Space.s)
         }
         .mapScope(mapScope)
-        .overlay {
-            // Espera a la pantalla de carga: si no, su ejemplo correría tapado.
-            if showsGuide, canStartGuide {
-                StartGuideView(settings: viewModel.settings) {
-                    withAnimation(.easeInOut(duration: 0.3)) { showsGuide = false }
-                    // Los permisos se piden después de la guía, no encima de ella.
-                    viewModel.onAppear()
-                }
-                .transition(.asymmetric(insertion: .identity, removal: .opacity))
-            }
-        }
-        // El mapa carga debajo; VoiceOver no lo lee hasta que se ve.
-        .accessibilityHidden(showsLoading)
-        .overlay {
-            if showsLoading {
-                LoadingView(isReady: isMapReady, onFinish: finishLoading)
-                    .transition(.opacity)
-            }
-        }
-        // Un viaje que empieza desde Siri o el widget no espera a la animación.
-        .onChange(of: viewModel.isTripActive) { _, isActive in
-            if isActive, showsLoading { finishLoading() }
-        }
-        .onAppear { if !showsGuide, !showsLoading { viewModel.onAppear() } }
-        .task(id: Self.wantsOfflineMap(viewModel)) { await chooseMap(wantsOffline: Self.wantsOfflineMap(viewModel)) }
-        .onChange(of: viewModel.wantsReview) { _, wants in
-            guard wants else { return }
-            Task {
-                // Que primero termine de cerrarse la llegada.
-                try? await Task.sleep(for: .seconds(1))
-                requestReview()
-                viewModel.reviewRequested()
-            }
-        }
-        .onChange(of: viewModel.isTripActive) { _, isActive in
-            if !isActive { showsLiveMap = false }
-        }
-        .sheet(isPresented: .init(get: { viewModel.showSheet && !showsGuide && !showsLoading }, set: { _ in })) {
-            BottomSheetContent(viewModel: viewModel)
-                .presentationDetents(
-                    viewModel.currentDetents,
-                    selection: $viewModel.selectedDetent
-                )
-                .presentationDragIndicator(.visible)
-                .interactiveDismissDisabled(true)
-                .presentationBackgroundInteraction(.enabled(upThrough: .large))
-        }
     }
 
-    private func finishLoading() {
-        guard showsLoading else { return }
-        canStartGuide = true
-        withAnimation(.easeInOut(duration: 0.4)) { showsLoading = false }
-        // Los permisos se piden cuando ya se ve el mapa, o después de la guía.
-        if !showsGuide { viewModel.onAppear() }
-    }
-
+    /// Sin esto, nada en un mapa vacío dice qué se hace aquí.
     @ViewBuilder
-    private var liveMap: some View {
-        if usesOfflineMap {
-            offlineMap
+    private var hint: some View {
+        if viewModel.isOffline {
+            NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
+                         message: "Toca donde te bajas. La alarma funciona igual.", surface: .map)
         } else {
-            appleMap
+            Label("Toca donde te bajas", systemImage: "hand.tap.fill")
+                .font(.headline)
+                .padding(.horizontal, Space.l)
+                .frame(minHeight: 44)
+                .glassSurface(cornerRadius: 22)
         }
     }
 
-    private var offlineMap: some View {
-        OfflineMapView(
-            destination: viewModel.selectedDestination,
-            alarmRadius: viewModel.alarmRadius,
-            routePath: viewModel.routePath,
-            isTripActive: viewModel.isTripActive,
-            vehicle: VehicleKind(viewModel.settings.travelMode),
-            simulatedUser: viewModel.simulatedUserCoordinate,
-            followsUser: viewModel.settings.followsUserDuringTrip,
-            showsStops: viewModel.settings.showsTransitStops,
-            startRegion: viewModel.mapVisibleRegion,
-            recenter: recenter,
-            onTap: { viewModel.handleMapTap(at: $0) },
-            onRegionChange: mapMoved
-        )
-        .ignoresSafeArea()
-        // La licencia de OpenStreetMap pide el crédito sobre el mapa.
-        .overlay(alignment: .topLeading) {
-            Text("© OpenStreetMap")
-                .font(.caption2)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .padding(.leading, 12)
-                .padding(.top, 8)
-        }
-    }
-
-    private func mapMoved(_ region: MKCoordinateRegion) {
-        viewModel.updateVisibleRegion(region)
-        if !isMapReady { isMapReady = true }
-    }
-
-    private var appleMap: some View {
-        ZStack {
-            MapCanvas(
-                mapScope: mapScope,
-                destination: viewModel.selectedDestination,
-                alarmRadius: viewModel.alarmRadius,
-                routePath: viewModel.routePath,
-                journey: viewModel.settings.travelMode == .transit ? viewModel.selectedJourney : nil,
-                isTripActive: viewModel.isTripActive,
-                vehicle: VehicleKind(viewModel.settings.travelMode),
-                simulatedUser: viewModel.simulatedUserCoordinate,
-                followsUser: viewModel.settings.followsUserDuringTrip,
-                appearance: MapAppearance(settings: viewModel.settings),
-                startRegion: viewModel.mapVisibleRegion,
-                coveredHeight: coveredHeight,
-                onTap: { viewModel.handleMapTap(at: $0) },
-                onRegionChange: mapMoved
-            )
-            .ignoresSafeArea()
-
-            if viewModel.settings.mapStyle.isImagery {
-                DuskOverlay()
-            } else if viewModel.settings.mapStyle == .cartoon {
-                // La barra de estado es blanca y este mapa es claro.
-                LinearGradient(colors: [.ink.opacity(0.75), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.16))
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-            }
-        }
-    }
-
-    /// Lo que tapa la hoja, o la tarjeta del viaje. Apple exige que su logo y el
-    /// enlace "Legal" del mapa se vean: el mapa los sube hasta la parte libre.
-    private var coveredHeight: CGFloat {
-        guard viewModel.showSheet else { return 280 }
-        let fraction = viewModel.selectedDetent == MapDashboardViewModel.compactDetent ? 0.42 : 0.74
-        return UIScreen.main.bounds.height * fraction
-    }
-
-    private var mapControls: some View {
-        VStack(alignment: .trailing, spacing: 12) {
-            if viewModel.isOffline {
-                offlineBanner
-                    .zIndex(1)
-            }
-
-            // Columna única de controles, como en Apple Maps: los botones
-            // nativos del mapa se enlazan a través de `mapScope`.
-            VStack(spacing: 0) {
-                floatingSettingsButton
-                Divider().frame(width: 28)
-                MapStyleMenu(settings: viewModel.settings)
-            }
-            .glassSurface(cornerRadius: 22)
-
+    /// Una sola columna, como en Mapas de Apple.
+    private var controls: some View {
+        VStack(spacing: Space.m) {
+            MapStyleMenu(settings: viewModel.settings)
+                .glassSurface(cornerRadius: 22)
             if usesOfflineMap {
                 // Los botones nativos solo mandan en el mapa de Apple.
                 Button { recenter += 1 } label: {
@@ -260,39 +67,107 @@ struct MapDashboardView: View {
                 .glassSurface(cornerRadius: 22)
                 .accessibilityLabel("Mi ubicación")
             } else {
-                VStack(spacing: 10) {
+                Group {
                     MapUserLocationButton(scope: mapScope)
-                    MapPitchToggle(scope: mapScope)
                     MapCompass(scope: mapScope)
                 }
                 .buttonBorderShape(.circle)
             }
         }
-        .padding(.top, 8)
-        .padding(.trailing, 12)
-        .animation(.busnapSpring, value: viewModel.isOffline)
+    }
+}
+
+// MARK: - Mapa vivo
+
+/// El mapa de Apple o el incluido en la app, con tu destino. Lo usan la pestaña
+/// Mapa y el viaje.
+struct LiveMap: View {
+    let viewModel: MapDashboardViewModel
+    let usesOfflineMap: Bool
+    /// Lo que tapa la barra o la tarjeta del viaje. Apple exige que su logo y el
+    /// enlace "Legal" se vean: el mapa los sube hasta la parte libre.
+    let coveredHeight: CGFloat
+    var scope: Namespace.ID?
+    var recenter = 0
+
+    @Namespace private var ownScope
+
+    var body: some View {
+        if usesOfflineMap { offline } else { apple }
     }
 
-    private var floatingSettingsButton: some View {
-        Button {
-            viewModel.showSettings = true
-        } label: {
-            Image(systemName: "gearshape")
-                .font(.title3.weight(.medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.primary)
-                .fixedGlyph()
-                .frame(width: 44, height: 44)
+    private var offline: some View {
+        OfflineMapView(
+            destination: viewModel.selectedDestination,
+            alarmRadius: viewModel.alarmRadius,
+            routePath: viewModel.routePath,
+            isTripActive: viewModel.isTripActive,
+            vehicle: VehicleKind(viewModel.settings.travelMode),
+            simulatedUser: viewModel.simulatedUserCoordinate,
+            followsUser: viewModel.settings.followsUserDuringTrip,
+            showsStops: viewModel.settings.showsTransitStops,
+            startRegion: viewModel.mapVisibleRegion,
+            recenter: recenter,
+            onTap: { viewModel.handleMapTap(at: $0) },
+            onRegionChange: { viewModel.updateVisibleRegion($0) }
+        )
+        .ignoresSafeArea()
+        .overlay(alignment: .bottomLeading) {
+            OfflineMapCredit()
+                .padding(.leading, Space.m)
+                .padding(.bottom, viewModel.isTripActive ? coveredHeight : Space.s)
         }
-        .buttonStyle(.hapticLight)
-        .accessibilityLabel("Configuración")
     }
 
-    private var offlineBanner: some View {
-        NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
-                     message: "La alarma sigue activa. El tiempo estimado puede no actualizarse.",
-                     surface: .map)
-            .frame(maxWidth: 300)
+    private var apple: some View {
+        ZStack {
+            MapCanvas(
+                mapScope: scope ?? ownScope,
+                destination: viewModel.selectedDestination,
+                alarmRadius: viewModel.alarmRadius,
+                routePath: viewModel.routePath,
+                journey: viewModel.settings.travelMode == .transit ? viewModel.selectedJourney : nil,
+                isTripActive: viewModel.isTripActive,
+                vehicle: VehicleKind(viewModel.settings.travelMode),
+                simulatedUser: viewModel.simulatedUserCoordinate,
+                followsUser: viewModel.settings.followsUserDuringTrip,
+                appearance: MapAppearance(settings: viewModel.settings),
+                startRegion: viewModel.mapVisibleRegion,
+                coveredHeight: coveredHeight,
+                onTap: { viewModel.handleMapTap(at: $0) },
+                onRegionChange: { viewModel.updateVisibleRegion($0) }
+            )
+            .ignoresSafeArea()
+
+            if viewModel.settings.mapStyle.isImagery {
+                DuskOverlay()
+            } else if viewModel.settings.mapStyle == .cartoon {
+                // La barra de estado es blanca y este mapa es claro.
+                LinearGradient(colors: [.ink.opacity(0.75), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.16))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+/// La licencia de OpenStreetMap pide el crédito sobre el mapa.
+struct OfflineMapCredit: View {
+    var body: some View {
+        Text("© OpenStreetMap")
+            .font(.caption2)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
+extension Color {
+    /// `MapPolyline` no sigue el tema de la ventana: se le da el color ya resuelto.
+    static func mapAccent(_ scheme: ColorScheme) -> Color {
+        Color(uiColor: UIColor(Color.link).resolvedColor(
+            with: UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)))
     }
 }
 
@@ -376,7 +251,7 @@ struct MapAppearance: Equatable {
 // MARK: - Isolated Map Canvas
 //
 // Receives plain values + closures instead of the whole view model, so
-// sheet state, search text, detents, etc. never touch it.
+// search text and other screen state never touch it.
 
 @MainActor
 private struct MapCanvas: View {
@@ -416,10 +291,8 @@ private struct MapCanvas: View {
 
     private var accent: Color {
         if isCartoon { return .cartoonRed }
-        if appearance.style.isImagery { return .dusk }
-        // `MapPolyline` no sigue el tema de la ventana: se le da el color ya resuelto.
-        let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
-        return Color(uiColor: UIColor(Color.link).resolvedColor(with: UITraitCollection(userInterfaceStyle: style)))
+        if appearance.style.isImagery { return .moonlight }
+        return .mapAccent(colorScheme)
     }
 
     var body: some View {
@@ -545,7 +418,7 @@ private struct MapCanvas: View {
     /// Tocar "Legal" abre los avisos de Apple: no debe elegir también un destino.
     private func isOnLegalLink(_ position: CGPoint) -> Bool {
         let bottom = UIScreen.main.bounds.height - coveredHeight
-        return position.x < 110 && (bottom - 36...bottom).contains(position.y)
+        return position.x < 140 && (bottom - 36...bottom).contains(position.y)
     }
 
     /// Coordenada comparable para seguir al vehículo simulado.

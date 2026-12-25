@@ -8,7 +8,7 @@ BusNap te despierta antes de tu parada en Mérida, Yucatán.
 - En Ajustes de iOS → BusNap → Notificaciones, permite las notificaciones.
 - Sube el volumen y revisa que la alarma no esté en modo silencioso.
 - No cierres la app durante el viaje. Puedes bloquear la pantalla.
-- Pruébala antes en BusNap: Configuración → Probar alarma.
+- Pruébala antes en BusNap: Ajustes → Probar alarma.
 
 ## Falta una parada o está mal
 

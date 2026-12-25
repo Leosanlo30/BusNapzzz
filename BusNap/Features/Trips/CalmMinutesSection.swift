@@ -28,7 +28,7 @@ struct CalmMinutesSection: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         } header: {
-            Text("Tus viajes")
+            ListHeader("Viajes tranquilos")
         } footer: {
             Text("Suma los minutos de cada viaje en que BusNap te avisó. Nunca vuelve a cero.")
         }

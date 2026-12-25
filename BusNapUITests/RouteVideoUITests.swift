@@ -49,12 +49,6 @@ final class RouteVideoUITests: XCTestCase {
             sleep(2)
         }
 
-        // Avisar 1 parada antes de cada bajada.
-        let oneStop = app.buttons["1 parada antes de bajarte"]
-        if oneStop.waitForExistence(timeout: 3) {
-            oneStop.tap()
-            sleep(2)
-        }
         attach("0 qué ruta tomar y aviso por paradas")
 
         // 3. Iniciar el viaje.

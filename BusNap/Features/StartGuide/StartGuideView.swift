@@ -196,7 +196,7 @@ struct StartGuideView: View {
                 .foregroundStyle(.white.opacity(0.75))
             Spacer()
             if !triedSlide {
-                SlideToStop(title: "Desliza: ya desperté") {
+                SlideToStop {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.3) : .busnapSpring) { triedSlide = true }
                     complete(3)
                 }

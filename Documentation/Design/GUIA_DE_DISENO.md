@@ -1,0 +1,140 @@
+# Guía de diseño de BusNap
+
+Diciembre de 2026. Léela antes de cualquier cambio visual. Si un cambio la contradice, primero se corrige la guía y se dice por qué.
+
+**La prueba que manda:** si alguien con sueño, de pie y con una mano no entiende la pantalla en 2 segundos, la pantalla está mal. No se arregla con una explicación, se arregla quitando cosas.
+
+## 1. Qué es BusNap
+
+- **Trabajo central:** decirle dónde te bajas y que te despierte antes.
+- **Momento que nunca puede fallar:** que la alarma suene a tiempo. Ninguna mejora visual lo hace más lento ni menos claro.
+- **Modelo mental:** un despertador que suena por lugar, no por hora. Por eso la app se parece más a Reloj que a un mapa.
+- **Emoción:** calma durante el viaje, claridad al despertar.
+
+## 2. Principios de Apple y cómo se cumplen aquí
+
+Los ocho principios son los de [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles) (vigentes desde el 8 de junio de 2026).
+
+| Principio | Qué pide Apple | Regla en BusNap |
+|---|---|---|
+| Propósito | Enfocarse en lo que más importa | Cada pantalla lleva a poner la alarma, a dormir o a despertar |
+| Autonomía | No estorbar y perdonar errores | Iniciar, terminar y borrar se pueden deshacer |
+| Responsabilidad | Decir qué hace la app y por qué | El permiso "Siempre" se pide al iniciar un viaje, con su razón |
+| Familiaridad | Usar lo que la gente ya conoce | Listas, menús, pestañas, buscador y gestos del sistema |
+| Flexibilidad | Diseñar para todos | Letra grande, VoiceOver, claro y oscuro, reducir movimiento |
+| Sencillez | Solo lo necesario, con jerarquía | Un botón principal y una cifra protagonista por pantalla |
+| Oficio | Cuidar cada detalle | Se revisa con capturas, no solo con código |
+| Encanto | Emoción sin decorar de más | Un solo momento memorable: el amanecer de la alarma |
+
+## 3. Estructura
+
+Tres pestañas. La gente las ve, las lee y las alcanza con el pulgar.
+
+| Lugar | Pregunta que responde | Acción principal |
+|---|---|---|
+| **Inicio** | ¿A dónde voy? | Iniciar el viaje sugerido |
+| **Mapa** | ¿Dónde está mi parada? | Tocar el punto donde te bajas |
+| **Ajustes** | ¿Está todo listo para despertarme? | Revisar permisos y alarma |
+| Hoja **Preparar** | ¿Cómo llego y cuándo me despierta? | Iniciar viaje |
+| **Viaje** (pantalla completa) | ¿Qué hago ahora? | Ninguna: dormir |
+| **Alarma** (pantalla completa) | ¿Me bajo ya? | Deslizar |
+
+Reglas:
+
+- Desde un lugar guardado hasta la alarma puesta: **2 toques como máximo**, y 1 con el viaje sugerido, el widget o Siri.
+- La hoja Preparar es la misma, vengas de donde vengas. Se cierra con "Cancelar" o deslizando.
+- Nunca dos hojas encimadas ([Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets)). Guardar un lugar es una página dentro de la hoja.
+- La pestaña es para navegar, no para ejecutar acciones ([Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars)).
+- Una opción vive en un solo sitio. Lo que cambia por viaje va en Preparar; lo que casi nunca cambia, en Ajustes ([Settings](https://developer.apple.com/design/human-interface-guidelines/settings)).
+- La app abre directo. Sin pantalla de carga decorativa ([Launching](https://developer.apple.com/design/human-interface-guidelines/launching)).
+
+## 4. Paleta: del cenote al sol
+
+Agua quieta para descansar, sol para despertar. No es azul porque los camiones del Va y Ven lo son y BusNap es independiente. Los números de ruta llevan el color oficial de cada ruta, así que lo demás se queda neutro para no competir.
+
+| Nombre | Oscuro | Claro | Su único trabajo |
+|---|---|---|---|
+| **Agua** (`link`, `choice`, `safe`) | `#5FD4CF` | `#0A6B6E` | Se puede tocar, tu camino y "te sigo" |
+| **Sol** (`action`, `sunrise`) | `#FFC233` | `#FFC233` | Tu alarma: ponerla, la hora en que suena y cuando suena |
+| **Sol para texto** (`wake`) | `#FFC233` | `#8A5200` | La hora de la alarma escrita |
+| **Cenote** (`night`) | `#06191D` | `#06191D` | Fondo del viaje, tarjeta del viaje sugerido y texto sobre el sol |
+| **Coral** (`danger`) | `#FF8F7D` | `#B3261E` | Algo falla, se borra o se termina |
+| Apoyo (`muted`) | `#AEAEB2` | `#5B5B62` | Texto secundario |
+
+Fondos de Inicio, Ajustes y Preparar: los del sistema. El tema es el del iPhone; no hay selector propio ([Dark Mode](https://developer.apple.com/design/human-interface-guidelines/dark-mode) pide evitarlo).
+
+Reglas:
+
+- Un color, un significado ([Color](https://developer.apple.com/design/human-interface-guidelines/color)). Si algo amarillo no trata de la alarma, está mal.
+- El estado nunca depende solo del color: lleva ícono o texto.
+- Texto ≥ 4.5:1. Lo comprueba `PaletteTests`.
+- Los tokens viven en `Shared/Palette.swift`. No se escriben colores sueltos en las vistas.
+
+## 5. Estilo
+
+- **Letra:** SF Pro con los estilos del sistema (crecen con Dynamic Type). Solo la cifra del viaje usa tamaño propio, condensada, como letrero de camión.
+- **Espacios:** múltiplos de 4 (`Space`). Lo que va junto, cerca. Primero espacio, después cajas.
+- **Esquinas:** `Radius`; los botones son cápsulas.
+- **Botón principal:** `PrimaryButton`, 56 pt, abajo, de lado a lado, color sol. **Uno por pantalla.** Apple permite uno o dos ([Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)); aquí, uno.
+- **Todo lo que se toca:** 44 × 44 pt o más ([Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)).
+- **Vidrio (Liquid Glass):** solo en controles que flotan sobre el mapa. Nunca en el contenido ([Materials](https://developer.apple.com/design/human-interface-guidelines/materials)).
+- **Íconos:** SF Symbols, de un solo color. Los únicos con color propio son tus lugares: ese color lo eliges tú.
+- **Movimiento:** uno solo es protagonista, el amanecer. Con "Reducir movimiento", fundidos.
+- **Háptica:** leve al tocar, selección al elegir, éxito al llegar. Callada durante el viaje ([Playing haptics](https://developer.apple.com/design/human-interface-guidelines/playing-haptics)).
+
+## 6. Palabras
+
+- Español de Mérida, de tú: camión, parada, "¿Dónde te bajas?".
+- Los botones empiezan con verbo: "Iniciar viaje", "Guardar".
+- La alarma se apaga con "Ya desperté": lo que diría la persona, no la instrucción. Las flechas dicen que se desliza, y tocarlo mueve la perilla para enseñarlo.
+- Se dice lo que pasa, no cómo funciona: "Te despierto 2 paradas antes", no "radio de geocerca".
+- **No se dice "duerme" si todavía no te subes.** Primero camina, luego espera tu ruta, luego duerme.
+- Lo calculado se marca: "unos 32 min", "≈ 4 paradas".
+
+## 7. Qué se aprende de otras apps
+
+| App | Qué hace bien | Qué tomamos |
+|---|---|---|
+| [Transit 6.0](https://help.transitapp.com/article/546-transit-6-0-quick-start-guide) | Agrandó las salidas porque eran difíciles de leer | Una cifra enorme por pantalla |
+| [Transit GO](https://help.transitapp.com/article/549-how-to-use-go) | Cuenta 5, 4, 3… paradas y solo despierta el teléfono cuando toca actuar | Se cuenta en paradas, no en kilómetros |
+| [Citymapper GO](https://content.citymapper.com/news/517/go-your-personal-trip-assistant) | Un botón en cualquier ruta activa el aviso de bajada | Iniciar siempre está en el mismo lugar |
+| Mapas de Apple | Casa y Trabajo listos para agregar; pasos del viaje en orden | "Agregar Casa" y el recorrido por pasos |
+| Reloj de Apple | Una lista, un interruptor, cero explicación | La lista de lugares se edita y se borra igual |
+
+Mobbin pide un plan de paga, así que estas referencias salen de las páginas públicas y de las apps de Apple, no de su catálogo.
+
+## 8. Que se vuelva hábito, sin trucos
+
+"Adictiva" aquí es un hábito que la persona aprobaría si se lo explicaras.
+
+| Paso | En BusNap |
+|---|---|
+| **Disparador** | A tu hora de siempre, Inicio pregunta "¿Vas a Casa?"; widget y Siri |
+| **Acción** | Un toque |
+| **Recompensa** | Despertar a tiempo y ver cuánto viajaste sin vigilar la parada |
+| **Inversión** | Tus lugares y el aviso que la app aprende de "¿Te desperté a tiempo?" |
+
+Con qué se sostiene:
+
+- Bajar el esfuerzo funciona mejor que motivar (Fogg, 2009).
+- Más grande y más cerca es más rápido de tocar (Fitts, 1954); casi la mitad de la gente usa el teléfono con una mano (Hoober, 2013).
+- Menos opciones, decisión más rápida (Hick, 1952).
+- Se recuerda el momento más intenso y el final (Kahneman y otros, 1993): por eso se cuidan la alarma y la llegada.
+- Un vistazo de 2 segundos (criterio de NHTSA para conductores; aquí es una analogía).
+- Quien ve información de llegada siente la espera más corta ([Watkins y otros, 2011](https://ideas.repec.org/a/eee/transa/v45y2011i8p839-848.html)). Es con tiempo real, que BusNap no tiene.
+
+**No se hace:** rachas que se rompen, notificaciones para que vuelvas, cifras inventadas, esperas falsas, culpa, ni celebrar mientras suena la alarma.
+
+## 9. Lista antes de dar por bueno un cambio
+
+- [ ] ¿Se entiende en 2 segundos? ¿Qué recuerda alguien que la vio un instante?
+- [ ] ¿Hay un solo botón principal y una sola cifra o frase protagonista?
+- [ ] ¿Se puede quitar algo sin perder nada?
+- [ ] ¿Existe un componente del sistema para esto?
+- [ ] ¿El amarillo solo habla de la alarma?
+- [ ] ¿Se alcanza con el pulgar y mide 44 pt o más?
+- [ ] ¿Funciona en claro, en oscuro y con letra muy grande? ¿Algún título se corta?
+- [ ] ¿VoiceOver lo lee con sentido?
+- [ ] ¿Se puede deshacer?
+- [ ] ¿La alarma sigue igual de fiable? (pruebas en verde)
+- [ ] ¿Hay capturas en `Design/capturas/<fecha> <tema>/`?

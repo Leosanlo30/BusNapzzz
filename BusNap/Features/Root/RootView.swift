@@ -1,0 +1,153 @@
+//
+//  RootView.swift
+//  BusNap
+//
+//  La estructura de la app: tres pestañas para planear y una pantalla completa
+//  para el viaje. Qué se ve lo decide el estado del viaje, no la navegación.
+//
+
+import MapKit
+import StoreKit
+import SwiftUI
+
+struct RootView: View {
+    enum Tab: Hashable { case home, map, settings }
+
+    @Bindable var viewModel: MapDashboardViewModel
+    @Environment(\.requestReview) private var requestReview
+    @State private var tab: Tab
+    /// B6: la guía rápida tapa todo la primera vez; lo demás espera a que termine.
+    @State private var showsGuide: Bool
+    /// El mapa de Mérida incluido en la app, en lugar del de Apple.
+    @State private var usesOfflineMap: Bool
+    /// El usuario pidió ver el mapa vivo durante el viaje.
+    @State private var showsLiveMap = false
+
+    init(viewModel: MapDashboardViewModel) {
+        self.viewModel = viewModel
+        var shows = StartGuide.shouldShow(viewModel.settings)
+        var first = Tab.home
+        #if DEBUG
+        if let mode = DemoLaunch.mode {
+            shows = mode == "guide"
+            first = mode == "map" ? .map : mode == "settings" ? .settings : .home
+        }
+        #endif
+        _showsGuide = State(initialValue: shows)
+        _tab = State(initialValue: first)
+        _usesOfflineMap = State(initialValue: Self.wantsOfflineMap(viewModel))
+    }
+
+    var body: some View {
+        ZStack {
+            // "Cae la noche": planear se funde con la noche del viaje en 0.5 s.
+            if isGuiding {
+                Color.night.ignoresSafeArea()
+            } else if viewModel.isPlanning {
+                tabs.transition(nightfall)
+            } else {
+                trip.transition(nightfall)
+            }
+        }
+        .sheet(isPresented: preparing) {
+            PrepareView(viewModel: viewModel, usesOfflineMap: usesOfflineMap)
+        }
+        .overlay {
+            if isGuiding {
+                StartGuideView(settings: viewModel.settings) {
+                    withAnimation(.easeInOut(duration: 0.3)) { showsGuide = false }
+                    // Los permisos se piden después de la guía, no encima de ella.
+                    viewModel.onAppear()
+                }
+                .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            }
+        }
+        .onAppear { if !showsGuide { viewModel.onAppear() } }
+        .task(id: Self.wantsOfflineMap(viewModel)) { await chooseMap(wantsOffline: Self.wantsOfflineMap(viewModel)) }
+        .onChange(of: viewModel.isTripActive) { _, isActive in
+            // Al terminar se vuelve a Inicio, donde está "Deshacer", venga de donde venga.
+            if isActive { tab = .home } else { showsLiveMap = false }
+        }
+        .onChange(of: viewModel.wantsReview) { _, wants in
+            guard wants else { return }
+            Task {
+                // Que primero termine de cerrarse la llegada.
+                try? await Task.sleep(for: .seconds(1))
+                requestReview()
+                viewModel.reviewRequested()
+            }
+        }
+    }
+
+    /// Un viaje iniciado desde Siri o el widget no espera a la guía.
+    private var isGuiding: Bool { showsGuide && viewModel.isPlanning }
+
+    private var nightfall: AnyTransition {
+        .opacity.animation(.easeInOut(duration: 0.5))
+    }
+
+    // MARK: - Planear
+
+    private var tabs: some View {
+        TabView(selection: $tab) {
+            HomeView(viewModel: viewModel) { tab = .map }
+                .tabItem { Label("Inicio", systemImage: "house.fill") }
+                .tag(Tab.home)
+            MapTab(viewModel: viewModel, usesOfflineMap: usesOfflineMap)
+                .tabItem { Label("Mapa", systemImage: "map.fill") }
+                .tag(Tab.map)
+            SettingsView(viewModel: viewModel)
+                .tabItem { Label("Ajustes", systemImage: "gearshape.fill") }
+                .tag(Tab.settings)
+        }
+    }
+
+    /// Elegir un destino, desde donde sea, abre la misma hoja. Cerrarla lo quita.
+    private var preparing: Binding<Bool> {
+        Binding {
+            viewModel.tripUIState == .configuring && viewModel.isPlanning && !showsGuide
+        } set: { shown in
+            if !shown, viewModel.tripUIState == .configuring { viewModel.clearDestination() }
+        }
+    }
+
+    // MARK: - Viaje
+
+    /// Durante el viaje el mapa vivo no existe hasta que se pide: no gasta GPU.
+    private var trip: some View {
+        ZStack {
+            if showsLiveMap, !viewModel.showsWakeScreen {
+                LiveMap(viewModel: viewModel, usesOfflineMap: usesOfflineMap, coveredHeight: 260)
+                    .transition(nightfall)
+            } else {
+                TripBackdrop(destination: viewModel.selectedDestination,
+                             routePath: viewModel.routePath,
+                             userCoordinate: viewModel.userCoordinate,
+                             style: viewModel.settings.mapStyle,
+                             hasArrived: viewModel.showsWakeScreen,
+                             usesOfflineMap: usesOfflineMap,
+                             vehicle: VehicleKind(viewModel.settings.travelMode))
+                    .transition(nightfall)
+            }
+            TripView(viewModel: viewModel, showsLiveMap: $showsLiveMap)
+        }
+    }
+
+    // MARK: - Mapa con o sin internet
+
+    private static func wantsOfflineMap(_ viewModel: MapDashboardViewModel) -> Bool {
+        let place = viewModel.userCoordinate ?? viewModel.mapVisibleRegion?.center
+        return OfflineMapPolicy.shouldUse(isOffline: viewModel.isOffline,
+                                          always: viewModel.settings.alwaysUsesOfflineMap,
+                                          isInsideMerida: place.map(OfflineMap.covers) ?? true)
+    }
+
+    /// Sin internet el cambio es inmediato; de regreso se espera a que la señal aguante.
+    private func chooseMap(wantsOffline: Bool) async {
+        if !wantsOffline, usesOfflineMap {
+            try? await Task.sleep(for: OfflineMapPolicy.steadyConnection)
+            guard !Task.isCancelled else { return }
+        }
+        usesOfflineMap = wantsOffline
+    }
+}

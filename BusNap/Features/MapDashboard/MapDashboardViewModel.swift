@@ -28,7 +28,7 @@ final class MapDashboardViewModel {
     var isPaused: Bool = false
 
     /// La hoja solo existe al elegir y preparar; el viaje y la llegada ocupan toda la pantalla.
-    var showSheet: Bool {
+    var isPlanning: Bool {
         arrival == nil && missedStop == nil && (tripUIState == .initial || tripUIState == .configuring)
     }
 
@@ -116,17 +116,11 @@ final class MapDashboardViewModel {
     nonisolated static let overshootDistance: CLLocationDistance = 300
     nonisolated static let busSpeed: CLLocationSpeed = 15 / 3.6
 
-    /// Whether the settings full-screen cover is presented.
-    var showSettings: Bool = false
-
     /// Viaje recién terminado que aún se puede deshacer.
     private(set) var undoableTrip: Destination?
     @ObservationIgnored private var undoTask: Task<Void, Never>?
     /// Segundos para deshacer "Terminar".
     static let undoWindow: Double = 6
-
-    /// The currently selected presentation detent for the bottom sheet.
-    var selectedDetent: PresentationDetent = MapDashboardViewModel.compactDetent
 
     /// The text currently entered in the search bar.
     var searchText: String = "" {
@@ -231,30 +225,6 @@ final class MapDashboardViewModel {
     /// Preferencias del usuario (alarma y mapa).
     let settings: AppSettings
 
-    /// Altura compacta: barra de búsqueda + favoritos, o el resumen del viaje.
-    static let compactDetent: PresentationDetent = .fraction(0.42)
-    /// Altura para preparar el viaje.
-    static let setupDetent: PresentationDetent = .fraction(0.74)
-
-    var currentDetents: Set<PresentationDetent> {
-        [Self.compactDetent, Self.setupDetent, .large]
-    }
-
-    /// Letra de accesibilidad: en la altura compacta no cabe ni el primer viaje.
-    var usesLargeText = false {
-        didSet { if usesLargeText != oldValue { selectedDetent = defaultDetent } }
-    }
-
-    var defaultDetent: PresentationDetent {
-        switch tripUIState {
-        case .initial:     return usesLargeText ? Self.setupDetent : Self.compactDetent
-        case .configuring: return Self.setupDetent
-        case .active:      return Self.compactDetent
-        case .paused:      return Self.compactDetent
-        case .finished:    return Self.compactDetent
-        }
-    }
-
     /// Radio de la zona de alarma para el tiempo de aviso actual.
     var alarmRadius: CLLocationDistance {
         if let journey = wakeJourney { return journey.last.wakeDistance(stopsBefore: settings.stopsBefore) }
@@ -283,6 +253,17 @@ final class MapDashboardViewModel {
     private(set) var isStopCountExact = false
     /// En qué camión vas, si la ruta tiene transbordo.
     private(set) var currentLegIndex: Int?
+
+    /// El camión (por su lugar en la ruta) al que ya te subiste.
+    private(set) var boardedLeg: Int?
+
+    /// Qué te toca hacer ahora: caminar, esperar, dormir o bajar.
+    var tripPhase: TripPhase {
+        let done = tripEngine.activeTrip?.transfersDone ?? 0
+        let legs = settings.travelMode == .transit ? selectedJourney?.legs ?? [] : []
+        return .now(at: userCoordinate, leg: legs.indices.contains(done) ? legs[done] : nil,
+                    hasBoarded: boardedLeg == done, isNear: isApproachingStop, isGPSLost: isGPSLost)
+    }
 
     // MARK: Qué ruta tomar (GTFS de la ATY)
 
@@ -378,6 +359,9 @@ final class MapDashboardViewModel {
                 .compactMap { index in journey.legs[index].stopsAhead(from: coordinate).map { (index, $0) } }
                 .first { !$0.1.isEmpty }
             isStopCountExact = current != nil
+            if journey.legs.indices.contains(done), journey.legs[done].stopsLeft(from: coordinate) != nil {
+                boardedLeg = done
+            }
             currentLegIndex = current?.0
             stopsAhead = current?.1
             return
@@ -599,7 +583,6 @@ final class MapDashboardViewModel {
         // iOS pudo relanzar la app con un viaje en curso: reanudamos el GPS.
         if self.tripEngine.isMonitoring, let destination = self.tripEngine.currentDestination {
             destinationName = destination.name ?? ""
-            selectedDetent = defaultDetent
             self.locationManager.startTracking(to: destination.coordinate)
             if let journey = self.tripEngine.activeTrip?.journey {
                 journeys = [journey]
@@ -722,14 +705,6 @@ final class MapDashboardViewModel {
         mapVisibleRegion = region
     }
 
-    // MARK: - Sheet Detents
-
-    func updateDetentForCurrentState() {
-        withAnimation(.busnapSpring) {
-            selectedDetent = defaultDetent
-        }
-    }
-
     // MARK: - Destination
 
     func updateDestination(_ destination: Destination) {
@@ -748,7 +723,6 @@ final class MapDashboardViewModel {
             errorMessage = nil
             fetchETA(for: destination)
             loadJourneys(for: destination)
-            updateDetentForCurrentState()
         }
         if wasTracking { stopTracking() }
         savePreparedFavorite()
@@ -771,7 +745,6 @@ final class MapDashboardViewModel {
         withAnimation(.busnapSpring) {
             destinationName = ""
             searchText = ""
-            updateDetentForCurrentState()
         }
     }
 
@@ -1135,7 +1108,6 @@ final class MapDashboardViewModel {
             )
             isPaused = false
             errorMessage = nil
-            updateDetentForCurrentState()
         }
         locationManager.startTracking(to: destination.coordinate)
         tripHistory.recordStart(.now, for: destination)
@@ -1170,9 +1142,6 @@ final class MapDashboardViewModel {
 
     func cancelTrip() {
         resetTrip()
-        withAnimation(.busnapSpring) {
-            updateDetentForCurrentState()
-        }
     }
 
     /// Botón "Detener alarma": apaga sonido y vibración y vuelve al inicio.
@@ -1288,7 +1257,6 @@ final class MapDashboardViewModel {
         tripEngine.stopMissedStop()
         withAnimation(.busnapSpring) {
             missedStop = nil
-            updateDetentForCurrentState()
         }
     }
 
@@ -1318,7 +1286,6 @@ final class MapDashboardViewModel {
         }
         withAnimation(.busnapSpring) {
             arrival = nil
-            updateDetentForCurrentState()
         }
     }
 
@@ -1338,7 +1305,6 @@ final class MapDashboardViewModel {
         wakeStopsLeft = nil
         withAnimation(.busnapSpring) {
             tripEngine.continueAfterTransfer()
-            updateDetentForCurrentState()
         }
         if let userCoordinate { updateStopsAhead(from: userCoordinate) }
     }
@@ -1474,6 +1440,7 @@ final class MapDashboardViewModel {
     /// Estado común de cancelar el viaje o quitar el destino.
     private func resetTrip() {
         quickStartNotice = nil
+        boardedLeg = nil
         wakeStopsLeft = nil
         replanTask?.cancel()
         replanTask = nil
@@ -1522,14 +1489,12 @@ final class MapDashboardViewModel {
         }
         // En el cambio de camión el GPS sigue: falta el siguiente tramo.
         if ringingTransfer != nil {
-            updateDetentForCurrentState()
             return
         }
         etaTask?.cancel()
         // `stopTracking()` borra la distancia, y al deslizar hace falta.
         overshootClosest = distanceToStop ?? .infinity
         stopTracking()
-        updateDetentForCurrentState()
     }
 
     /// Estima la ruta hacia el destino. Una petición nueva cancela la anterior,

@@ -155,7 +155,7 @@ struct GuideSearchDemo: View {
                     .foregroundStyle(.white)
                     .fixedGlyph()
                     .frame(width: 36, height: 36)
-                    .background(TripColor.azul.color, in: Circle())
+                    .background(TripColor.turquesa.color, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(examplePlace)
                         .font(.subheadline.weight(.semibold))

@@ -140,21 +140,21 @@ final class StreetScene {
 
     /// Arranca como si ya llevara `start` metros recorridos.
     func drive(from start: Double) {
-        let lap = LoadingDrive.period / LoadingDrive.speed
-        let end = Self.point(-LoadingDrive.period, 0)
+        let lap = StreetDrive.period / StreetDrive.speed
+        let end = Self.point(-StreetDrive.period, 0)
         let scroll = Self.loop("position", from: CGPoint.zero, to: end, duration: lap)
-        scroll.timeOffset = start / LoadingDrive.speed
+        scroll.timeOffset = start / StreetDrive.speed
         farStreet.add(scroll, forKey: "drive")
         nearStreet.add(scroll, forKey: "drive")
 
         for wheel in wheels {
             // Radio de 0.52 m; el eje vertical del costado está invertido.
             wheel.add(Self.loop("transform.rotation.z", from: 0, to: -2 * CGFloat.pi,
-                                duration: 2 * .pi * 0.52 / LoadingDrive.speed), forKey: "roll")
+                                duration: 2 * .pi * 0.52 / StreetDrive.speed), forKey: "roll")
         }
         for car in farStreet.sublayers ?? [] where car.name == "car" {
             let move = Self.loop("transform.translation", from: CGSize.zero,
-                                 to: CGSize(width: end.x, height: end.y), duration: LoadingDrive.period / 7)
+                                 to: CGSize(width: end.x, height: end.y), duration: StreetDrive.period / 7)
             car.add(move, forKey: "move")
         }
         let sway = Self.loop("position.y", from: -0.45, to: 0.45, duration: 0.25)
@@ -182,12 +182,12 @@ final class StreetScene {
         return animation
     }
 
-    /// Frena en la parada que calculó `LoadingDrive.arrival`.
-    func brake(_ stop: LoadingDrive.Arrival) {
+    /// Frena en la parada que calculó `StreetDrive.arrival`.
+    func brake(_ stop: StreetDrive.Arrival) {
         let curve = CAMediaTimingFunction(controlPoints: 1 / 3, Float(stop.firstControlY), 2 / 3, 1)
         // En la parada la calle queda en −30 m, que se ve igual que en 0.
-        let end = Self.point(-LoadingDrive.period, 0)
-        let from = Self.point(-(LoadingDrive.period - stop.distance), 0)
+        let end = Self.point(-StreetDrive.period, 0)
+        let from = Self.point(-(StreetDrive.period - stop.distance), 0)
         for street in [farStreet, nearStreet] {
             let slow = CABasicAnimation(keyPath: "position")
             slow.fromValue = from
