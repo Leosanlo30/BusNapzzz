@@ -145,15 +145,21 @@ struct TransitScheduleTests {
         #expect(late[0].first.times?.line(arriving: merida(1, 23, 40)).hasPrefix("Hoy ya no pasa · Mañana") == true)
     }
 
-    @Test("La hora de salir alcanza el camión que se enseña, sin esperar de más")
-    func departure() throws {
+    @Test("La caminata real decide los minutos y qué camión alcanzas")
+    func realWalk() throws {
         let journey = try #require(RoutePlanner.journeys(from: origin, to: destination, in: network(), at: merida(2, 12, 5))
             .first { $0.routeNames == "R1" })
-        let board = try #require(journey.plan(leavingAt: merida(2, 12, 5))[0].pass?.board)
-        let leave = try #require(journey.departure(from: merida(2, 12, 5)))
-        #expect(leave > merida(2, 12, 5) && leave < board)
-        #expect(journey.plan(leavingAt: leave)[0].pass?.board == board, "Saliendo a esa hora todavía lo alcanzas")
-        #expect(journey.departure(from: merida(2, 23, 50)) == nil, "Ya no pasa: no se promete hora")
+        // 1,500 m con vueltas: 20 minutos, aunque en línea recta estés cerca.
+        let bend = [(0.0, 0.0), (750.0, 0.0), (0.0, 0.0)].map {
+            RouteCoordinate(latitude: 21 + $0.0 / 111_320, longitude: -89.62 + $0.1)
+        }
+        let measured = journey.measured(with: [bend, []])
+        #expect(measured.first.walkMinutesToBoard == 20 || measured.first.walkMinutesToBoard == 21)
+        #expect(measured.walkMinutes >= 20 && journey.walkMinutes < 5)
+        let plan = measured.plan(leavingAt: merida(2, 12, 5))[0]
+        #expect(abs(plan.reach.timeIntervalSince(merida(2, 12, 25))) < 5)
+        #expect((plan.pass?.board ?? .distantPast) >= plan.reach, "No se enseña un camión que no alcanzas")
+        #expect(journey.measured(with: []) == journey)
     }
 
     @Test("Los pasos llevan la hora solo donde se sabe")
@@ -163,18 +169,16 @@ struct TransitScheduleTests {
         let direct = try #require(RoutePlanner.journeys(from: origin, to: destination, in: network, at: now).first)
         let steps = JourneyStep.steps(for: direct, leavingAt: now, alarm: alarm, arrival: arrival,
                                       verb: "Te despierto", lead: "2 paradas antes")
-        #expect(steps.map(\.title) == ["Sal", "Toma la \(direct.first.route.name)", "Te despierto", "Bajas"])
-        #expect(steps.allSatisfy { $0.time != nil })
+        #expect(steps.map(\.title) == ["Camina", "Toma la \(direct.first.route.name)", "Te despierto", "Bajas"])
+        #expect(steps[0].time == nil, "A qué hora salir no se puede asegurar")
+        #expect(steps.dropFirst().allSatisfy { $0.time != nil })
         #expect(steps.map(\.isScheduled) == [false, true, false, false])
-        let leave = try #require(direct.departure(from: now))
-        #expect(steps[0].countdown == Int((leave.timeIntervalSince(now) / 60).rounded()))
-        #expect(steps.dropFirst().allSatisfy { $0.countdown == nil })
 
         let far = CLLocationCoordinate2D(latitude: 21.0125, longitude: TransitFixture.lon(5))
         let transfer = try #require(RoutePlanner.journeys(from: origin, to: far, in: network, at: now).first)
         let long = JourneyStep.steps(for: transfer, leavingAt: now, alarm: alarm, arrival: arrival,
                                      verb: "Te despierto", lead: "2 paradas antes")
-        #expect(long.map(\.title) == ["Sal", "Toma la R1", "Cambia a la R2", "Te despierto", "Bajas"])
+        #expect(long.map(\.title) == ["Camina", "Toma la R1", "Cambia a la R2", "Te despierto", "Bajas"])
         #expect(long[2].time == nil && long[3].time == nil, "Con cambio suena más de una vez")
         #expect(long[3].subtitle == "2 paradas antes de cada bajada")
 
@@ -182,7 +186,6 @@ struct TransitScheduleTests {
         let plain = JourneyStep.steps(for: RoutePlanner.journeys(from: origin, to: destination, in: network)[0],
                                       leavingAt: now, alarm: nil, arrival: nil, verb: "Te despierto", lead: "")
         #expect(plain[0].title == "Camina" && plain.allSatisfy { $0.time == nil })
-        #expect(plain[0].countdown == nil)
     }
 
     @Test("La campana cae sobre la ruta, a los metros que faltan")

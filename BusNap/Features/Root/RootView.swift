@@ -131,6 +131,7 @@ struct RootView: View {
             } else {
                 TripBackdrop(destination: viewModel.selectedDestination,
                              routePath: viewModel.routePath,
+                             walks: viewModel.walkPaths,
                              userCoordinate: viewModel.userCoordinate,
                              style: viewModel.settings.mapStyle,
                              hasArrived: viewModel.showsWakeScreen,

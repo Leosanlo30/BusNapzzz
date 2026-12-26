@@ -14,6 +14,8 @@ import CoreImage.CIFilterBuiltins
 struct TripBackdrop: View {
     let destination: Destination?
     let routePath: [RouteCoordinate]
+    /// Por dónde caminas: punteado, por las calles.
+    var walks: [[RouteCoordinate]] = []
     let userCoordinate: CLLocationCoordinate2D?
     let style: MapStyleOption
     let hasArrived: Bool
@@ -51,6 +53,7 @@ struct TripBackdrop: View {
         let style: MapStyleOption
         let size: CGSize
         let target: RouteCoordinate?
+        let walks: [[RouteCoordinate]]
     }
 
     var body: some View {
@@ -100,7 +103,7 @@ struct TripBackdrop: View {
                 }
             }
             .task(id: Key(destination: destination, hasRoute: routePath.count > 1,
-                          hasUser: userCoordinate != nil, style: style, size: proxy.size, target: focus.target)) {
+                          hasUser: userCoordinate != nil, style: style, size: proxy.size, target: focus.target, walks: walks)) {
                 await render(size: proxy.size)
             }
             .task(id: tracesRoute && rendered?.focus == .route) { await playTrace() }
@@ -160,7 +163,7 @@ struct TripBackdrop: View {
 
     private func render(size: CGSize) async {
         guard let destination, size.width > 0, size.height > 0 else { return }
-        let path = routePath.map(\.coordinate)
+        let path = routePath.map(\.coordinate), walks = walks.map { $0.map(\.coordinate) }
         let end = destination.coordinate
         let focus = focus
         let from: CLLocationCoordinate2D, to: CLLocationCoordinate2D
@@ -171,7 +174,9 @@ struct TripBackdrop: View {
 
         let options = MKMapSnapshotter.Options()
         options.size = size
-        options.camera = Self.camera(from: from, to: to, isClose: focus != .route)
+        let camera = Self.camera(from: from, to: to, isClose: focus != .route,
+                                 through: focus == .route ? [] : walks.first ?? [], in: size)
+        options.camera = camera
         options.traitCollection = UITraitCollection(userInterfaceStyle: isCartoon ? .light : .dark)
         options.preferredConfiguration = switch style {
         case .satellite, .hybrid: MKImageryMapConfiguration(elevationStyle: .realistic)
@@ -183,16 +188,15 @@ struct TripBackdrop: View {
         guard !Task.isCancelled else { return }
         guard let snapshot else {
             // Sin conexión, el mapa incluido. Fuera de Mérida queda el color de fondo.
-            await renderOffline(path: path, end: end, camera: Self.camera(from: from, to: to, isClose: focus != .route),
-                                focus: focus, size: size)
+            await renderOffline(path: path, walks: walks, end: end, camera: camera, focus: focus, size: size)
             return
         }
-        let image = Self.draw(path: path, end: end, on: isCartoon ? Self.vivid(snapshot.image) : snapshot.image,
+        let image = Self.draw(path: path, walks: walks, end: end, on: isCartoon ? Self.vivid(snapshot.image) : snapshot.image,
                               point: snapshot.point(for:), isCartoon: isCartoon, focus: focus)
         withAnimation(.easeOut(duration: 0.5)) { rendered = Rendered(image: image, point: snapshot.point(for:), pitch: 40, focus: focus) }
     }
 
-    private func renderOffline(path: [CLLocationCoordinate2D], end: CLLocationCoordinate2D, camera: MKMapCamera,
+    private func renderOffline(path: [CLLocationCoordinate2D], walks: [[CLLocationCoordinate2D]], end: CLLocationCoordinate2D, camera: MKMapCamera,
                                focus: TripFocus, size: CGSize) async {
         guard OfflineMap.covers(path.first ?? end), OfflineMap.covers(end) else { return }
         let center = MKMapPoint(camera.centerCoordinate)
@@ -204,7 +208,7 @@ struct TripBackdrop: View {
             heading: camera.heading * .pi / 180, size: size)
         let palette: OfflineMapPalette = isCartoon ? .light : .dark
         guard let map = await Self.offlineImage(projection, palette: palette), !Task.isCancelled else { return }
-        let image = Self.draw(path: path, end: end, on: map, point: projection.point(for:), isCartoon: isCartoon, focus: focus)
+        let image = Self.draw(path: path, walks: walks, end: end, on: map, point: projection.point(for:), isCartoon: isCartoon, focus: focus)
         withAnimation(.easeOut(duration: 0.5)) { rendered = Rendered(image: image, point: projection.point(for:), pitch: 0, focus: focus) }
     }
 
@@ -214,13 +218,23 @@ struct TripBackdrop: View {
     }
 
     /// Mira hacia el destino, que queda arriba. El viaje ocupa la mitad superior.
-    private static func camera(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D, isClose: Bool) -> MKMapCamera {
+    private static func camera(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D, isClose: Bool,
+                               through walk: [CLLocationCoordinate2D], in size: CGSize) -> MKMapCamera {
         let a = MKMapPoint(start), b = MKMapPoint(end)
         let length = a.distance(to: b)
         let heading = length < 50 ? 0 : atan2(b.x - a.x, a.y - b.y) * 180 / .pi
         // El centro queda por detrás de la salida para dejar sitio al arco.
         let center = MKMapPoint(x: a.x + (b.x - a.x) * -0.28, y: a.y + (b.y - a.y) * -0.28)
-        return MKMapCamera(lookingAtCenter: center.coordinate, fromDistance: max(isClose ? 700 : 1_600, length * 4.4),
+        // Si el camino rodea una manzana, también tiene que caber a lo ancho.
+        let dx = b.x - a.x, dy = b.y - a.y, span = max(hypot(dx, dy), 1)
+        var aside = 0.0
+        for coordinate in walk {
+            let p = MKMapPoint(coordinate)
+            aside = max(aside, abs((p.x - a.x) * dy - (p.y - a.y) * dx) / span)
+        }
+        let meters = aside / MKMapPointsPerMeterAtLatitude(start.latitude)
+        let wide = meters * 2.6 / 0.536 * Double(size.height / size.width)
+        return MKMapCamera(lookingAtCenter: center.coordinate, fromDistance: max(isClose ? 700 : 1_600, length * 4.4, wide),
                            pitch: 40, heading: heading < 0 ? heading + 360 : heading)
     }
 
@@ -249,7 +263,7 @@ struct TripBackdrop: View {
         return UIImage(cgImage: result, scale: image.scale, orientation: image.imageOrientation)
     }
 
-    private static func draw(path: [CLLocationCoordinate2D], end: CLLocationCoordinate2D,
+    private static func draw(path: [CLLocationCoordinate2D], walks: [[CLLocationCoordinate2D]], end: CLLocationCoordinate2D,
                              on map: UIImage, point: (CLLocationCoordinate2D) -> CGPoint, isCartoon: Bool, focus: TripFocus) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = map.scale
@@ -271,9 +285,8 @@ struct TripBackdrop: View {
                 line.stroke()
             }
 
-            if case .board(let here, let stop, let route) = focus {
-                drawWalk(from: point(here.coordinate), to: point(stop.coordinate), route: route)
-            }
+            walks.forEach { drawWalk($0.map(point), isCartoon: isCartoon) }
+            if case .board(_, let stop, let route) = focus { drawBadge(route, at: point(stop.coordinate)) }
 
             // Ya casi: la bandera va donde te bajas, aunque ahí solo cambies de camión.
             let flag: CGPoint = if case .alight(_, let stop) = focus { point(stop.coordinate) } else { point(end) }
@@ -297,17 +310,22 @@ struct TripBackdrop: View {
 // MARK: - Piezas
 
 private extension TripBackdrop {
-    /// La caminata punteada y el número del camión sobre su parada.
-    static func drawWalk(from here: CGPoint, to stop: CGPoint, route: TransitNetwork.Route) {
+    /// La caminata, punteada por las calles.
+    static func drawWalk(_ points: [CGPoint], isCartoon: Bool) {
+        guard points.count > 1 else { return }
         let walk = UIBezierPath()
-        walk.move(to: here)
-        walk.addLine(to: stop)
-        walk.lineWidth = 5
+        walk.move(to: points[0])
+        points.dropFirst().forEach { walk.addLine(to: $0) }
+        walk.lineWidth = 6
         walk.lineCapStyle = .round
+        walk.lineJoinStyle = .round
         walk.setLineDash([0.1, 11], count: 2, phase: 0)
-        UIColor.white.setStroke()
+        (isCartoon ? UIColor(Color.ink) : .white).setStroke()
         walk.stroke()
+    }
 
+    /// El número del camión sobre su parada.
+    static func drawBadge(_ route: TransitNetwork.Route, at stop: CGPoint) {
         let text = NSAttributedString(string: route.name, attributes: [
             .font: UIFont.systemFont(ofSize: 17, weight: .heavy), .foregroundColor: UIColor(Color(routeHex: route.textColor)),
         ])

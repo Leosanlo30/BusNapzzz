@@ -12,33 +12,25 @@ struct LeadTimePickerView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            // Con ruta del Va y Ven se avisa antes de cada bajada.
-            Text(viewModel.wakesOnRoute ? "Avisarme antes de bajar" : "Avisarme antes de llegar")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color.muted)
-
-            HStack(spacing: Space.xs) {
-                if viewModel.wakesByStops {
-                    ForEach(RoutePlanner.stopsBeforeOptions, id: \.self) { count in
-                        let text = count == 1 ? "1 parada" : "\(count) paradas"
-                        chip(text, isSelected: viewModel.settings.stopsBefore == count,
-                             accessibility: "\(text) antes de bajarte") {
-                            viewModel.updateStopsBefore(count)
-                        }
+        HStack(spacing: Space.xs) {
+            if viewModel.wakesByStops {
+                ForEach(RoutePlanner.stopsBeforeOptions, id: \.self) { count in
+                    let text = count == 1 ? "1 parada" : "\(count) paradas"
+                    chip("\(text) antes", isSelected: viewModel.settings.stopsBefore == count,
+                         accessibility: "\(text) antes de bajarte") {
+                        viewModel.updateStopsBefore(count)
                     }
-                } else {
-                    ForEach(options, id: \.id) { option in
-                        chip("\(option.minutes) min", isSelected: viewModel.leadTime.minutes == option.minutes,
-                             accessibility: "\(option.minutes) minutos antes") {
-                            viewModel.updateLeadTime(option)
-                        }
+                }
+            } else {
+                ForEach(options, id: \.id) { option in
+                    chip("\(option.minutes) min antes", isSelected: viewModel.leadTime.minutes == option.minutes,
+                         accessibility: "\(option.minutes) minutos antes") {
+                        viewModel.updateLeadTime(option)
                     }
                 }
             }
-            .choiceBand()
         }
+        .choiceBand()
     }
 
     private func chip(_ text: String, isSelected: Bool, accessibility: String,
@@ -98,13 +90,11 @@ struct TravelModeBand: View {
                 Button {
                     viewModel.updateTravelMode(mode)
                 } label: {
-                    VStack(spacing: Space.xs) {
-                        Image(systemName: mode.icon)
-                            .font(.body.weight(.semibold))
-                        Text(mode.spokenLabel)
-                            .font(.caption)
+                    // En un renglón: lo que mide de menos es para el mapa.
+                    HStack(spacing: 6) {
+                        Image(systemName: mode.icon).font(.subheadline.weight(.semibold))
+                        Text(mode.spokenLabel).font(.subheadline)
                     }
-                    .padding(.vertical, 6)
                     .choiceSegment(isSelected: isSelected)
                 }
                 .buttonStyle(.hapticSelection)

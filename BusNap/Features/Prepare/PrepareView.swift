@@ -17,6 +17,8 @@ struct PrepareView: View {
     @State private var isSaving = false
     /// La búsqueda que el mapa ya enseñó: no se repite al volver a la hoja.
     @State private var shownSearch: RouteSearch?
+    /// El mapa llena la hoja: los pasos y la alarma esperan a que se reduzca.
+    @State private var isMapExpanded = false
     /// Cuántas veces se ha dibujado la ruta en el mapa.
     @State private var reveals = 0
     /// El paso que se está encendiendo; `nil` casi siempre.
@@ -29,7 +31,7 @@ struct PrepareView: View {
         NavigationStack {
             GeometryReader { proxy in
                 // Con letra muy grande o en una pantalla chica, todo se desliza junto.
-                if typeSize.isAccessibilitySize || proxy.size.height < 340 { list } else { fixed }
+                if !isMapExpanded, typeSize.isAccessibilitySize || proxy.size.height < 380 { list } else { fixed }
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(title)
@@ -60,7 +62,7 @@ struct PrepareView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: Space.s) {
-                    if !typeSize.isAccessibilitySize { alarmPickers }
+                    if !typeSize.isAccessibilitySize, !isMapExpanded { alarmPickers.transition(.opacity) }
                     PrimaryButton(title: "Iniciar viaje", icon: "bell.fill") {
                         viewModel.confirmDestinationName()
                         viewModel.activateTrip()
@@ -72,6 +74,8 @@ struct PrepareView: View {
                 .background(.bar)
             }
         }
+        // Mover el mapa no debe cerrar la hoja.
+        .interactiveDismissDisabled(isMapExpanded)
         #if DEBUG
         .onAppear { if DemoLaunch.mode == "save" { isSaving = true } }
         #endif
@@ -83,17 +87,21 @@ struct PrepareView: View {
         VStack(spacing: Space.s) {
             banner
             VStack(spacing: 0) {
-                preview.frame(minHeight: 120, maxHeight: .infinity)
-                FittingScroll {
-                    steps
-                        .padding(.horizontal, Space.l)
-                        .padding(.vertical, Space.s)
+                preview.frame(minHeight: 156, maxHeight: .infinity)
+                if !isMapExpanded {
+                    FittingScroll {
+                        steps
+                            .padding(.horizontal, Space.l)
+                            .padding(.vertical, Space.xs)
+                    }
+                    .layoutPriority(1)
+                    .transition(.opacity)
                 }
-                .layoutPriority(1)
                 if viewModel.settings.travelMode == .transit {
                     routeChoices
                         .padding(.horizontal, Space.l)
-                        .padding(.vertical, Space.s)
+                        .padding(.top, isMapExpanded ? Space.s : 0)
+                        .padding(.bottom, Space.s)
                 }
             }
             .background(Color(uiColor: .secondarySystemGroupedBackground))
@@ -111,7 +119,7 @@ struct PrepareView: View {
             if typeSize.isAccessibilitySize { bare(TravelModeBand(viewModel: viewModel)) }
             Section {
                 preview
-                    .frame(height: 130)
+                    .frame(height: 180)
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
                 steps
@@ -146,7 +154,8 @@ struct PrepareView: View {
                      alarmRadius: viewModel.alarmRadius,
                      vehicle: VehicleKind(viewModel.settings.travelMode),
                      usesOfflineMap: usesOfflineMap,
-                     status: viewModel.searchStatus) { reveals += 1 }
+                     status: viewModel.searchStatus,
+                     isExpanded: $isMapExpanded) { reveals += 1 }
     }
 
     private var title: String {

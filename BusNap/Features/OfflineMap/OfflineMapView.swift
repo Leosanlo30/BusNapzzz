@@ -9,6 +9,9 @@
 import MapKit
 import SwiftUI
 
+/// Un tramo a pie: se distingue de la ruta al dibujarlo.
+nonisolated private final class WalkLine: MKPolyline {}
+
 /// Tapa por completo el mapa de Apple, que sin internet solo sería una cuadrícula.
 nonisolated private final class OfflineMapOverlay: NSObject, MKOverlay {
     let painter: OfflineMapPainter
@@ -30,6 +33,7 @@ struct OfflineMapView: UIViewRepresentable {
     let destination: Destination?
     let alarmRadius: CLLocationDistance
     let routePath: [RouteCoordinate]
+    var walks: [[RouteCoordinate]] = []
     let isTripActive: Bool
     let vehicle: VehicleKind
     let simulatedUser: CLLocationCoordinate2D?
@@ -105,7 +109,7 @@ struct OfflineMapView: UIViewRepresentable {
             parent = new
             updateBase(view, key: [isDark, new.showsStops])
 
-            if old?.routePath != new.routePath || old?.destination != new.destination
+            if old?.routePath != new.routePath || old?.walks != new.walks || old?.destination != new.destination
                 || old?.alarmRadius != new.alarmRadius || old?.isTripActive != new.isTripActive {
                 updateTrip(view, new)
             }
@@ -128,11 +132,11 @@ struct OfflineMapView: UIViewRepresentable {
                 view.setRegion(MKCoordinateRegion(center: user.coordinate, latitudinalMeters: 2_000, longitudinalMeters: 2_000), animated: true)
             }
             if let preview = new.preview {
-                if old?.routePath != new.routePath || old?.preview != preview {
+                if old?.routePath != new.routePath || old?.preview != preview || old?.recenter != new.recenter {
                     // Al crearse, el mapa aún no tiene tamaño.
                     Task { [weak self, weak view] in
                         guard let view else { return }
-                        self?.frame(new.routePath.map(\.coordinate), in: view, padding: preview.padding)
+                        self?.frame((new.walks.flatMap(\.self) + new.routePath).map(\.coordinate), in: view, padding: preview.padding)
                     }
                 }
             } else if let old, !new.isTripActive {
@@ -178,6 +182,9 @@ struct OfflineMapView: UIViewRepresentable {
             if new.routePath.count > 1 {
                 let path = new.routePath.map(\.coordinate)
                 overlays.append(MKPolyline(coordinates: path, count: path.count))
+            }
+            for walk in new.walks where walk.count > 1 {
+                overlays.append(WalkLine(coordinates: walk.map(\.coordinate), count: walk.count))
             }
             if let destination = new.destination {
                 overlays.append(MKCircle(center: destination.coordinate, radius: new.alarmRadius))
@@ -263,6 +270,11 @@ struct OfflineMapView: UIViewRepresentable {
                 renderer.lineWidth = 6
                 renderer.lineCap = .round
                 renderer.lineJoin = .round
+                if line is WalkLine {
+                    renderer.strokeColor = mapView.traitCollection.userInterfaceStyle == .dark ? .white : UIColor(.night)
+                    renderer.lineWidth = 5
+                    renderer.lineDashPattern = [0.1, 9]
+                }
                 return renderer
             }
             if let circle = overlay as? MKCircle {

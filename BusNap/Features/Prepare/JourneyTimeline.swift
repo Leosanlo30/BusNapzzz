@@ -26,20 +26,16 @@ nonisolated struct JourneyStep: Equatable, Identifiable {
     var subtitle: String?
     /// La hora es la programada, no dónde viene el camión.
     var isScheduled = false
-    /// Minutos que faltan para salir; `nil` si no se sabe o falta mucho.
-    var countdown: Int?
 }
 
 extension JourneyStep {
-    /// Sal, toma, cambia, te despierto, bajas.
+    /// Camina, toma, cambia, te despierto, bajas. A qué hora salir no se dice: el
+    /// horario es el programado y no se puede asegurar.
     static func steps(for journey: Journey, leavingAt date: Date, alarm: Date?, arrival: Date?,
                       verb: String, lead: String) -> [JourneyStep] {
         let plan = journey.plan(leavingAt: date), notes = journey.notes(leavingAt: date)
-        let leave = journey.departure(from: date)
-        let wait = leave.map { Int(($0.timeIntervalSince(date) / 60).rounded()) }
-        var steps = [JourneyStep(id: 0, kind: .walk, time: leave, title: leave == nil ? "Camina" : "Sal",
-                                 subtitle: "\(journey.first.walkMinutesToBoard) min a pie",
-                                 countdown: wait.flatMap { $0 < 60 ? $0 : nil })]
+        var steps = [JourneyStep(id: 0, kind: .walk, title: "Camina",
+                                 subtitle: "\(journey.first.walkMinutesToBoard) min a pie")]
         for (index, leg) in journey.legs.enumerated() {
             var place = leg.board.displayName
             if index > 0, leg.walkToBoard >= 40 { place += " · \(leg.walkMinutesToBoard) min a pie" }
@@ -123,7 +119,6 @@ struct JourneyTimeline: View {
             }
             .redacted(reason: isKnown ? [] : .placeholder)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isKnown, let minutes = step.countdown { countdown(minutes) }
         }
         .padding(.vertical, 5)
         .frame(minHeight: 50)
@@ -138,21 +133,6 @@ struct JourneyTimeline: View {
     }
 
     private func isLit(_ index: Int) -> Bool { index < filled && lit.map { index <= $0 } ?? true }
-
-    /// En cuánto sales: el dato que se busca primero.
-    private func countdown(_ minutes: Int) -> some View {
-        VStack(spacing: -2) {
-            Text(minutes > 0 ? "\(minutes)" : "Ya")
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-            if minutes > 0 { Text("min").font(.caption2.weight(.semibold)) }
-        }
-        .padding(.horizontal, Space.m)
-        .padding(.vertical, Space.xs)
-        .frame(minWidth: 48)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-    }
 
     // MARK: Hora
 
@@ -229,8 +209,7 @@ struct JourneyTimeline: View {
     }
 
     private func spoken(_ step: JourneyStep) -> String {
-        var time = step.time.map { ", \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
-        if let minutes = step.countdown, minutes > 0 { time += ", en \(minutes) min" }
+        let time = step.time.map { ", \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
         return step.title + time + (step.subtitle.map { ", " + $0.replacing("\n", with: ", ") } ?? "")
     }
 }

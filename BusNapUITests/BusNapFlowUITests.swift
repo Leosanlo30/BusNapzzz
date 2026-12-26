@@ -62,7 +62,23 @@ final class BusNapFlowUITests: XCTestCase {
     private func assertResponsive(_ element: XCUIElement, _ message: String,
                                   timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), message, file: file, line: line)
+        // Puede seguir entrando con su animación.
+        let deadline = Date().addingTimeInterval(3)
+        while !element.isHittable, Date() < deadline { usleep(100_000) }
         XCTAssertTrue(element.isHittable, "\(message) (no interactuable)", file: file, line: line)
+    }
+
+    /// Si la barra o la lista aún se mueven, iOS puede dar el toque a otra cosa: se
+    /// espera a que el elemento esté quieto.
+    private func tapWhenStill(_ element: XCUIElement) {
+        var frame = element.frame
+        for _ in 0..<20 {
+            usleep(250_000)
+            let now = element.frame
+            if now == frame { break }
+            frame = now
+        }
+        element.tap()
     }
 
     // MARK: - Tests
@@ -88,6 +104,8 @@ final class BusNapFlowUITests: XCTestCase {
         settingsTab.tap()
         XCTAssertTrue(app.staticTexts["Falta un permiso"].waitForExistence(timeout: 5),
                       "Sin permiso, Ajustes dice que falta algo")
+        // La burbuja de la barra sigue corriendo un instante después de cambiar.
+        sleep(1)
         app.tabBars.buttons["Inicio"].tap()
         assertResponsive(searchField, "Debe volver a Inicio")
     }
@@ -265,7 +283,7 @@ final class BusNapFlowUITests: XCTestCase {
         for _ in 0..<4 where !star.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(star.isHittable, "Lo que repites se guarda con la estrella")
         attachScreenshot("Vas seguido")
-        star.tap()
+        tapWhenStill(star)
         let undo = app.buttons["Deshacer"]
         XCTAssertTrue(undo.waitForExistence(timeout: 4))
         attachScreenshot("Guardado con la estrella")
@@ -276,7 +294,7 @@ final class BusNapFlowUITests: XCTestCase {
         let clear = app.buttons["Borrar otros recientes"]
         for _ in 0..<4 where !clear.isHittable { app.swipeUp(velocity: .slow) }
         attachScreenshot("Borrar recientes")
-        clear.tap()
+        tapWhenStill(clear)
         XCTAssertTrue(undo.waitForExistence(timeout: 4))
         XCTAssertTrue(clear.waitForNonExistence(timeout: 3), "La lista se va completa")
         attachScreenshot("Recientes borrados")
@@ -346,6 +364,38 @@ final class BusNapFlowUITests: XCTestCase {
         XCTAssertEqual(choice.frame, before.0)
         XCTAssertEqual(start.frame, before.1)
         attachScreenshot("pasos deslizados")
+    }
+
+    /// El mapa de la hoja se agranda con un toque, se explora sin cerrar la hoja y regresa.
+    @MainActor
+    func testMapGrowsAndShrinks() {
+        app.launchArguments += ["-demo", "route", "-busnap.route.travelMode", "transit"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        let step = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Toma la R")).firstMatch
+        XCTAssertTrue(step.waitForExistence(timeout: 15))
+        let map = app.maps.firstMatch
+        let small = map.frame.height
+        sleep(4)
+        attachScreenshot("mapa chico")
+
+        app.buttons["Agrandar mapa"].tap()
+        XCTAssertTrue(app.buttons["Reducir mapa"].waitForExistence(timeout: 4))
+        XCTAssertTrue(step.waitForNonExistence(timeout: 4), "El mapa ocupa el lugar de los pasos")
+        sleep(1)
+        XCTAssertGreaterThan(map.frame.height, small * 2)
+        attachScreenshot("mapa grande")
+
+        map.swipeDown()
+        XCTAssertTrue(app.buttons["Iniciar viaje"].isHittable, "Mover el mapa no cierra la hoja")
+        let recenter = app.buttons["Ver todo el viaje"]
+        XCTAssertTrue(recenter.waitForExistence(timeout: 4))
+        attachScreenshot("mapa grande movido")
+        recenter.tap()
+        XCTAssertTrue(recenter.waitForNonExistence(timeout: 4))
+
+        app.buttons["Reducir mapa"].tap()
+        XCTAssertTrue(step.waitForExistence(timeout: 4), "Los pasos regresan")
     }
 
     /// Cancelar la hoja del viaje quita el destino, sin iniciar nada.

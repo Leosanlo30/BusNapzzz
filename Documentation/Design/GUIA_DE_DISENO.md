@@ -46,6 +46,9 @@ Reglas:
 - **Mientras se busca, el hueco ya tiene la forma de lo que viene** y los datos caen en su lugar, sin ruedita. El mapa dibuja solo rutas que de verdad se revisaron, y se dice qué falta: "Buscando tu ubicación…".
 - **En Preparar todo se elige con un toque:** cómo viajas, cuándo te aviso y cómo suena van a la vista, en bandas de botones. Nunca en menús. Es parte de lo que distingue a BusNap.
 - **Las rutas van de la más rápida a la más lenta**, con la hora programada, y la primera ya viene elegida. Al cambiar, una ruta se funde con la otra en 0.35 s.
+- **Lo que se camina va punteado y por las calles**, por el camino más corto. Nunca una línea recta que atraviesa manzanas.
+- **Los minutos a pie salen de ese camino.** A qué hora salir no se dice: el horario es el programado y no se puede asegurar.
+- **El mapa de Preparar se agranda con un toque** y llena la hoja: ahí se mueve y se acerca. Las rutas e "Iniciar viaje" siguen a la vista.
 - **La estrella es tu favorito:** vacía lo guarda; llena abre su nombre, ícono y color.
 - **Un reciente se reconoce solo:** dice qué rutas pasan o qué parada queda cerca. Nunca un código postal suelto ni el mismo lugar dos veces.
 - **Recientes se borra completo con "Borrar"**, a la vista y con "Deshacer". Uno solo, deslizando.

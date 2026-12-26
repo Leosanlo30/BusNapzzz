@@ -384,10 +384,13 @@ final class MapDashboardViewModel {
         let previous = current.index > 0 && changedForLeg != current.index ? current.journey.legs[current.index - 1] : nil
         let leaving = previous.flatMap { TripStep.leaving($0, at: coordinate) }
         if leaving == nil { changedForLeg = current.index }
-        let step = leaving ?? TripStep.current(current.leg, at: coordinate, speed: speed, aboard: aboardLeg == current.index)
+        let streets = streetsLeft(current, from: coordinate)
+        let step = leaving ?? TripStep.current(current.leg, at: coordinate, speed: speed, aboard: aboardLeg == current.index,
+                                                     streets: streets)
         aboardLeg = step == .ride ? current.index : nil
         if step != tripStep { tripStep = step }
         updateStage(step, leg: current.leg, leaving: leaving == nil ? nil : previous, at: coordinate)
+        updateTripWalks(step, from: coordinate)
 
         let rest = Array(current.journey.legs[(current.index + 1)...])
         let arrival: Date?
@@ -397,7 +400,7 @@ final class MapDashboardViewModel {
             arrival = rest.isEmpty ? alight : alight.flatMap { Journey(legs: rest).arrival(leavingAt: $0) }
         } else {
             let toBoard = Geometry.distance(coordinate, current.leg.board.coordinate)
-            let journey = Journey(legs: [current.leg.walking(toBoard: toBoard)] + rest)
+            let journey = Journey(legs: [current.leg.walking(toBoard: toBoard, streets: streets)] + rest)
             alight = journey.plan(leavingAt: .now).first?.pass?.alight
             arrival = journey.arrival(leavingAt: .now)
         }
@@ -407,6 +410,7 @@ final class MapDashboardViewModel {
     }
 
     private func clearStep() {
+        clearTripWalks()
         aboardLeg = nil
         changedForLeg = nil
         if tripStep != nil { tripStep = nil }
@@ -448,6 +452,63 @@ final class MapDashboardViewModel {
     /// Lo que se revisó para sugerir la ruta; al llegar, el mapa lo enseña.
     private(set) var routeSearch: RouteSearch?
     @ObservationIgnored private var journeysTask: Task<Void, Never>?
+
+    /// Las caminatas del viaje en curso, desde donde ibas al calcularlas.
+    private var tripWalks: [[RouteCoordinate]] = []
+    /// De qué viaje son: si cambias de camión a medio camino, se calculan otra vez.
+    @ObservationIgnored private var tripWalksJourney: String?
+    @ObservationIgnored private var tripWalksTask: Task<Void, Never>?
+
+    /// Por dónde caminas, para dibujarlo punteado. En el viaje, solo lo que falta.
+    var walkPaths: [[RouteCoordinate]] {
+        guard isTripActive else {
+            guard settings.travelMode == .transit, let journey = selectedJourney else { return [] }
+            return (routeSearch?.walks[journey.id] ?? []).filter { !$0.isEmpty }
+        }
+        guard let current = stepLeg else { return [] }
+        var first = current.index
+        if case .walk = tripStep {} else { first += 1 }
+        return tripWalks.dropFirst(first).filter { !$0.isEmpty }
+    }
+
+    /// Al salir, el mismo camino que se vio en la hoja; si te sales de él, otro desde donde estás.
+    private func updateTripWalks(_ step: TripStep, from here: CLLocationCoordinate2D) {
+        guard let current = stepLeg, let destination = selectedDestination, tripWalksTask == nil else { return }
+        let isWalking = if case .walk = step { true } else { false }
+        if tripWalksJourney != current.journey.id {
+            tripWalksJourney = current.journey.id
+            tripWalks = routeSearch?.walks[current.journey.id] ?? []
+        }
+        if tripWalks.count == current.journey.legs.count + 1 {
+            guard isWalking else { return }
+            let path = tripWalks[current.index]
+            guard path.isEmpty || Geometry.nearest(to: here, on: path, alongs: Geometry.alongs(path)).distance > WalkRouter.offPath,
+                  Geometry.distance(here, current.leg.board.coordinate) > WalkRouter.offPath else { return }
+        }
+        let planner = transitPlanner, journey = current.journey, index = current.index
+        // Lo que ya se caminó no se vuelve a calcular: el viaje empieza en este camión.
+        let rest = Journey(legs: Array(journey.legs[index...]))
+        tripWalksTask = Task { [weak self] in
+            let walks = await planner.walks(of: rest, from: here, to: destination.coordinate)
+            guard !Task.isCancelled, let self else { return }
+            tripWalksTask = nil
+            tripWalks = Array(repeating: [], count: index) + walks
+        }
+    }
+
+    /// Metros por las calles que faltan a la parada de subida del camión que toca.
+    private func streetsLeft(_ current: (leg: RouteOption, index: Int, journey: Journey),
+                             from here: CLLocationCoordinate2D) -> CLLocationDistance? {
+        let walks = tripWalksJourney == current.journey.id ? tripWalks : routeSearch?.walks[current.journey.id] ?? []
+        return walks.indices.contains(current.index) ? WalkRouter.left(on: walks[current.index], from: here) : nil
+    }
+
+    private func clearTripWalks() {
+        tripWalksTask?.cancel()
+        tripWalksTask = nil
+        tripWalksJourney = nil
+        if !tripWalks.isEmpty { tripWalks = [] }
+    }
 
     /// Elige una ruta: su trazo pasa a ser el del viaje y el conteo es exacto.
     func chooseJourney(_ journey: Journey) {
@@ -1184,11 +1245,13 @@ final class MapDashboardViewModel {
     private func prepareSimulatedRide(_ simulator: RideSimulator, speed: CLLocationSpeed) async {
         var route = RideSimulator.meridaRoute
         var destination = RideSimulator.meridaStop
-        let search = settings.travelMode == .transit
+        var search = settings.travelMode == .transit
             ? await transitPlanner.search(from: route[0], to: destination.coordinate) : RouteSearch()
         if let best = search.journeys.first {
             route = best.legs.flatMap(\.ridePath).map(\.coordinate)
             destination = Destination(stop: best.last.alight)
+            // El destino pasa a ser la parada: de ahí ya no se camina.
+            for id in search.walks.keys { search.walks[id]?[best.legs.count] = [] }
         }
         simulator.arm(route: route, speed: speed)
         updateDestination(destination)

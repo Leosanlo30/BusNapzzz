@@ -68,6 +68,41 @@ struct JourneyTests {
         #expect(viewModel.searchStatus == "Buscando tu camión…")
     }
 
+    @Test("La caminata se dibuja; si te vas por otra calle, sale desde donde estás")
+    func walkFollowsYou() async throws {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        let home = TransitFixture.coordinate(0, north: -300), other = TransitFixture.coordinate(1, north: -300)
+        env.location.lastKnownCoordinate = home
+        viewModel.updateDestination(destinationE)
+        await waitUntil { viewModel.selectedJourney != nil }
+        let board = try #require(viewModel.selectedJourney).first.board.coordinate
+        func starts(at point: CLLocationCoordinate2D) -> Bool {
+            viewModel.walkPaths.first?.first.map { Geometry.distance($0.coordinate, point) < 2 } ?? false
+        }
+        #expect(starts(at: home))
+        let planned0 = try #require(viewModel.walkPaths.first)
+        #expect(viewModel.selectedJourney?.first.streetsToBoard == WalkRouter.length(planned0))
+        let last = try #require(viewModel.walkPaths.first?.last)
+        #expect(Geometry.distance(last.coordinate, board) < 2)
+
+        viewModel.activateTrip()
+        env.location.simulateLocation(at: home, distanceToDestination: 2_000)
+        await waitUntil { starts(at: home) }
+        #expect(viewModel.tripStage?.kind == .walk)
+        let planned = viewModel.walkPaths
+
+        env.location.simulateLocation(at: other, distanceToDestination: 1_800)
+        await waitUntil { starts(at: other) }
+        #expect(starts(at: other))
+        #expect(viewModel.walkPaths != planned)
+
+        // En coche no hay caminata que dibujar.
+        viewModel.cancelTrip()
+        viewModel.updateTravelMode(.automobile)
+        #expect(viewModel.walkPaths.isEmpty)
+    }
+
     @Test("Tocar otra ruta la elige y cambia el trazo")
     func choosesAnother() async throws {
         let env = TestEnvironment()

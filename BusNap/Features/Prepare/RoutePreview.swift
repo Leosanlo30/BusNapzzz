@@ -2,8 +2,8 @@
 //  RoutePreview.swift
 //  BusNap
 //
-//  Tu viaje de un vistazo: por dónde va, dónde te subes y dónde te bajas. No se
-//  mueve: para explorar está la pestaña Mapa.
+//  Tu viaje de un vistazo: por dónde caminas, dónde te subes y dónde te bajas.
+//  Chico no se mueve; un toque lo agranda y entonces se explora.
 //
 
 import MapKit
@@ -23,6 +23,8 @@ struct RoutePreview: View {
     let usesOfflineMap: Bool
     /// Lo que se está buscando, dicho sobre el mapa; `nil` cuando ya hay ruta.
     var status: String?
+    /// Llena la hoja y se puede mover y acercar.
+    @Binding var isExpanded: Bool
     /// La ruta empieza a dibujarse: lo demás puede seguirle el paso.
     var onReveal: () -> Void = {}
 
@@ -35,6 +37,8 @@ struct RoutePreview: View {
     @State private var hidesRoute = false
     @State private var camera = CameraMotion()
     @State private var size = CGSize.zero
+    /// Cada aumento vuelve a encuadrar el viaje en el mapa incluido.
+    @State private var recenter = 0
     /// La ruta que se va mientras entra la nueva, y cuánto lleva el cambio.
     @State private var outgoing: Drawn?
     @State private var blend = 1.0
@@ -72,9 +76,51 @@ struct RoutePreview: View {
                     .transition(.opacity)
             }
         }
+        .overlay(alignment: .topTrailing) { sizeButton }
+        .overlay(alignment: .bottomTrailing) { if showsRecenter { recenterButton } }
         .animation(.easeOut(duration: 0.2), value: status)
+        .animation(.easeOut(duration: 0.2), value: showsRecenter)
+        // Lo que se estaba dibujando encima ya no coincide con el mapa.
+        .onChange(of: isExpanded) { reveal = nil; hidesRoute = false }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Mapa de tu viaje")
+    }
+
+    // MARK: - Agrandar
+
+    private func toggle() {
+        withAnimation(reduceMotion ? nil : .busnapSpring) { isExpanded.toggle() }
+    }
+
+    private var sizeButton: some View {
+        control(isExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", action: toggle)
+            .accessibilityLabel(isExpanded ? "Reducir mapa" : "Agrandar mapa")
+    }
+
+    /// Solo si lo moviste. El mapa incluido no avisa: ahí está siempre.
+    private var showsRecenter: Bool { isExpanded && status == nil && (usesOfflineMap || position.positionedByUser) }
+
+    private var recenterButton: some View {
+        control("scope") {
+            recenter += 1
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.4)) { frame() }
+        }
+        .accessibilityLabel("Ver todo el viaje")
+        .transition(.opacity)
+    }
+
+    private func control(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .fixedGlyph()
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.hapticLight)
+        .glassSurface(cornerRadius: 22)
+        .padding(Space.s)
     }
 
     private var apple: some View {
@@ -88,8 +134,9 @@ struct RoutePreview: View {
     }
 
     private var map: some View {
-        // Sin gestos, pero el logo y el enlace "Legal" de Apple siguen ahí.
-        Map(position: $position, interactionModes: []) {
+        // Chico, sin gestos; el logo y el enlace "Legal" de Apple siguen ahí.
+        Map(position: $position, interactionModes: isExpanded ? [.pan, .zoom] : []) {
+            UserAnnotation()
             if hidesRoute || status != nil {
                 // La capa de encima las está dibujando, o todavía no se sabe cuál es.
             } else if let journey {
@@ -111,6 +158,11 @@ struct RoutePreview: View {
                     .annotationTitles(.hidden)
             }
         }
+        .onTapGesture { point in
+            // Tocar "Legal" abre los avisos de Apple, no agranda el mapa.
+            guard !isExpanded, !(point.x < 150 && point.y > size.height - 36) else { return }
+            toggle()
+        }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .onChange(of: routePath, initial: true) { old, new in
             // Entre una ruta y otra el mapa se desliza; la primera vez ya aparece en su sitio.
@@ -126,10 +178,20 @@ struct RoutePreview: View {
         .onChange(of: destination) { frame() }
         // Los pasos llegan después y le quitan alto: la ruta se vuelve a ver entera.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0; frame() }
+        .task(id: size) {
+            // MapKit encuadra con el tamaño que tenía: al terminar de crecer se acomoda.
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 50 : 380))
+            guard !Task.isCancelled, !position.positionedByUser, reveal == nil else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { frame(settling: true) }
+        }
     }
 
     @MapContentBuilder
     private func route(_ journey: Journey, opacity: Double) -> some MapContent {
+        ForEach(walks(of: journey), id: \.self) { walk in
+            MapPolyline(coordinates: walk.map(\.coordinate))
+                .stroke(Color.mapWalk(colorScheme).opacity(opacity), style: .walk)
+        }
         ForEach(journey.legs) { leg in
             MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
                 .stroke(Color(routeHex: leg.route.color).opacity(opacity),
@@ -139,6 +201,10 @@ struct RoutePreview: View {
             BoardingBadge(route: journey.first.route).fixedGlyph().opacity(opacity)
         }
         .annotationTitles(.hidden)
+    }
+
+    private func walks(of journey: Journey) -> [[RouteCoordinate]] {
+        (search?.walks[journey.id] ?? []).filter { !$0.isEmpty }
     }
 
     private func shownRoutes(_ journey: Journey) -> [Journey] {
@@ -232,33 +298,37 @@ struct RoutePreview: View {
             .overlay(Circle().strokeBorder(.white, lineWidth: 2))
     }
 
-    private func frame() {
-        let points = routePath.count > 1 ? routePath.map(\.coordinate) : destination.map { [$0.coordinate] } ?? []
+    /// `settling`: el mismo encuadre otra vez; si no cambia nada, MapKit lo ignora.
+    private func frame(settling: Bool = false) {
+        let walked = journey.map { walks(of: $0).flatMap(\.self) } ?? []
+        let points = routePath.count > 1 ? (routePath + walked).map(\.coordinate) : destination.map { [$0.coordinate] } ?? []
         guard !points.isEmpty else { return }
         let rect = points.reduce(MKMapRect.null) {
             $0.union(MKMapRect(origin: MKMapPoint($1), size: MKMapSize(width: 1, height: 1)))
         }
         guard size.width > 0, size.height > 0 else { return }
         // Según el tamaño del mapa: si cambia, el encuadre también, y la ruta sigue entera.
-        let air = Self.air
+        let air = air
         let scale = max(rect.width / max(size.width - air.left - air.right, 1),
                         rect.height / max(size.height - air.top - air.bottom, 1),
-                        6_000 / size.width)
+                        6_000 / size.width) * (settling ? 1.001 : 1)
         position = .rect(MKMapRect(x: rect.midX - (size.width + air.left - air.right) / 2 * scale,
                                    y: rect.midY - (size.height + air.top - air.bottom) / 2 * scale,
                                    width: size.width * scale, height: size.height * scale))
     }
 
-    /// Más aire arriba, por el número de la ruta sobre su parada.
-    private static let air = UIEdgeInsets(top: 30, left: 24, bottom: 12, right: 24)
+    /// Más aire arriba (en el incluido, el marcador es más alto), por el número de la ruta sobre su parada; a la derecha, por el botón.
+    private var air: UIEdgeInsets {
+        isExpanded ? UIEdgeInsets(top: 64, left: 32, bottom: 40, right: 32)
+                   : UIEdgeInsets(top: usesOfflineMap ? 52 : 32, left: 24, bottom: 16, right: 56)
+    }
 
     private var offline: some View {
-        OfflineMapView(destination: destination, alarmRadius: alarmRadius, routePath: routePath,
+        OfflineMapView(destination: destination, alarmRadius: alarmRadius, routePath: routePath, walks: journey.map(walks) ?? [],
                        isTripActive: false, vehicle: vehicle, simulatedUser: nil, followsUser: false,
-                       showsStops: false, startRegion: nil, recenter: 0, onTap: { _ in }, onRegionChange: { _ in },
-                       preview: .init(size: size, padding: Self.air))
+                       showsStops: false, startRegion: nil, recenter: recenter, onTap: { _ in if !isExpanded { toggle() } }, onRegionChange: { _ in },
+                       preview: .init(size: size, padding: air))
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-            .allowsHitTesting(false)
             .overlay(alignment: .bottomLeading) { OfflineMapCredit().padding(Space.s) }
     }
 }

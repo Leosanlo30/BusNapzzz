@@ -104,6 +104,7 @@ struct LiveMap: View {
             destination: viewModel.selectedDestination,
             alarmRadius: viewModel.alarmRadius,
             routePath: viewModel.routePath,
+            walks: viewModel.walkPaths,
             isTripActive: viewModel.isTripActive,
             vehicle: VehicleKind(viewModel.settings.travelMode),
             simulatedUser: viewModel.simulatedUserCoordinate,
@@ -130,6 +131,7 @@ struct LiveMap: View {
                 destination: viewModel.selectedDestination,
                 alarmRadius: viewModel.alarmRadius,
                 routePath: viewModel.routePath,
+                walks: viewModel.walkPaths,
                 journey: viewModel.settings.travelMode == .transit ? viewModel.selectedJourney : nil,
                 isTripActive: viewModel.isTripActive,
                 vehicle: VehicleKind(viewModel.settings.travelMode),
@@ -175,6 +177,14 @@ extension Color {
         Color(uiColor: UIColor(Color.link).resolvedColor(
             with: UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)))
     }
+
+    /// Lo que se camina, en cualquier mapa.
+    static func mapWalk(_ scheme: ColorScheme) -> Color { scheme == .dark ? .white : .night }
+}
+
+extension StrokeStyle {
+    /// Puntos redondos, como los pasos: así se ve que ese tramo es a pie.
+    static let walk = StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round, dash: [0.1, 9])
 }
 
 // MARK: - Map Style Menu
@@ -266,6 +276,7 @@ private struct MapCanvas: View {
     let destination: Destination?
     let alarmRadius: CLLocationDistance
     let routePath: [RouteCoordinate]
+    let walks: [[RouteCoordinate]]
     /// La ruta del Va y Ven elegida: cada camión se dibuja con su color.
     let journey: Journey?
     let isTripActive: Bool
@@ -343,6 +354,11 @@ private struct MapCanvas: View {
                             .stroke(accent,
                                     style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
                     }
+                }
+
+                ForEach(walks, id: \.self) { walk in
+                    MapPolyline(coordinates: walk.map(\.coordinate))
+                        .stroke(appearance.style.isImagery ? .white : .mapWalk(isCartoon ? .light : colorScheme), style: .walk)
                 }
 
                 if let leg = journey?.first, !isTripActive {

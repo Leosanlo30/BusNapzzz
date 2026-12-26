@@ -30,18 +30,26 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable, Codable {
     let rideAlongs: [Double]
     /// Horarios programados en la parada de subida; `nil` si no hay para ese día.
     var times: StopTimes?
+    /// Metros por las calles hasta la parada de subida y desde la de bajada; `nil` si
+    /// no se encontró el camino: entonces se calculan con la línea recta.
+    var streetsToBoard: CLLocationDistance?
+    var streetsFromAlight: CLLocationDistance?
 
-    /// Minutos a pie hasta la parada: las calles no van en línea recta.
+    /// Minutos a pie hasta la parada, por el camino que se dibuja.
     var walkMinutesToBoard: Int {
-        max(1, Int((walkToBoard * RoutePlanner.streetFactor / RoutePlanner.walkingSpeed).rounded(.up)))
+        max(1, Int((walkedToBoard / RoutePlanner.walkingSpeed).rounded(.up)))
     }
 
+    /// Lo que de verdad se camina: las calles no van en línea recta.
+    var walkedToBoard: CLLocationDistance { streetsToBoard ?? walkToBoard * RoutePlanner.streetFactor }
+    var walkedFromAlight: CLLocationDistance { streetsFromAlight ?? walkFromAlight * RoutePlanner.streetFactor }
+
     /// El mismo tramo, con otra caminata hasta la parada de subida.
-    func walking(toBoard meters: CLLocationDistance) -> RouteOption {
+    func walking(toBoard meters: CLLocationDistance, streets: CLLocationDistance? = nil) -> RouteOption {
         RouteOption(id: id, route: route, headsign: headsign, board: board, alight: alight,
                     walkToBoard: meters, walkFromAlight: walkFromAlight, stopCount: stopCount,
                     ridePath: ridePath, rideStops: rideStops, rideStopAlongs: rideStopAlongs, rideAlongs: rideAlongs,
-                    times: times)
+                    times: times, streetsToBoard: streets, streetsFromAlight: streetsFromAlight)
     }
 
     /// Tus últimas posiciones van sobre este tramo, en su sentido: vas en este camión.
@@ -155,8 +163,20 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
     var routeNames: String { legs.map(\.route.name).joined(separator: " + ") }
     /// Minutos a pie en total, contando la llegada a tu destino.
     var walkMinutes: Int {
-        let meters = legs.reduce(last.walkFromAlight) { $0 + $1.walkToBoard }
-        return Int((meters * RoutePlanner.streetFactor / RoutePlanner.walkingSpeed).rounded())
+        let meters = legs.reduce(last.walkedFromAlight) { $0 + $1.walkedToBoard }
+        return Int((meters / RoutePlanner.walkingSpeed).rounded())
+    }
+
+    /// El mismo viaje, con lo que miden sus caminatas (`WalkRouter.walks`).
+    func measured(with walks: [[RouteCoordinate]]) -> Journey {
+        guard walks.count == legs.count + 1 else { return self }
+        let meters = walks.map(WalkRouter.length)
+        return Journey(legs: legs.enumerated().map { index, leg in
+            var leg = leg
+            leg.streetsToBoard = meters[index]
+            leg.streetsFromAlight = meters[index + 1]
+            return leg
+        })
     }
 
     /// A qué hora llegas a cada parada de subida y en cuál camión te toca, según
@@ -165,7 +185,7 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
         var from: Date? = date
         return legs.map { leg in
             guard let start = from else { return (date, nil) }
-            let reach = start.addingTimeInterval(leg.walkToBoard * RoutePlanner.streetFactor / RoutePlanner.walkingSpeed * 60)
+            let reach = start.addingTimeInterval(leg.walkedToBoard / RoutePlanner.walkingSpeed * 60)
             let pass = leg.times?.next(after: reach)
             from = pass?.alight
             return (reach, pass)
@@ -183,14 +203,6 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
             guard plan[index].pass != nil else { return "A esa hora ya no pasa" }
             return times.headway(at: plan[index].reach).map { "Cada \($0) min" } ?? times.line(arriving: plan[index].reach)
         }
-    }
-
-    /// A qué hora sales para alcanzar el primer camión, sin esperar de más en la parada.
-    func departure(from date: Date) -> Date? {
-        guard let start = plan(leavingAt: date).first, let board = start.pass?.board else { return nil }
-        // Minutos completos: redondear para abajo haría perder el camión por segundos.
-        let walk = (start.reach.timeIntervalSince(date) / 60).rounded(.up) * 60
-        return max(date, board.addingTimeInterval(-walk))
     }
 
     /// A qué hora está programado que te bajes en tu parada.
@@ -218,6 +230,9 @@ nonisolated struct RouteSearch: Equatable, Sendable {
     var journeys: [Journey] = []
     /// Paradas a pie de donde estás y de tu destino.
     var nearby: [RouteCoordinate] = []
+    /// Por dónde se camina en cada viaje, por su `id`: a cada parada de subida y, al
+    /// final, a tu destino.
+    var walks: [String: [[RouteCoordinate]]] = [:]
 }
 
 /// Dónde bajarte de un camión para tomar el siguiente.
@@ -334,7 +349,8 @@ nonisolated enum RoutePlanner {
 
     /// Lo mismo, con lo que se revisó para encontrarlas.
     static func search(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D,
-                       in network: TransitNetwork, limit: Int = 3, at date: Date? = nil) -> RouteSearch {
+                       in network: TransitNetwork, limit: Int = 3, at date: Date? = nil,
+                       streets map: OfflineMap? = nil) -> RouteSearch {
         let timetable = date.flatMap { Timetable(network, at: $0) }
         let near = Set(walkable(network.stops, from: origin).keys).union(walkable(network.stops, from: destination).keys)
         var result = RouteSearch(nearby: near.sorted().map {
@@ -343,20 +359,30 @@ nonisolated enum RoutePlanner {
         // Unas de más: la más rápida puede no estar entre las más cómodas.
         let wide = date == nil ? limit : limit + spareOptions
         let direct = allOptions(from: origin, to: destination, in: network, limit: wide, timetable: timetable)
-        let directJourneys = direct.map { Journey(legs: [$0]) }
+        // Se mide antes de ordenar: la caminata real decide qué camión alcanzas.
+        var walks: [String: [[RouteCoordinate]]] = [:]
+        func measured(_ journey: Journey) -> Journey {
+            guard let map else { return journey }
+            let paths = WalkRouter.walks(of: journey, from: origin, to: destination, on: map)
+            walks[journey.id] = paths
+            return journey.measured(with: paths)
+        }
+        func finish(_ journeys: [Journey]) -> RouteSearch {
+            result.journeys = fastestFirst(journeys, limit: limit, at: date)
+            for journey in result.journeys { result.walks[journey.id] = walks[journey.id] }
+            return result
+        }
+        let directJourneys = direct.map { measured(Journey(legs: [$0])) }
         func runs(_ journey: Journey) -> Bool {
             guard let date else { return true }
             return zip(journey.legs, journey.plan(leavingAt: date)).allSatisfy { $0.times == nil || $1.pass != nil }
         }
         if directJourneys.contains(where: runs) {
-            result.journeys = fastestFirst(directJourneys, limit: limit, at: date)
-            return result
+            return finish(directJourneys)
         }
-        let changing = transfers(from: origin, to: destination, in: network, limit: wide, timetable: timetable)
+        let changing = transfers(from: origin, to: destination, in: network, limit: wide, timetable: timetable).map(measured)
         let running = changing.filter(runs)
-        result.journeys = fastestFirst(!running.isEmpty ? running : directJourneys.isEmpty ? changing : directJourneys,
-                                       limit: limit, at: date)
-        return result
+        return finish(!running.isEmpty ? running : directJourneys.isEmpty ? changing : directJourneys)
     }
 
     private static let spareOptions = 5
@@ -624,11 +650,19 @@ protocol TransitPlanning: Sendable {
     /// Vas en otro camión que el del plan: la ruta desde ahí y el tramo en que vas, o `nil`.
     func replan(_ journey: Journey, after done: Int, alternatives: [Journey], track: [CLLocationCoordinate2D],
                 destination: CLLocationCoordinate2D) async -> (journey: Journey, leg: Int)?
+    /// Las caminatas de un viaje, por las calles.
+    func walks(of journey: Journey, from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D) async -> [[RouteCoordinate]]
 }
 
 extension TransitPlanning {
     func journeys(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D) async -> [Journey] {
         await search(from: origin, to: destination).journeys
+    }
+
+    @concurrent
+    func walks(of journey: Journey, from origin: CLLocationCoordinate2D,
+               to destination: CLLocationCoordinate2D) async -> [[RouteCoordinate]] {
+        WalkRouter.walks(of: journey, from: origin, to: destination, on: .merida)
     }
 }
 
@@ -653,7 +687,7 @@ actor TransitDirectory: TransitPlanning {
 
     func search(from origin: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D) -> RouteSearch {
         guard let network = load() else { return RouteSearch() }
-        return RoutePlanner.search(from: origin, to: destination, in: network, at: clock())
+        return RoutePlanner.search(from: origin, to: destination, in: network, at: clock(), streets: .merida)
     }
 
     func replan(_ journey: Journey, after done: Int, alternatives: [Journey], track: [CLLocationCoordinate2D],

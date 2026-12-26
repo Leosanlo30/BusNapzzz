@@ -27,9 +27,10 @@ nonisolated enum TripStep: Equatable, Sendable {
     }
 
     /// `aboard`: ya se sabía que vas en este camión. Un alto o un desvío no te
-    /// bajan de él; volver a la parada donde lo tomabas, sí.
+    /// bajan de él; volver a la parada donde lo tomabas, sí. `streets`: lo que falta
+    /// por las calles, si se sabe.
     static func current(_ leg: RouteOption, at coordinate: CLLocationCoordinate2D,
-                        speed: CLLocationSpeed, aboard: Bool) -> TripStep {
+                        speed: CLLocationSpeed, aboard: Bool, streets: CLLocationDistance? = nil) -> TripStep {
         let toBoard = Geometry.distance(coordinate, leg.board.coordinate)
         if leg.stopsLeft(from: coordinate) != nil {
             // Sin velocidad manda la posición. Y tan lejos de la parada, no fue a pie.
@@ -37,7 +38,7 @@ nonisolated enum TripStep: Equatable, Sendable {
             if aboard || moves || toBoard > RoutePlanner.maxWalk { return .ride }
         }
         if toBoard <= atStop { return .wait }
-        return aboard ? .ride : .walk(minutes: leg.walking(toBoard: toBoard).walkMinutesToBoard)
+        return aboard ? .ride : .walk(minutes: leg.walking(toBoard: toBoard, streets: streets).walkMinutesToBoard)
     }
 
     /// "Camina a tu parada", "Espera la R105", "Ya puedes dormir".
