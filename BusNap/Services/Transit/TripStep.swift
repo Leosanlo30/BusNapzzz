@@ -40,10 +40,10 @@ nonisolated enum TripStep: Equatable, Sendable {
         return aboard ? .ride : .walk(minutes: leg.walking(toBoard: toBoard).walkMinutesToBoard)
     }
 
-    /// "Camina 3 min", "Espera la R105", "Ya puedes dormir".
+    /// "Camina a tu parada", "Espera la R105", "Ya puedes dormir".
     func title(_ leg: RouteOption) -> String {
         switch self {
-        case .walk(let minutes): "Camina \(minutes) min"
+        case .walk: "Camina a tu parada"
         case .wait: "Espera la \(leg.route.name)"
         case .ride: "Ya puedes dormir"
         case .getOff(let stops): stops == 1 ? "Bájate en la siguiente" : "Bájate en \(stops) paradas"
@@ -55,7 +55,7 @@ nonisolated enum TripStep: Equatable, Sendable {
         switch self {
         case .walk(let minutes):
             let pass = leg.times?.next(after: date.addingTimeInterval(Double(minutes) * 60))
-            return "A \(leg.board.displayName)" + (pass.map { " · Horario \(StopTimes.clock($0.board))" } ?? "")
+            return leg.board.displayName + (pass.map { " · Horario \(StopTimes.clock($0.board))" } ?? "")
         case .wait: return leg.times?.line(arriving: date) ?? "En \(leg.board.displayName)"
         case .ride: return "Bajas en \(place)"
         case .getOff: return "Luego toma la \(leg.route.name)"

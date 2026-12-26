@@ -19,6 +19,8 @@
 //  `-demo ride` inicia "Simular viaje": la ruta real de San Juan a Paseo de Montejo.
 //  `-demo map` abre la pestaña Mapa; `-demo settings`, Ajustes; `-demo save`, guardar un lugar.
 //  `-demo prepare` elige Casa y deja lista la pantalla para iniciar el viaje.
+//  `-demo walk` inicia el viaje a Casa desde donde estés: camina, espera, duerme.
+//  `-demo onboard` inicia el viaje de `-demo route`, ya en la parada.
 //  `-busnap.map.alwaysOffline YES` abre con el mapa sin conexión, con cualquier demo.
 //  `-demo edit` muestra "Mis lugares" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
@@ -61,12 +63,17 @@ enum DemoLaunch {
             }
             return
         }
-        if mode == "route" {
+        if mode == "route" || mode == "onboard" {
             try? await Task.sleep(for: .seconds(1.5))
             if viewModel.isTripActive { viewModel.cancelTrip() }
             // "-busnap.demo.rideSpeed 30": más rápido, para grabar el recorrido en video.
             let speed = UserDefaults.standard.double(forKey: "busnap.demo.rideSpeed")
             await viewModel.previewSimulatedRide(speed: speed > 0 ? speed : RideSimulator.rideSpeed)
+            if mode == "onboard" {
+                try? await Task.sleep(for: .seconds(1))
+                viewModel.settings.alarmMode = .silent
+                viewModel.activateTrip()
+            }
             return
         }
         if mode == "ride" {
@@ -93,6 +100,16 @@ enum DemoLaunch {
                 try? await Task.sleep(for: .seconds(1))
                 viewModel.deleteFavorite(trabajo)
             }
+            return
+        }
+        if mode == "walk" {
+            seedFavorites(viewModel)
+            try? await Task.sleep(for: .seconds(1.5))
+            if viewModel.isTripActive { viewModel.cancelTrip() }
+            if let casa = viewModel.savedFavorites.first(where: { $0.name == "Casa" }) { viewModel.selectFavorite(casa) }
+            for _ in 0..<20 where viewModel.selectedJourney == nil { try? await Task.sleep(for: .milliseconds(500)) }
+            viewModel.settings.alarmMode = .silent
+            viewModel.activateTrip()
             return
         }
         if mode == "prepare" {

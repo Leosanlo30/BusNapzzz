@@ -25,6 +25,8 @@ struct TripView: View {
     /// Lo último que se vio del arco: al sonar, la app ya borró la distancia.
     @State private var gaugeFrame: CGRect?
     @State private var alarmMark = 0.5
+    /// Lo último que se vio fue la barra de tramos, no el arco.
+    @State private var showedBar = false
     /// Los primeros segundos del viaje: la única ventana para la háptica del GPS.
     private var isJustStarted: Bool { Date.now.timeIntervalSince(appearedAt) < 30 }
 
@@ -84,6 +86,10 @@ struct TripView: View {
         .onChange(of: viewModel.alarmProgressMark, initial: true) { _, mark in
             alarmMark = mark
         }
+        .onChange(of: viewModel.tripStage != nil, initial: true) { _, hasBar in
+            // Al sonar se borra el tramo, pero el sol sale de donde estaba el punto.
+            if !viewModel.showsWakeScreen { showedBar = hasBar }
+        }
     }
 
     /// Dónde se ve el punto que marca la alarma; con el mapa vivo o con letra muy
@@ -91,6 +97,7 @@ struct TripView: View {
     /// sol. `nil` si nunca se vio el viaje.
     private var alarmDot: CGPoint? {
         guard let gaugeFrame else { return nil }
+        if !showsLiveMap, showedBar { return TripStageBar.alarmPoint(in: gaugeFrame) }
         guard !showsLiveMap, !typeSize.isAccessibilitySize else { return CGPoint(x: gaugeFrame.midX, y: gaugeFrame.minY) }
         return ArcGauge<EmptyView>.markPosition(alarmMark, in: gaugeFrame)
     }
@@ -196,43 +203,58 @@ struct TripView: View {
         }
     }
 
+    /// Cada minuto: mientras esperas, lo que falta para tu camión cambia.
     private var tripSummary: some View {
-        VStack(spacing: 0) {
-            Group {
-                if typeSize.isAccessibilitySize {
-                    distance
-                } else {
-                    ArcGauge(progress: viewModel.tripProgress,
-                             mark: viewModel.alarmProgressMark,
-                             reveal: entrance.arcDrawn ? 1 : 0,
-                             trackOpacity: entrance.trackShown ? 1 : 0) { distance }
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
+        TimelineView(.everyMinute) { now in summary(at: now.date) }
+    }
 
-            // Cada minuto: mientras esperas, el próximo camión programado cambia.
-            TimelineView(.everyMinute) { now in
-                let step = viewModel.tripInstruction(at: now.date)
-                VStack(spacing: Space.s) {
-                    Text(headline(step?.title))
-                        .font(.largeTitle.weight(.bold))
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.7)
-                        .contentTransition(.opacity)
-                        .opacity(entrance.headlineIn ? 1 : 0)
-                        .offset(y: rise(entrance.headlineIn, 12))
-                    Text(detail(step?.detail))
-                        .font(.body)
-                        .foregroundStyle(.white.opacity(0.85))
-                        .contentTransition(.opacity)
-                        .opacity(entrance.detailIn ? 1 : 0)
-                        .offset(y: rise(entrance.detailIn, 8))
+    private func summary(at date: Date) -> some View {
+        let step = viewModel.tripInstruction(at: date)
+        let stage = viewModel.tripStage(at: date)
+        return VStack(spacing: 0) {
+            // Con ruta del Va y Ven, la barra de tramos; sin ella, el arco.
+            if stage != nil {
+                distance(at: date).accessibilityElement(children: .combine)
+            } else {
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        distance(at: date)
+                    } else {
+                        ArcGauge(progress: viewModel.tripProgress,
+                                 mark: viewModel.alarmProgressMark,
+                                 reveal: entrance.arcDrawn ? 1 : 0,
+                                 trackOpacity: entrance.trackShown ? 1 : 0) { distance(at: date) }
+                    }
                 }
-                .multilineTextAlignment(.center)
-                .animation(.busnapSnap, value: step?.title)
+                .accessibilityElement(children: .combine)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
             }
+
+            VStack(spacing: Space.s) {
+                Text(headline(step?.title))
+                    .font(.largeTitle.weight(.bold))
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
+                    .contentTransition(.opacity)
+                    .opacity(entrance.headlineIn ? 1 : 0)
+                    .offset(y: rise(entrance.headlineIn, 12))
+                Text(detail(step?.detail))
+                    .font(.body)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .contentTransition(.opacity)
+                    .opacity(entrance.detailIn ? 1 : 0)
+                    .offset(y: rise(entrance.detailIn, 8))
+            }
+            .multilineTextAlignment(.center)
+            .animation(.busnapSnap, value: step?.title)
             .padding(.top, Space.m)
+
+            if let stage {
+                TripStageBar(stage: stage, changesBus: viewModel.changesBus || stage.kind == .getOff,
+                             reveal: entrance.arcDrawn ? 1 : 0)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
+                    .padding(.top, Space.xl)
+            }
 
             // Sin GPS estas horas ya no valen: el detalle dice cuándo suena el respaldo.
             if !viewModel.isGPSLost {
@@ -245,10 +267,12 @@ struct TripView: View {
     }
 
     /// Lo que falta: en paradas si se sabe con certeza; si no, en distancia.
-    private var distance: some View {
-        VStack(spacing: -2) {
+    private func distance(at date: Date) -> some View {
+        let figure = figure(at: date)
+        return VStack(spacing: -2) {
             Text(figure.value)
                 .font(.system(size: min(figureSize, 120), weight: .bold).width(.condensed))
+                .foregroundStyle(viewModel.metersToWake == nil ? .white : Color.sunrise)
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .lineLimit(1)
@@ -276,12 +300,15 @@ struct TripView: View {
                     .transition(.opacity)
             }
             VStack(spacing: Space.m) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                    Text(figure.value)
-                        .font(.largeTitle.weight(.bold).width(.condensed))
-                        .monospacedDigit()
-                    Text(figure.unit)
-                        .font(.headline)
+                TimelineView(.everyMinute) { now in
+                    let figure = figure(at: now.date)
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                        Text(figure.value)
+                            .font(.largeTitle.weight(.bold).width(.condensed))
+                            .monospacedDigit()
+                        Text(figure.unit)
+                            .font(.headline)
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 TripFacts(viewModel: viewModel)
@@ -332,8 +359,9 @@ struct TripView: View {
         viewModel.selectedDestination?.name ?? "tu parada"
     }
 
-    /// "4" y "paradas para bajar", o "2.4" y "km".
-    private var figure: (value: String, unit: String) {
+    /// Lo que haces ahora ("4" y "min a pie"), "4" y "paradas para bajar", o "2.4" y "km".
+    private func figure(at date: Date) -> (value: String, unit: String) {
+        if let figure = viewModel.tripFigure(at: date) { return figure }
         if viewModel.isStopCountExact, let count = viewModel.stopsAhead?.count, count > 0 {
             let changes = viewModel.currentLegIndex.map { $0 + 1 < viewModel.selectedJourney?.legs.count ?? 0 } ?? false
             return ("\(count)", (count == 1 ? "parada para " : "paradas para ") + (changes ? "cambiar" : "bajar"))
@@ -346,6 +374,7 @@ struct TripView: View {
     /// Con ruta del Va y Ven, el paso que toca; sin ella, que todo va bien.
     private func headline(_ step: String?) -> String {
         if viewModel.isGPSLost { return "Perdí el GPS" }
+        if viewModel.metersToWake != nil { return "Ya casi te despierto" }
         if let step, viewModel.tripStep != .ride || !viewModel.isApproachingStop { return step }
         return viewModel.isApproachingStop ? "Ya casi llegas" : "Ya puedes dormir"
     }

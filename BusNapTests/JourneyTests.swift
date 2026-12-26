@@ -144,6 +144,43 @@ struct JourneyTests {
         #expect(viewModel.stopsAheadLine == nil)
     }
 
+    @Test("El viaje va por tramos: la cifra, la barra y el mapa siguen lo que haces")
+    func followsStages() async {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        let start = TransitFixture.coordinate(0, north: -300)
+        env.location.lastKnownCoordinate = start
+        viewModel.settings.stopsBefore = 1
+        viewModel.updateDestination(destinationE)
+        await waitUntil { viewModel.selectedJourney != nil }
+        viewModel.activateTrip()
+
+        #expect(viewModel.tripStage?.kind == .walk)
+        #expect(viewModel.tripFigure(at: .now)?.unit == "min a pie")
+        #expect(viewModel.tripFocus.target != nil, "El mapa se acerca a tu parada")
+        let focus = viewModel.tripFocus
+        env.location.simulateLocation(at: TransitFixture.coordinate(0, north: -200), distanceToDestination: 1_700)
+        #expect(viewModel.tripFocus == focus, "Caminar no cambia el encuadre")
+
+        env.location.simulateLocation(at: TransitFixture.coordinate(0), distanceToDestination: 1_660)
+        #expect(viewModel.tripStage?.kind == .wait)
+        #expect(viewModel.tripFocus == .route)
+        #expect(viewModel.tripFigure(at: .now) == nil, "Sin horario no se inventan minutos")
+
+        // Recién subiste: se cuenta en paradas. Cerca de que suene, en metros.
+        env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.0, longitude: TransitFixture.lon(0) + 0.0015),
+                                      distanceToDestination: 1_500)
+        #expect(viewModel.tripStage?.kind == .ride)
+        #expect(viewModel.metersToWake == nil)
+        env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.0, longitude: TransitFixture.lon(2)),
+                                      distanceToDestination: 830)
+        #expect(viewModel.metersToWake != nil)
+        #expect(viewModel.tripFigure(at: .now)?.unit.hasSuffix("para despertarte") == true)
+
+        viewModel.cancelTrip()
+        #expect(viewModel.tripStage == nil && viewModel.metersToWake == nil && viewModel.tripFocus == .route)
+    }
+
     @Test("Con transbordo, el conteo dice cuántas paradas faltan para cambiar de camión")
     func transferCount() async {
         let env = TestEnvironment()

@@ -116,6 +116,11 @@ struct RootView: View {
 
     // MARK: - Viaje
 
+    /// Caminando a la parada o esperando en ella.
+    private var isOnTheWay: Bool {
+        viewModel.tripStage?.kind == .walk || viewModel.tripStage?.kind == .wait
+    }
+
     /// Durante el viaje el mapa vivo no existe hasta que se pide: no gasta GPU.
     private var trip: some View {
         ZStack {
@@ -130,7 +135,11 @@ struct RootView: View {
                              style: viewModel.settings.mapStyle,
                              hasArrived: viewModel.showsWakeScreen,
                              usesOfflineMap: usesOfflineMap,
-                             vehicle: VehicleKind(viewModel.settings.travelMode))
+                             // A pie todavía no eres el camión.
+                             vehicle: isOnTheWay ? .walker : VehicleKind(viewModel.settings.travelMode),
+                             focus: viewModel.tripFocus,
+                             tracesRoute: viewModel.tripStep == .wait,
+                             isAsleep: viewModel.tripStep == .ride && viewModel.metersToWake == nil)
                     .transition(nightfall)
             }
             TripView(viewModel: viewModel, showsLiveMap: $showsLiveMap,

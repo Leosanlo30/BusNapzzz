@@ -346,8 +346,9 @@ struct TransferAlarmTests {
         // Caminando, lejos de la R2: a qué camión subirte.
         env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.0, longitude: TransitFixture.lon(5) + 0.002),
                                       distanceToDestination: 1_400)
-        #expect(viewModel.tripInstruction(at: .now)?.title == "Camina 4 min")
-        #expect(viewModel.tripInstruction(at: .now)?.detail == "A Parada F")
+        #expect(viewModel.tripInstruction(at: .now)?.title == "Camina a tu parada")
+        #expect(viewModel.tripFigure(at: .now)?.value == "4")
+        #expect(viewModel.tripInstruction(at: .now)?.detail == "Parada F")
 
         // En la parada de subida de la R2: todavía no.
         env.location.simulateLocation(at: TransitFixture.coordinate(5, north: 0), distanceToDestination: 1_330)

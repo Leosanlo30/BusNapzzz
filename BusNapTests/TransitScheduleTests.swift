@@ -293,10 +293,37 @@ struct TripStepTests {
         #expect(TripStep.getOff(stops: 1).title(leg) == "Bájate en la siguiente")
     }
 
+    @Test("La barra avanza con tu posición: camina, duerme y baja")
+    func stages() throws {
+        let leg = try leg()
+        let wake: (RouteOption) -> CLLocationDistance = { $0.wakeDistance(stopsBefore: 2) }
+        func stage(_ step: TripStep, _ coordinate: CLLocationCoordinate2D, leaving: RouteOption? = nil) -> TripStage {
+            .current(step, on: leg, leaving: leaving, at: coordinate, wake: wake)
+        }
+        #expect(stage(.walk(minutes: 6), TransitFixture.coordinate(0, north: -300)) == TripStage(.walk, 0))
+        #expect(abs(stage(.walk(minutes: 3), TransitFixture.coordinate(0, north: -150)).fraction - 0.5) <= 0.02)
+        // Más lejos de donde empezó, no va para atrás.
+        #expect(stage(.walk(minutes: 9), TransitFixture.coordinate(0, north: -500)).fraction == 0)
+        #expect(stage(.wait, onRoute(0)) == TripStage(.wait, 0))
+
+        let ride = (leg.rideAlongs.last ?? 0) - wake(leg)
+        #expect(abs(stage(.ride, onRoute(ride / 2)).fraction - 0.5) <= 0.02)
+        #expect(stage(.ride, onRoute(ride)).fraction == 1, "Llena justo donde suena")
+        #expect(stage(.getOff(stops: 1), onRoute(ride + wake(leg) / 2), leaving: leg).kind == .getOff)
+    }
+
+    @Test("La espera se mide contra el horario")
+    func waiting() {
+        let start = merida(2, 12), board = merida(2, 12, 10)
+        #expect(TripStage.waiting(since: start, until: board, at: merida(2, 12, 5)) == TripStage(.wait, 0.5))
+        #expect(TripStage.waiting(since: start, until: board, at: merida(2, 12, 14)).fraction == 1)
+        #expect(TripStage.waiting(since: start, until: start, at: start).fraction == 0)
+    }
+
     @Test("Los textos dicen una sola cosa")
     func texts() throws {
         let leg = try leg()
-        #expect(TripStep.walk(minutes: 3).title(leg) == "Camina 3 min")
+        #expect(TripStep.walk(minutes: 3).title(leg) == "Camina a tu parada")
         #expect(TripStep.wait.title(leg) == "Espera la R1")
         #expect(TripStep.wait.detail(leg, place: "Casa", at: .now) == "En Parada A")
         #expect(TripStep.ride.title(leg) == "Ya puedes dormir")

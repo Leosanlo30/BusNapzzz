@@ -275,6 +275,16 @@ final class MapDashboardViewModel {
     private var tripArrival: Date?
     /// Cuándo te bajas del camión que toca, en el cambio o en tu parada.
     private var nextAlight: Date?
+    /// En qué tramo vas y cuánto llevas; `nil` si el viaje no sigue una ruta del Va y Ven.
+    private(set) var tripStage: TripStage?
+    /// Metros para que suene, ya cerca; `nil` si todavía falta.
+    private(set) var metersToWake: CLLocationDistance?
+    /// Qué parte del mapa va detrás del viaje.
+    private(set) var tripFocus = TripFocus.route
+    /// Desde cuándo esperas en la parada.
+    private var waitingSince: Date?
+    /// El camión que toca no es el último.
+    var changesBus: Bool { stepLeg.map { $0.index + 1 < $0.journey.legs.count } ?? false }
     /// El tramo del camión en que ya vas.
     @ObservationIgnored private var aboardLeg: Int?
     /// El tramo para el que ya te bajaste del camión anterior.
@@ -290,8 +300,83 @@ final class MapDashboardViewModel {
     /// "Espera la R105" y lo que ayuda a hacerlo.
     func tripInstruction(at date: Date) -> (title: String, detail: String)? {
         guard let step = tripStep, let current = stepLeg else { return nil }
-        return (step.title(current.leg),
-                step.detail(current.leg, place: selectedDestination?.name ?? "tu parada", at: date))
+        let place = selectedDestination?.name ?? "tu parada"
+        guard step == .wait, let board = waitingPass(at: date)?.board else {
+            return (step.title(current.leg), step.detail(current.leg, place: place, at: date))
+        }
+        return (step.title(current.leg), step.detail(current.leg, place: place, at: min(date, board)))
+    }
+
+    /// El camión que esperas. Unos minutos tarde sigue siendo el mismo, no el que sigue.
+    private func waitingPass(at date: Date) -> StopTimes.Pass? {
+        guard tripStep == .wait, let since = waitingSince else { return nil }
+        return stepLeg?.leg.times?.next(after: max(since, date.addingTimeInterval(-Self.lateBus)))
+    }
+    private static let lateBus: TimeInterval = 5 * 60
+
+    /// El tramo, con lo que llevas esperando a esa hora.
+    func tripStage(at date: Date) -> TripStage? {
+        guard tripStage?.kind == .wait, let since = waitingSince, let pass = waitingPass(at: date) else { return tripStage }
+        return .waiting(since: since, until: pass.board, at: date)
+    }
+
+    /// La cifra de lo que haces ahora: "4" y "min a pie". `nil` si no hay una mejor
+    /// que las paradas o la distancia que faltan.
+    func tripFigure(at date: Date) -> (value: String, unit: String)? {
+        switch tripStep {
+        case .walk(let minutes)?: return ("\(minutes)", "min a pie")
+        case .wait?:
+            guard let board = waitingPass(at: date)?.board else { return nil }
+            let minutes = Int((board.timeIntervalSince(date) / 60).rounded(.up))
+            if minutes <= 0 { return ("Ya", "debería llegar") }
+            if minutes > 60 { return (board.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()), "según el horario") }
+            return ("\(minutes)", "min, según el horario")
+        case .getOff(let stops)?: return ("\(stops)", stops == 1 ? "parada para bajar" : "paradas para bajar")
+        case .ride?:
+            guard let metersToWake else { return nil }
+            let parts = settings.formattedDistance(metersToWake).split(whereSeparator: \.isWhitespace)
+            return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " ") + " para despertarte")
+        case nil: return nil
+        }
+    }
+
+    /// Metros antes de la bajada en que suena en ese camión.
+    private func wakeDistance(_ leg: RouteOption) -> CLLocationDistance {
+        guard let trip = tripEngine.activeTrip else { return 0 }
+        return trip.wakesByMinutes ? leg.wakeDistance(minutesBefore: trip.leadTimeMinutes)
+                                   : leg.wakeDistance(stopsBefore: trip.stopsBefore)
+    }
+
+    /// Desde aquí se cuenta en metros y el mapa se acerca.
+    private static let nearWake: CLLocationDistance = 1_000
+
+    private func updateStage(_ step: TripStep, leg: RouteOption, leaving previous: RouteOption?,
+                             at coordinate: CLLocationCoordinate2D) {
+        let stage = TripStage.current(step, on: leg, leaving: previous, at: coordinate, wake: wakeDistance)
+        if stage != tripStage { tripStage = stage }
+        if step != .wait { if waitingSince != nil { waitingSince = nil } } else if waitingSince == nil { waitingSince = .now }
+
+        var meters: CLLocationDistance?
+        if step == .ride {
+            let left = leg.distanceLeft(from: coordinate) - wakeDistance(leg)
+            // En un recorrido corto no todo es "ya casi".
+            let ride = (leg.rideAlongs.last ?? 0) - wakeDistance(leg)
+            if left <= min(Self.nearWake, ride * 0.4) {
+                let size: CLLocationDistance = left > 200 ? 50 : 10
+                meters = max(10, (left / size).rounded() * size)
+            }
+        }
+        if meters != metersToWake { metersToWake = meters }
+
+        let here = RouteCoordinate(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        func point(_ stop: BusStop) -> RouteCoordinate { .init(latitude: stop.latitude, longitude: stop.longitude) }
+        let focus: TripFocus = switch step {
+        case .walk: .board(from: here, to: point(leg.board), route: leg.route)
+        case .ride where meters != nil: .alight(from: here, to: point(leg.alight))
+        default: .route
+        }
+        // Cada encuadre es otra imagen del mapa: solo al cambiar de tramo, no a cada paso.
+        if focus.target != tripFocus.target { tripFocus = focus }
     }
 
     private func updateStep(at coordinate: CLLocationCoordinate2D, speed: CLLocationSpeed) {
@@ -302,6 +387,7 @@ final class MapDashboardViewModel {
         let step = leaving ?? TripStep.current(current.leg, at: coordinate, speed: speed, aboard: aboardLeg == current.index)
         aboardLeg = step == .ride ? current.index : nil
         if step != tripStep { tripStep = step }
+        updateStage(step, leg: current.leg, leaving: leaving == nil ? nil : previous, at: coordinate)
 
         let rest = Array(current.journey.legs[(current.index + 1)...])
         let arrival: Date?
@@ -324,6 +410,10 @@ final class MapDashboardViewModel {
         aboardLeg = nil
         changedForLeg = nil
         if tripStep != nil { tripStep = nil }
+        if tripStage != nil { tripStage = nil }
+        if metersToWake != nil { metersToWake = nil }
+        if tripFocus != .route { tripFocus = .route }
+        if waitingSince != nil { waitingSince = nil }
         if tripArrival != nil { tripArrival = nil }
         if nextAlight != nil { nextAlight = nil }
     }
