@@ -45,7 +45,8 @@ struct RoutePreview: View {
         Group {
             if usesOfflineMap { offline } else { apple }
         }
-        .overlay(alignment: .topLeading) {
+        // Abajo a la derecha no tapa la bandera ni el logo de Apple.
+        .overlay(alignment: .bottomTrailing) {
             if let status {
                 Text(status)
                     .font(.subheadline.weight(.semibold))
