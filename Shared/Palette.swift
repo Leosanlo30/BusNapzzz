@@ -68,6 +68,8 @@ nonisolated extension Color {
     static let brand = fixed(0x0E8A8C)
     /// Ruta, vehículo y acentos sobre la noche.
     static let moonlight = fixed(0x5FD4CF)
+    /// La ruta que BusNap va aprendiendo, sobre la noche.
+    static let learned = fixed(0x8FCB74)
     static let link = Tones.choice.color
     static let choice = Tones.choice.color
     static let onChoice = Tones.onChoice.color

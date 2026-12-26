@@ -34,6 +34,8 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable, Codable {
     /// no se encontró el camino: entonces se calculan con la línea recta.
     var streetsToBoard: CLLocationDistance?
     var streetsFromAlight: CLLocationDistance?
+    /// La ruta la enseñaste tú; `nil` si es del Va y Ven.
+    var learned: LearnedRide?
 
     /// Minutos a pie hasta la parada, por el camino que se dibuja.
     var walkMinutesToBoard: Int {
@@ -49,7 +51,7 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable, Codable {
         RouteOption(id: id, route: route, headsign: headsign, board: board, alight: alight,
                     walkToBoard: meters, walkFromAlight: walkFromAlight, stopCount: stopCount,
                     ridePath: ridePath, rideStops: rideStops, rideStopAlongs: rideStopAlongs, rideAlongs: rideAlongs,
-                    times: times, streetsToBoard: streets, streetsFromAlight: streetsFromAlight)
+                    times: times, streetsToBoard: streets, streetsFromAlight: streetsFromAlight, learned: learned)
     }
 
     /// Tus últimas posiciones van sobre este tramo, en su sentido: vas en este camión.
@@ -97,6 +99,7 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable, Codable {
     }
 
     var metersPerMinute: Double {
+        if let learned { return learned.metersPerMinute }
         guard let pass = times?.passes.first, let length = rideAlongs.last, length > 0,
               pass.alight > pass.board else { return RoutePlanner.busSpeed }
         return length / (pass.alight.timeIntervalSince(pass.board) / 60)
@@ -159,6 +162,9 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
     var first: RouteOption { legs[0] }
     var last: RouteOption { legs[legs.count - 1] }
     var hasTransfer: Bool { legs.count > 1 }
+    var learned: LearnedRide? { first.learned }
+    /// Se sabe dónde para el camión: el aviso puede ir por paradas.
+    var countsStops: Bool { learned?.countsStops ?? true }
     /// "R12 + R64"
     var routeNames: String { legs.map(\.route.name).joined(separator: " + ") }
     /// Minutos a pie en total, contando la llegada a tu destino.
@@ -213,7 +219,8 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
     /// Por qué conviene esta y no las otras; `nil` si la diferencia no se nota.
     func advantage(over others: [Journey], at date: Date) -> String? {
         let others = others.filter { $0 != self }
-        guard !others.isEmpty else { return nil }
+        // De una ruta aprendida no hay horario: no se puede comparar.
+        guard !others.isEmpty, learned == nil, others.allSatisfy({ $0.learned == nil }) else { return nil }
         // La que llega antes con las horas que se ven en pantalla, no la que pasa más seguido.
         let arrivals = others.compactMap { $0.arrival(leavingAt: date) }
         if let mine = arrival(leavingAt: date), !arrivals.isEmpty,
@@ -246,8 +253,8 @@ nonisolated struct Transfer: Equatable, Sendable {
 
     /// "Toma ahí la R907", o "Toma la R907 en TAME 68".
     var instruction: String {
-        guard to.walkToBoard >= 40 else { return "Toma ahí la \(to.route.name)" }
-        return "Toma la \(to.route.name) en \(to.board.displayName)"
+        guard to.walkToBoard >= 40 else { return "Toma ahí \(to.route.called)" }
+        return "Toma \(to.route.called) en \(to.board.displayName)"
     }
 }
 

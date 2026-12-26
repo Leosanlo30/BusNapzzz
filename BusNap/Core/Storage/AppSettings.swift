@@ -98,6 +98,9 @@ final class AppSettings {
     /// "Avisarme en": paradas o minutos.
     var wakeUnit: WakeUnit { didSet { defaults.set(wakeUnit.rawValue, forKey: Keys.wakeUnit) } }
 
+    /// "Aprender mis rutas": en un viaje sin ruta conocida, anota por dónde pasa el camión.
+    var learnsRoutes: Bool { didSet { defaults.set(learnsRoutes, forKey: Keys.learnsRoutes) } }
+
     // MARK: Primera vez y reseña
 
     /// B6: la guía rápida ya se vio (o se saltó).
@@ -135,6 +138,7 @@ final class AppSettings {
         self.defaults = defaults
         ringtoneName = defaults.string(forKey: Keys.ringtone) ?? "alarm"
         vibrationEnabled = defaults.object(forKey: Keys.vibration) as? Bool ?? true
+        learnsRoutes = defaults.object(forKey: Keys.learnsRoutes) as? Bool ?? true
         customLeadTimeMinutes = defaults.object(forKey: Keys.customLeadTime) as? Int ?? 10
         alarmMode = defaults.string(forKey: Keys.alarmMode).flatMap(AlarmMode.init) ?? .normal
         escalatesSilentAlarm = defaults.object(forKey: Keys.escalatesSilentAlarm) as? Bool ?? true
@@ -184,6 +188,7 @@ final class AppSettings {
         static let escalatesSilentAlarm = "busnap.alarm.escalatesSilent"
         static let stopsBefore = "busnap.alarm.stopsBefore"
         static let wakeUnit = "busnap.alarm.unit"
+        static let learnsRoutes = "busnap.learn.routes"
         static let startGuide = "busnap.guide.done"
         static let onTimeArrivals = "busnap.review.onTime"
         static let calmMinutes = "busnap.trips.calmMinutes"

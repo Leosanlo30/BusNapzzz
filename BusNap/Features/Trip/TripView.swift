@@ -249,6 +249,14 @@ struct TripView: View {
             .animation(.busnapSnap, value: step?.title)
             .padding(.top, Space.m)
 
+            if viewModel.learning.isRecording, !viewModel.isGPSLost {
+                Label(stage == nil ? "Aprendiendo tu ruta" : "Aprendiendo tus paradas", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.learned)
+                    .padding(.top, Space.m)
+                    .opacity(entrance.detailIn ? 1 : 0)
+            }
+
             if let stage {
                 TripStageBar(stage: stage, changesBus: viewModel.changesBus || stage.kind == .getOff,
                              reveal: entrance.arcDrawn ? 1 : 0)

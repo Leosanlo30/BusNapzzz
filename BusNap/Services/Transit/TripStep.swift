@@ -45,7 +45,7 @@ nonisolated enum TripStep: Equatable, Sendable {
     func title(_ leg: RouteOption) -> String {
         switch self {
         case .walk: "Camina a tu parada"
-        case .wait: "Espera la \(leg.route.name)"
+        case .wait: "Espera \(leg.route.called)"
         case .ride: "Ya puedes dormir"
         case .getOff(let stops): stops == 1 ? "Bájate en la siguiente" : "Bájate en \(stops) paradas"
         }
@@ -57,16 +57,17 @@ nonisolated enum TripStep: Equatable, Sendable {
         case .walk(let minutes):
             let pass = leg.times?.next(after: date.addingTimeInterval(Double(minutes) * 60))
             return leg.board.displayName + (pass.map { " · Horario \(StopTimes.clock($0.board))" } ?? "")
-        case .wait: return leg.times?.line(arriving: date) ?? "En \(leg.board.displayName)"
+        case .wait: return leg.times?.line(arriving: date) ?? (leg.learned == nil ? "En \(leg.board.displayName)" : leg.board.displayName)
         case .ride: return "Bajas en \(place)"
-        case .getOff: return "Luego toma la \(leg.route.name)"
+        case .getOff: return "Luego toma \(leg.route.called)"
         }
     }
 }
 
 extension RouteOption {
-    /// Lo que falta del recorrido según el ritmo programado; `nil` sin horarios.
+    /// Lo que falta del recorrido según el ritmo programado o el que se aprendió; `nil` sin ninguno.
     nonisolated func timeLeft(from coordinate: CLLocationCoordinate2D) -> TimeInterval? {
+        if let learned { return distanceLeft(from: coordinate) / max(learned.metersPerMinute, 1) * 60 }
         guard let pass = times?.passes.first, let length = rideAlongs.last, length > 0 else { return nil }
         let along = Geometry.nearest(to: coordinate, on: ridePath, alongs: rideAlongs).along
         return pass.alight.timeIntervalSince(pass.board) * (length - along) / length

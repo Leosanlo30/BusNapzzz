@@ -18,6 +18,8 @@ struct TripBackdrop: View {
     var walks: [[RouteCoordinate]] = []
     let userCoordinate: CLLocationCoordinate2D?
     let style: MapStyleOption
+    /// Lo que BusNap lleva aprendido de tu ruta en este viaje.
+    var trail: [RouteCoordinate] = []
     let hasArrived: Bool
     var usesOfflineMap = false
     var vehicle: VehicleKind = .bus
@@ -87,6 +89,11 @@ struct TripBackdrop: View {
 
                 if let rendered, let trace, !hasArrived {
                     routeLight(trace, on: rendered.point)
+                }
+
+                if let rendered, trail.count > 1, !hasArrived {
+                    Path { $0.addLines(trail.map { rendered.point($0.coordinate) }) }
+                        .stroke(Color.learned, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
                 }
 
                 // Encima de los degradados, para que no se oscurezca.

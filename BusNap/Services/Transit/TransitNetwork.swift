@@ -20,6 +20,12 @@ nonisolated struct TransitNetwork: Sendable {
         /// Hexadecimal sin "#", como lo publica la ATY.
         let color: String
         let textColor: String
+
+        /// "la R50", "la Ruta 12"; un nombre que tú pusiste va solo: "Centro".
+        var called: String {
+            if name == LearnedRoute.unnamed { return "tu camión" }
+            return name.hasPrefix("R") ? "la \(name)" : name
+        }
     }
 
     /// Un sentido de una ruta: sus paradas en orden y su trazo.

@@ -55,6 +55,9 @@ struct RootView: View {
         .sheet(isPresented: preparing) {
             PrepareView(viewModel: viewModel, usesOfflineMap: usesOfflineMap)
         }
+        .sheet(item: learnedQuestion) { question in
+            LearnedRouteQuestion(question: question, viewModel: viewModel)
+        }
         .overlay {
             if isGuiding {
                 StartGuideView(settings: viewModel.settings) {
@@ -114,6 +117,13 @@ struct RootView: View {
         }
     }
 
+    /// Después de la llegada, no encima de ella. Cerrar la hoja es "Ahora no".
+    private var learnedQuestion: Binding<RouteLearning.Question?> {
+        Binding {
+            viewModel.isPlanning && viewModel.tripUIState != .configuring && !showsGuide ? viewModel.learning.question : nil
+        } set: { if $0 == nil { viewModel.learning.answered() } }
+    }
+
     // MARK: - Viaje
 
     /// Caminando a la parada o esperando en ella.
@@ -134,6 +144,7 @@ struct RootView: View {
                              walks: viewModel.walkPaths,
                              userCoordinate: viewModel.userCoordinate,
                              style: viewModel.settings.mapStyle,
+                             trail: viewModel.learning.trail,
                              hasArrived: viewModel.showsWakeScreen,
                              usesOfflineMap: usesOfflineMap,
                              // A pie todavía no eres el camión.

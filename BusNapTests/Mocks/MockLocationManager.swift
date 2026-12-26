@@ -18,6 +18,8 @@ final class MockLocationManager: LocationManaging {
     /// Dónde estaba el usuario la última vez, sin encender el GPS.
     var lastKnownCoordinate: CLLocationCoordinate2D? = CLLocationCoordinate2D(latitude: 21.0, longitude: -89.6)
 
+    var recordsRoute = false
+
     // Banderas espía para saber qué llamó el ViewModel
     var didRequestAuthorization = false
     private(set) var isTracking = false
@@ -92,6 +94,12 @@ final class MockLocationManager: LocationManaging {
     }
 
     /// Simula que iOS no consigue ubicación (`kCLErrorLocationUnknown`).
+    /// Una posición tal cual, con su hora.
+    func simulateLocation(_ location: CLLocation) {
+        lastKnownCoordinate = location.coordinate
+        locationHandler?(location)
+    }
+
     func simulateFailure() {
         failureHandler?()
     }

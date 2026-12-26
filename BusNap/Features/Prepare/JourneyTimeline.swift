@@ -44,7 +44,7 @@ extension JourneyStep {
             var note = notes[index]
             if board != nil { note = leg.times?.headway(at: plan[0].reach).map { "Cada \($0) min" } }
             steps.append(.init(id: steps.count, kind: .bus(leg.route), time: board,
-                               title: "\(index == 0 ? "Toma" : "Cambia a") la \(leg.route.name)",
+                               title: "\(index == 0 ? "Toma" : "Cambia a") \(leg.route.called)",
                                subtitle: [place, note].compactMap(\.self).joined(separator: "\n"),
                                isScheduled: board != nil))
         }
@@ -52,7 +52,7 @@ extension JourneyStep {
         steps.append(.init(id: steps.count, kind: .alarm, time: journey.hasTransfer ? nil : alarm, title: verb,
                            subtitle: journey.hasTransfer ? "\(lead) de cada bajada" : lead))
         steps.append(.init(id: steps.count, kind: .arrive, time: arrival, title: "Bajas",
-                           subtitle: journey.last.alight.displayName))
+                           subtitle: journey.learned.map { "Unos \($0.minutes) min de viaje" } ?? journey.last.alight.displayName))
         return steps
     }
 

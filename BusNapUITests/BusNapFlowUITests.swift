@@ -161,6 +161,71 @@ final class BusNapFlowUITests: XCTestCase {
         assertResponsive(searchField, "Listo vuelve a Inicio")
     }
 
+    /// "Enséñale tu ruta", con el GPS moviéndose: viaja, suena, llega, le pone nombre y la borra.
+    @MainActor
+    func testTeachesRouteInAnotherCity() {
+        // Guadalajara: BusNap no trae sus rutas.
+        let home = CLLocationCoordinate2D(latitude: 20.6700, longitude: -103.3500)
+        func move(to point: CLLocationCoordinate2D) {
+            XCUIDevice.shared.location = XCUILocation(location: CLLocation(
+                coordinate: point, altitude: 0, horizontalAccuracy: 5, verticalAccuracy: 5, course: 0, speed: 15, timestamp: .now))
+        }
+        addTeardownBlock { @MainActor in
+            XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 20.9674, longitude: -89.6237))
+        }
+        move(to: home)
+        app.launchArguments += ["-demo", "learntrip", "-busnap.route.travelMode", "transit", "-busnap.alarm.mode", "silent",
+                                "-busnap.alarm.escalatesSilent", "NO", "-busnap.learn.routes", "YES"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        tapSystemAlert(["Cambiar a Permitir siempre", "Change to Always Allow", "Permitir siempre", "Always Allow"], timeout: 6)
+        XCTAssertTrue(app.staticTexts["Aprendiendo tu ruta"].waitForExistence(timeout: 15), "Dice que está aprendiendo")
+
+        // 1.7 km al norte y 0.8 km al este, por la esquina, a unos 100 km/h.
+        let slider = app.buttons["Detener alarma: ya desperté"]
+        var hasRung = false
+        let steps = 84
+        for step in 1...steps {
+            let part = Double(step) / Double(steps)
+            move(to: CLLocationCoordinate2D(latitude: home.latitude + 0.015 * min(part / 0.66, 1),
+                                            longitude: home.longitude + 0.008 * max((part - 0.66) / 0.34, 0)))
+            usleep(1_050_000)
+            if step == 8 { attachScreenshot("Aprendiendo en vivo") }
+            if !hasRung, step.isMultiple(of: 3), slider.exists {
+                hasRung = true
+                slider.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.5))
+                    .press(forDuration: 0.05, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
+            }
+        }
+        XCTAssertTrue(hasRung, "La alarma suena igual, sin conocer la ruta")
+        let done = app.buttons["Listo"]
+        if done.waitForExistence(timeout: 6) { done.tap() }
+
+        XCTAssertTrue(app.staticTexts["Ya me sé tu ruta"].waitForExistence(timeout: 10), "Al llegar pregunta el nombre")
+        let name = app.textFields["Nombre del camión"]
+        name.tap()
+        name.typeText("Ruta 12")
+        let save = app.buttons["Guardar ruta"]
+        XCTAssertLessThan(name.frame.maxY, save.frame.minY, "El teclado no tapa lo que escribes")
+        attachScreenshot("Ya me se tu ruta")
+        save.tap()
+
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Ruta 12'")).firstMatch
+        assertResponsive(searchField, "Vuelve a Inicio")
+        for _ in 0..<5 where !(row.exists && row.isHittable) { app.swipeUp() }
+        assertResponsive(row, "Queda en Tus rutas")
+        attachScreenshot("Tus rutas")
+        tapWhenStill(row)
+        let delete = app.buttons["Borrar ruta"]
+        XCTAssertTrue(app.staticTexts["Aprendo tus paradas"].waitForExistence(timeout: 5) || app.navigationBars["Tu ruta"].exists)
+        attachScreenshot("Tu ruta")
+        for _ in 0..<3 where !(delete.exists && delete.isHittable) { app.swipeUp() }
+        delete.tap()
+        let confirm = app.sheets.buttons["Borrar ruta"].firstMatch
+        (confirm.waitForExistence(timeout: 3) ? confirm : app.buttons.matching(identifier: "Borrar ruta").element(boundBy: 1)).tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "Borrada")
+    }
+
     /// B6: la guía se aprende haciendo: buscar, iniciar, elegir modo y deslizar.
     @MainActor
     func testStartGuideIsInteractive() {

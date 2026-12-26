@@ -170,6 +170,15 @@ final class InMemoryTripLog: TripLogStoring {
     func save(_ trips: [FinishedTrip]) { self.trips = trips }
 }
 
+final class InMemoryLearnedRoutes: LearnedRouteStoring {
+    var routes: [LearnedRoute] = []
+    var trace: TraceInProgress?
+    func loadRoutes() -> [LearnedRoute] { routes }
+    func saveRoutes(_ routes: [LearnedRoute]) { self.routes = routes }
+    func loadTrace() -> TraceInProgress? { trace }
+    func saveTrace(_ trace: TraceInProgress?) { self.trace = trace }
+}
+
 @MainActor
 final class MockPlaceSearch: PlaceSearching {
     var suggestions: [PlaceSuggestion] = []
@@ -225,6 +234,7 @@ struct TestEnvironment {
     let arrivalFeedback = InMemoryArrivalFeedbackStore()
     let tripHistory = InMemoryTripHistory()
     let tripLog = InMemoryTripLog()
+    let learnedRoutes = InMemoryLearnedRoutes()
     let settings = AppSettings(defaults: UserDefaults(suiteName: "BusNapTests.\(UUID().uuidString)")!)
 
     init(permission: LocationPermissionState = .authorizedAlways, storedTrip: ActiveTrip? = nil) {
@@ -259,7 +269,8 @@ struct TestEnvironment {
             tripLog: tripLog,
             gpsLostTimeout: gpsLostTimeout,
             overshootWindow: overshootWindow,
-            transitPlanner: transitPlanner ?? TransitDirectory(network: TransitFixture.empty)
+            transitPlanner: transitPlanner ?? TransitDirectory(network: TransitFixture.empty),
+            learnedRoutes: learnedRoutes
         )
     }
 }

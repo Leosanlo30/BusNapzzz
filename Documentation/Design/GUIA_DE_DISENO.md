@@ -49,6 +49,8 @@ Reglas:
 - **Lo que se camina va punteado y por las calles**, por el camino más corto. Nunca una línea recta que atraviesa manzanas.
 - **Los minutos a pie salen de ese camino.** A qué hora salir no se dice: el horario es el programado y no se puede asegurar.
 - **El mapa de Preparar se agranda con un toque** y llena la hoja: ahí se mueve y se acerca. Las rutas e "Iniciar viaje" siguen a la vista.
+- **Donde no hay rutas, BusNap las aprende contigo.** Se dice en Preparar, con su interruptor, que gasta más batería y que se queda en el iPhone. La alarma suena igual desde el primer viaje.
+- **Una ruta aprendida no promete horas:** dice cuánto tardó, no cuándo pasa. Avisa por minutos hasta el cuarto viaje; las paradas las acepta la persona.
 - **La estrella es tu favorito:** vacía lo guarda; llena abre su nombre, ícono y color.
 - **Un reciente se reconoce solo:** dice qué rutas pasan o qué parada queda cerca. Nunca un código postal suelto ni el mismo lugar dos veces.
 - **Recientes se borra completo con "Borrar"**, a la vista y con "Deshacer". Uno solo, deslizando.
@@ -155,6 +157,7 @@ Con qué se sostiene:
 - [ ] ¿Se alcanza con el pulgar y mide 44 pt o más?
 - [ ] ¿Funciona en claro, en oscuro y con letra muy grande? ¿Algún título se corta?
 - [ ] ¿VoiceOver lo lee con sentido?
+- [ ] ¿Con el teclado arriba se ve lo que escribes?
 - [ ] ¿Se puede deshacer?
 - [ ] ¿La alarma sigue igual de fiable? (pruebas en verde)
 - [ ] ¿Hay capturas en `Design/capturas/<fecha> <tema>/`?

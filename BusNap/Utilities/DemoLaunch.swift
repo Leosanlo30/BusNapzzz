@@ -22,10 +22,15 @@
 //  `-demo walk` inicia el viaje a Casa desde donde estés: camina, espera, duerme.
 //  `-demo onboard` inicia el viaje de `-demo route`, ya en la parada.
 //  `-busnap.map.alwaysOffline YES` abre con el mapa sin conexión, con cualquier demo.
+//  `-demo learn` prepara un viaje donde no hay rutas conocidas, desde donde estés, y
+//  `-demo learntrip` lo inicia; `-demo learned`, "Ya me sé tu ruta"; `-demo learnedstops`,
+//  "Encontré N paradas"; `-demo learnedroutes`, "Tus rutas"; `-demo learnedprepare`, el segundo viaje.
+//  Los datos aprendidos son de ejemplo y solo están en memoria.
 //  `-demo edit` muestra "Mis lugares" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
 
 #if DEBUG
+import CoreLocation
 import Foundation
 import SwiftUI
 
@@ -132,6 +137,10 @@ enum DemoLaunch {
             if let casa = viewModel.savedFavorites.first(where: { $0.name == "Casa" }) { viewModel.selectFavorite(casa) }
             return
         }
+        if let mode, mode.hasPrefix("learn") {
+            await learn(mode, viewModel)
+            return
+        }
         if mode == "save" {
             viewModel.updateDestination(Destination(name: "Walmart Paseo de Montejo", latitude: 20.985623, longitude: -89.616544))
             return
@@ -185,6 +194,37 @@ enum DemoLaunch {
             viewModel.completeArrival()
             viewModel.demoTraveled(27)
         }
+    }
+
+    /// Un destino a unos 5 km de donde estés; la ruta de ejemplo sale de Mapas.
+    @MainActor
+    private static func learn(_ mode: String, _ viewModel: MapDashboardViewModel) async {
+        try? await Task.sleep(for: .seconds(1.5))
+        if viewModel.isTripActive { viewModel.cancelTrip() }
+        let gps = CLLocationManager()
+        for _ in 0..<40 where gps.location == nil { try? await Task.sleep(for: .milliseconds(500)) }
+        guard let here = gps.location?.coordinate else { return }
+        // El viaje en vivo, más corto: lo recorre una prueba.
+        let north = mode == "learntrip" ? 0.015 : 0.032, east = mode == "learntrip" ? 0.008 : 0.028
+        let work = Destination(name: "Trabajo", latitude: here.latitude + north, longitude: here.longitude + east)
+        viewModel.updateDestination(work)
+        if mode == "learntrip" { viewModel.activateTrip() }
+        guard mode.hasPrefix("learned") else { return }
+        for _ in 0..<30 where viewModel.routePath.count < 2 { try? await Task.sleep(for: .milliseconds(500)) }
+        let path = viewModel.routePath, alongs = Geometry.alongs(path)
+        guard let length = alongs.last, length > 1_000 else { return }
+        let halts = [0.12, 0.25, 0.37, 0.5, 0.62, 0.74, 0.87].compactMap {
+            Geometry.point(at: length * $0, on: path, alongs: alongs).map { RouteCoordinate(latitude: $0.latitude, longitude: $0.longitude) }
+        }
+        let rides = mode == "learnedstops" ? 4 : 1
+        let route = LearnedRoute(id: UUID(), name: mode == "learned" ? "Mi camión" : "Ruta 12", color: .verde, destination: work,
+                                 path: path, rides: (0..<rides).map { _ in
+            .init(date: .now, meters: length, seconds: length / 5.5, endPace: 330, halts: halts, gap: 20)
+        })
+        viewModel.clearDestination()
+        try? await Task.sleep(for: .seconds(1))
+        viewModel.learning.demo([route], question: mode == "learned" ? .name(route.id) : mode == "learnedstops" ? .stops(route.id) : nil)
+        if mode == "learnedprepare" { viewModel.updateDestination(work) }
     }
 
     /// Tres favoritos con paradas reales de Mérida (OpenStreetMap).

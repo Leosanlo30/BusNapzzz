@@ -36,7 +36,10 @@ struct HomeView: View {
                 if viewModel.searchText.isEmpty {
                     if !isSearching { places }
                     recents
-                    if !isSearching { closing }
+                    if !isSearching {
+                        if !viewModel.isEditingFavorites { LearnedRoutesSection(viewModel: viewModel) }
+                        closing
+                    }
                 } else {
                     results
                 }

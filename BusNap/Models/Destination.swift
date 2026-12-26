@@ -1,6 +1,6 @@
 import CoreLocation
 
-struct Destination: Equatable, Hashable, Codable {
+nonisolated struct Destination: Equatable, Hashable, Codable {
     var name: String?
     var latitude: Double
     var longitude: Double

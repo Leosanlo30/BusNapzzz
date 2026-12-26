@@ -98,7 +98,7 @@ struct PrepareView: View {
                     .transition(.opacity)
                 }
                 if viewModel.settings.travelMode == .transit {
-                    routeChoices
+                    VStack(alignment: .leading, spacing: Space.xs) { routeChoices }
                         .padding(.horizontal, Space.l)
                         .padding(.top, isMapExpanded ? Space.s : 0)
                         .padding(.bottom, Space.s)
@@ -125,7 +125,7 @@ struct PrepareView: View {
                 steps
                     .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
                 if viewModel.settings.travelMode == .transit {
-                    routeChoices
+                    VStack(alignment: .leading, spacing: Space.xs) { routeChoices }
                         .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
                 }
             }
@@ -256,11 +256,9 @@ struct PrepareView: View {
                 routeAdvantage
             }
         } else if viewModel.hasSearchedJourneys, viewModel.journeys.isEmpty {
-            Label("No hay ruta cerca. Te aviso igual al llegar.",
-                  systemImage: "info.circle")
-                .font(.subheadline)
-                .foregroundStyle(Color.muted)
+            LearnRow(settings: viewModel.settings)
         }
+        if let route = viewModel.learningRoute { LearningProgress(route: route).padding(.vertical, Space.xs) }
     }
 
     /// "Más rápida", "Caminas menos"
@@ -292,7 +290,7 @@ struct PrepareView: View {
             }
         }
         .buttonStyle(.hapticSelection)
-        .accessibilityLabel("Tomar \(option.routeNames)")
+        .accessibilityLabel("Tomar \(option.hasTransfer ? option.routeNames : option.first.route.called)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
