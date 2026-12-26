@@ -268,6 +268,8 @@ final class MapDashboardViewModel {
         if let scheduledArrival { return scheduledArrival }
         // De una ruta aprendida no se sabe a qué hora pasa: hay hora cuando ya vas en ella.
         if settings.travelMode == .transit, selectedJourney?.learned != nil { return nil }
+        // Si el camión ya no pasa, una hora de llegada sería mentira.
+        if settings.travelMode == .transit, !isTripActive, selectedJourney?.isOver(leavingAt: .now) == true { return nil }
         guard let eta = simulatedETA, let updatedAt = etaUpdatedAt else { return nil }
         return updatedAt.addingTimeInterval(eta)
     }

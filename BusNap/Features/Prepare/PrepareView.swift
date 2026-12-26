@@ -71,7 +71,7 @@ struct PrepareView: View {
                 }
                 .padding(.horizontal, Space.l)
                 .padding(.vertical, Space.s)
-                .background { if Look.isNew { Color.ground.ignoresSafeArea() } else { Rectangle().fill(.bar).ignoresSafeArea() } }
+                .background(Color.ground)
             }
         }
         // Mover el mapa no debe cerrar la hoja.
@@ -113,25 +113,29 @@ struct PrepareView: View {
 
     private var list: some View {
         List {
-            banner
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            if typeSize.isAccessibilitySize { bare(TravelModeBand(viewModel: viewModel)) }
-            Section {
-                preview
-                    .frame(height: 180)
+            Group {
+                banner
                     .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-                steps
-                    .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
-                if viewModel.settings.travelMode == .transit {
-                    VStack(alignment: .leading, spacing: Space.xs) { routeChoices }
+                    .listRowBackground(Color.clear)
+                if typeSize.isAccessibilitySize { bare(TravelModeBand(viewModel: viewModel)) }
+                Section {
+                    preview
+                        .frame(height: 180)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                    steps
                         .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
+                    if viewModel.settings.travelMode == .transit {
+                        VStack(alignment: .leading, spacing: Space.xs) { routeChoices }
+                            .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
+                    }
                 }
+                // Con letra muy grande no caben fijos: taparían el viaje.
+                if typeSize.isAccessibilitySize { bare(alarmPickers) }
             }
-            // Con letra muy grande no caben fijos: taparían el viaje.
-            if typeSize.isAccessibilitySize { bare(alarmPickers) }
+            .listRowBackground(Color.surface)
         }
+        .onGround()
         .listStyle(.insetGrouped)
         .listSectionSpacing(Space.l)
         .contentMargins(.vertical, Space.s, for: .scrollContent)
@@ -266,9 +270,9 @@ struct PrepareView: View {
         TimelineView(.everyMinute) { now in
             if let advantage = viewModel.advantage(at: now.date) {
                 Text(advantage)
-                    .font(Look.isNew ? .footnote.weight(.semibold) : .subheadline)
+                    .font(.footnote.weight(.semibold))
                     .fixedSize()
-                    .foregroundStyle(Look.isNew ? Color.link : .muted)
+                    .foregroundStyle(Color.link)
             }
         }
     }
@@ -284,7 +288,7 @@ struct PrepareView: View {
             .padding(.horizontal, Space.m)
             .frame(minHeight: 44)
             .background {
-                Capsule().fill(isSelected ? (Look.isNew ? Color.ground : Color.choice.opacity(0.18)) : .clear)
+                Capsule().fill(isSelected ? Color.ground : .clear)
                 Capsule().strokeBorder(isSelected ? Color.choice : Color.muted.opacity(0.4),
                                        lineWidth: isSelected ? 2 : 1)
             }

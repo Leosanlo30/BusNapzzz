@@ -14,10 +14,6 @@ struct SuggestedTrip: View {
     let plan: String
     let open: () -> Void
     let start: () -> Void
-    /// El único bloque de color de Inicio, igual de día y de noche.
-    private var colors: [Color] {
-        Look.isNew ? [Tone(0x145257, 0x145257).color, Tone(0x0D3A40, 0x0D3A40).color] : [.nightMid, .night]
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
@@ -49,7 +45,7 @@ struct SuggestedTrip: View {
         }
         .foregroundStyle(.white)
         .padding(Space.l)
-        .background(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom),
+        .background(LinearGradient(colors: [.cenote, .cenoteDeep], startPoint: .top, endPoint: .bottom),
                     in: RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
         .environment(\.colorScheme, .dark)
     }

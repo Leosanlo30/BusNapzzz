@@ -58,35 +58,39 @@ struct LearnedRouteView: View {
 
     var body: some View {
         Form {
-            if let route = learning.route(id) {
-                Section {
-                    LearnedRouteMap(route: route, showsStops: true)
-                        .frame(height: 220)
-                        .listRowInsets(EdgeInsets())
-                }
-                Section { LearnedRouteFields(name: $name, color: $color).padding(.vertical, Space.s) }
-                Section {
-                    LabeledContent("Tarda", value: "unos \(route.minutes) min")
-                    if route.isLearning {
-                        LearningProgress(route: route)
-                    } else if !route.stopAlongs.isEmpty {
-                        Toggle("Avisarme por paradas", isOn: Binding(get: { route.usesStops },
-                                                                     set: { viewModel.useLearnedStops(id, $0) }))
+            Group {
+                if let route = learning.route(id) {
+                    Section {
+                        LearnedRouteMap(route: route, showsStops: true)
+                            .frame(height: 220)
+                            .listRowInsets(EdgeInsets())
+                    }
+                    Section { LearnedRouteFields(name: $name, color: $color).padding(.vertical, Space.s) }
+                    Section {
+                        LabeledContent("Tarda", value: "unos \(route.minutes) min")
+                        if route.isLearning {
+                            LearningProgress(route: route)
+                        } else if !route.stopAlongs.isEmpty {
+                            Toggle("Avisarme por paradas", isOn: Binding(get: { route.usesStops },
+                                                                         set: { viewModel.useLearnedStops(id, $0) }))
+                        }
+                    }
+                    Section {
+                        Button("Borrar ruta", role: .destructive) { asksDelete = true }
+                            .confirmationDialog("¿Borrar esta ruta?", isPresented: $asksDelete, titleVisibility: .visible) {
+                                Button("Borrar ruta", role: .destructive) {
+                                    dismiss()
+                                    learning.delete(id)
+                                }
+                            } message: {
+                                Text("Tendrías que enseñármela otra vez.")
+                            }
                     }
                 }
-                Section {
-                    Button("Borrar ruta", role: .destructive) { asksDelete = true }
-                        .confirmationDialog("¿Borrar esta ruta?", isPresented: $asksDelete, titleVisibility: .visible) {
-                            Button("Borrar ruta", role: .destructive) {
-                                dismiss()
-                                learning.delete(id)
-                            }
-                        } message: {
-                            Text("Tendrías que enseñármela otra vez.")
-                        }
-                }
             }
+            .listRowBackground(Color.surface)
         }
+        .onGround()
         .navigationTitle("Tu ruta")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

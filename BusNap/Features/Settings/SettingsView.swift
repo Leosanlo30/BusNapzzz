@@ -21,22 +21,21 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Group {
-                ReadinessSection(viewModel: viewModel)
-                AlarmSettingsSection(viewModel: viewModel)
-                Section {
-                    TravelModePicker(viewModel: viewModel)
-                        .tint(Color.link)
-                    NavigationLink("Mapa y distancias") { MapSettingsView(settings: viewModel.settings) }
-                    NavigationLink("Ayuda y legal") { HelpView(settings: viewModel.settings) }
-                }
-                #if DEBUG
-                if viewModel.canSimulateRide { rideSimulationSection }
-                #endif
+                    ReadinessSection(viewModel: viewModel)
+                    AlarmSettingsSection(viewModel: viewModel)
+                    Section {
+                        TravelModePicker(viewModel: viewModel)
+                            .tint(Color.link)
+                        NavigationLink("Mapa y distancias") { MapSettingsView(settings: viewModel.settings) }
+                        NavigationLink("Ayuda y legal") { HelpView(settings: viewModel.settings) }
+                    }
+                    #if DEBUG
+                    if viewModel.canSimulateRide { rideSimulationSection }
+                    #endif
                 }
                 .listRowBackground(Color.surface)
             }
-            .scrollContentBackground(.hidden)
-            .background(Color.ground)
+            .onGround()
             .navigationTitle("Ajustes")
         }
         .onDisappear { AudioManager.shared.stopPreview() }
@@ -182,26 +181,30 @@ private struct MapSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Picker("Tipo de mapa", selection: $settings.mapStyle) {
-                    ForEach(MapStyleOption.allCases) { Text($0.label).tag($0) }
+            Group {
+                Section {
+                    Picker("Tipo de mapa", selection: $settings.mapStyle) {
+                        ForEach(MapStyleOption.allCases) { Text($0.label).tag($0) }
+                    }
+                    Toggle("Paradas de transporte", isOn: $settings.showsTransitStops)
+                    Toggle("Tráfico", isOn: $settings.showsTraffic)
+                    Toggle("Edificios en 3D", isOn: $settings.showsRealisticElevation)
+                    Toggle("Seguirme durante el viaje", isOn: $settings.followsUserDuringTrip)
                 }
-                Toggle("Paradas de transporte", isOn: $settings.showsTransitStops)
-                Toggle("Tráfico", isOn: $settings.showsTraffic)
-                Toggle("Edificios en 3D", isOn: $settings.showsRealisticElevation)
-                Toggle("Seguirme durante el viaje", isOn: $settings.followsUserDuringTrip)
-            }
-            Section {
-                Toggle("Usar siempre el mapa sin conexión", isOn: $settings.alwaysUsesOfflineMap)
-            } footer: {
-                Text("Úsalo para no gastar datos.")
-            }
-            Section {
-                Picker("Distancias", selection: $settings.distanceUnit) {
-                    ForEach(DistanceUnit.allCases) { Text($0.label).tag($0) }
+                Section {
+                    Toggle("Usar siempre el mapa sin conexión", isOn: $settings.alwaysUsesOfflineMap)
+                } footer: {
+                    Text("Úsalo para no gastar datos.")
+                }
+                Section {
+                    Picker("Distancias", selection: $settings.distanceUnit) {
+                        ForEach(DistanceUnit.allCases) { Text($0.label).tag($0) }
+                    }
                 }
             }
+            .listRowBackground(Color.surface)
         }
+        .onGround()
         .tint(Color.link)
         .navigationTitle("Mapa y distancias")
         .navigationBarTitleDisplayMode(.inline)
@@ -216,21 +219,25 @@ private struct HelpView: View {
 
     var body: some View {
         Form {
-            Section {
-                Button("Ver cómo funciona") { showsGuide = true }
-                    .fullScreenCover(isPresented: $showsGuide) {
-                        StartGuideView(settings: settings, button: "Listo") { showsGuide = false }
-                    }
+            Group {
+                Section {
+                    Button("Ver cómo funciona") { showsGuide = true }
+                        .fullScreenCover(isPresented: $showsGuide) {
+                            StartGuideView(settings: settings, button: "Listo") { showsGuide = false }
+                        }
+                }
+                Section {
+                    NavigationLink("Aviso de privacidad") { LegalDocumentView(.privacy) }
+                    NavigationLink("Términos de uso") { LegalDocumentView(.terms) }
+                    NavigationLink("Créditos y avisos") { CreditsView() }
+                    LabeledContent("Versión", value: appVersion)
+                } footer: {
+                    Text("BusNap es independiente de la Agencia de Transporte de Yucatán (ATY). Rutas y paradas: datos de la ATY. Otras paradas © colaboradores de OpenStreetMap. El tiempo estimado usa Mapas de Apple.")
+                }
             }
-            Section {
-                NavigationLink("Aviso de privacidad") { LegalDocumentView(.privacy) }
-                NavigationLink("Términos de uso") { LegalDocumentView(.terms) }
-                NavigationLink("Créditos y avisos") { CreditsView() }
-                LabeledContent("Versión", value: appVersion)
-            } footer: {
-                Text("BusNap es independiente de la Agencia de Transporte de Yucatán (ATY). Rutas y paradas: datos de la ATY. Otras paradas © colaboradores de OpenStreetMap. El tiempo estimado usa Mapas de Apple.")
-            }
+            .listRowBackground(Color.surface)
         }
+        .onGround()
         .navigationTitle("Ayuda y legal")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -267,7 +274,9 @@ struct RingtonePickerView: View {
                     }
                 }
             }
+            .listRowBackground(Color.surface)
         }
+        .onGround()
         .navigationTitle("Tono de alarma")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { AudioManager.shared.stopPreview() }

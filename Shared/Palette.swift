@@ -5,9 +5,10 @@
 //  Cada color tiene un solo trabajo:
 //  - agua (link, choice, safe, moonlight): lo que se toca, tu camino y "te sigo".
 //  - sol (action, wake, sunrise): tu alarma. Ponerla, su hora y cuando suena.
-//  - cenote (night, card): el fondo del descanso.
+//  - cenote (night, cenote): el fondo del descanso y la tarjeta de tu viaje.
 //  - danger: algo falla, se borra o se termina.
-//  Los números de ruta llevan el color oficial de la ATY; por eso no hay más colores.
+//  Las rutas llevan el color oficial de la ATY; por eso no hay más colores y lo
+//  demás es blanco o negro, con grises neutros.
 //  Ver `Documentation/Design/GUIA_DE_DISENO.md`.
 //
 
@@ -32,16 +33,13 @@ nonisolated struct Tone: Sendable {
     }
 }
 
-/// Prueba de color: `-paleta 1`. Sin nada, la de hoy.
-nonisolated enum Look {
-    static let isNew = UserDefaults.standard.integer(forKey: "paleta") > 0
-    static func pick(_ today: Color, _ new: Tone) -> Color { isNew ? new.color : today }
-}
-
 /// Los colores que cambian con el tema. Las pruebas miden su contraste.
 nonisolated enum Tones {
     /// Texto de apoyo (el gris del sistema no llega a 4.5:1 en claro).
-    static let muted = Look.isNew ? Tone(0xA8AFB0, 0x555E60) : Tone(0xAEAEB2, 0x5B5B62)
+    static let muted = Tone(0xA8AFB0, 0x555E60)
+    static let ground = Tone(0x000000, 0xFFFFFF)
+    static let surface = Tone(0x171A1A, 0xF3F6F6)
+    static let card = Tone(0x232728, 0xEAEEEE)
     static let action = Tone(0xFFC233, 0xFFC233)
     static let onAction = Tone(0x06191D, 0x06191D)
     static let choice = Tone(0x5FD4CF, 0x0A6B6E)
@@ -67,6 +65,9 @@ nonisolated extension Color {
     static let night = fixed(0x06191D)
     /// La parte alta de la noche, un poco más clara.
     static let nightMid = fixed(0x0D2F35)
+    /// La tarjeta de tu viaje en Inicio, de arriba abajo: igual de día y de noche.
+    static let cenote = fixed(0x145257)
+    static let cenoteDeep = fixed(0x0D3A40)
 
     // MARK: Agua
 
@@ -105,12 +106,12 @@ nonisolated extension Color {
     static let danger = Tones.danger.color
     /// Texto e iconos de apoyo.
     static let muted = Tones.muted.color
-    /// Relleno de lo que va encima del fondo del sistema.
-    static let card = Look.pick(Color(uiColor: .secondarySystemFill), Tone(0x232728, 0xEAEEEE))
-    /// Fondo de Inicio, Preparar y Ajustes: negro o blanco, para que el poco color se note.
-    static let ground = Look.pick(Color(uiColor: .systemGroupedBackground), Tone(0x000000, 0xFFFFFF))
+    /// Fondo de las pantallas: negro o blanco, para que el poco color se note.
+    static let ground = Tones.ground.color
     /// Las tarjetas y filas: gris neutro, sin morado.
-    static let surface = Look.pick(Color(uiColor: .secondarySystemGroupedBackground), Tone(0x171A1A, 0xF3F6F6))
+    static let surface = Tones.surface.color
+    /// Bandas de opciones y botones de apoyo, encima de una tarjeta o del fondo.
+    static let card = Tones.card.color
     /// Contorno y noche del mapa Caricatura.
     static let ink = Color(red: 0.13, green: 0.10, blue: 0.28)
     static let cartoonRed = Color(red: 0.96, green: 0.33, blue: 0.30)

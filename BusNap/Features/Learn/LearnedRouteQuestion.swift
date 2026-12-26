@@ -78,12 +78,12 @@ struct LearnedRouteQuestion: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color.ground)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: Space.xs) { actions() }
                 .padding(.horizontal, Space.l)
                 .padding(.vertical, Space.s)
-                .background(.bar)
+                .background(Color.ground)
         }
     }
 

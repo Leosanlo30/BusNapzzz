@@ -99,6 +99,9 @@ nonisolated struct StopTimes: Equatable, Sendable, Codable {
 
     // MARK: Textos
 
+    static let overToday = "Hoy ya no pasa"
+    static let overByThen = "A esa hora ya no pasa"
+
     /// Cuánto antes del último camión se avisa que ya casi no hay.
     private static let lastCall: TimeInterval = 60 * 60
 
@@ -106,8 +109,8 @@ nonisolated struct StopTimes: Equatable, Sendable, Codable {
     /// hora: el que alcanza, no el que va a perder.
     func line(arriving date: Date) -> String {
         guard let next = next(after: date) else {
-            guard let firstTomorrow else { return "Hoy ya no pasa" }
-            return "Hoy ya no pasa · Mañana \(Self.clock(firstTomorrow))"
+            guard let firstTomorrow else { return Self.overToday }
+            return "\(Self.overToday) · Mañana \(Self.clock(firstTomorrow))"
         }
         let time = Self.clock(next.board)
         guard let last = passes.last, last != next else { return "Último \(time)" }

@@ -21,34 +21,33 @@ struct HomeView: View {
         NavigationStack {
             List {
                 Group {
-                if typeSize.isAccessibilitySize {
-                    // El título del sistema se corta con letra muy grande; aquí baja de renglón.
-                    Text(question)
-                        .font(.largeTitle.weight(.bold))
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                if let message = viewModel.errorMessage {
-                    ErrorBanner(message: message, needsSettings: viewModel.errorNeedsSettings)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-                if viewModel.searchText.isEmpty {
-                    if !isSearching { places }
-                    recents
-                    if !isSearching {
-                        if !viewModel.isEditingFavorites { LearnedRoutesSection(viewModel: viewModel) }
-                        closing
+                    if typeSize.isAccessibilitySize {
+                        // El título del sistema se corta con letra muy grande; aquí baja de renglón.
+                        Text(question)
+                            .font(.largeTitle.weight(.bold))
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .accessibilityAddTraits(.isHeader)
                     }
-                } else {
-                    results
-                }
+                    if let message = viewModel.errorMessage {
+                        ErrorBanner(message: message, needsSettings: viewModel.errorNeedsSettings)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                    if viewModel.searchText.isEmpty {
+                        if !isSearching { places }
+                        recents
+                        if !isSearching {
+                            if !viewModel.isEditingFavorites { LearnedRoutesSection(viewModel: viewModel) }
+                            closing
+                        }
+                    } else {
+                        results
+                    }
                 }
                 .listRowBackground(Color.surface)
             }
-            .scrollContentBackground(.hidden)
-            .background(Color.ground)
+            .onGround()
             .listStyle(.insetGrouped)
             .listSectionSpacing(Space.xl)
             .environment(\.editMode, $editMode)

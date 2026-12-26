@@ -400,7 +400,9 @@ final class BusNapFlowUITests: XCTestCase {
         }
         XCTAssertTrue(step("Toma la R").waitForExistence(timeout: 15))
         XCTAssertTrue(step("Cambia a la R").exists, "Este viaje lleva cambio de camión")
-        let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomar ")).firstMatch
+        // De noche puede quedar una sola ruta y no hay nada que elegir: lo que sigue abajo es el aviso.
+        let route = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomar ")).firstMatch
+        let choice = route.exists ? route : app.buttons["1 parada antes de bajarte"]
         let start = app.buttons["Iniciar viaje"]
         let before = (choice.frame, start.frame)
 

@@ -12,6 +12,11 @@ import SwiftUI
 /// Un tramo a pie: se distingue de la ruta al dibujarlo.
 nonisolated private final class WalkLine: MKPolyline {}
 
+/// Un tramo en camión, con el color de su ruta; sin color, es el borde que va debajo.
+nonisolated private final class RideLine: MKPolyline {
+    var color: UIColor?
+}
+
 /// Tapa por completo el mapa de Apple, que sin internet solo sería una cuadrícula.
 nonisolated private final class OfflineMapOverlay: NSObject, MKOverlay {
     let painter: OfflineMapPainter
@@ -34,6 +39,8 @@ struct OfflineMapView: UIViewRepresentable {
     let alarmRadius: CLLocationDistance
     let routePath: [RouteCoordinate]
     var walks: [[RouteCoordinate]] = []
+    /// Los camiones del viaje, para pintar cada tramo con su color.
+    var journey: Journey?
     let isTripActive: Bool
     let vehicle: VehicleKind
     let simulatedUser: CLLocationCoordinate2D?
@@ -107,9 +114,11 @@ struct OfflineMapView: UIViewRepresentable {
         func update(_ view: MKMapView, to new: OfflineMapView, isDark: Bool) {
             let old = parent
             parent = new
+            let themeChanged = baseKey.first.map { $0 != isDark } ?? false
             updateBase(view, key: [isDark, new.showsStops])
 
-            if old?.routePath != new.routePath || old?.walks != new.walks || old?.destination != new.destination
+            if themeChanged || old?.journey != new.journey
+                || old?.routePath != new.routePath || old?.walks != new.walks || old?.destination != new.destination
                 || old?.alarmRadius != new.alarmRadius || old?.isTripActive != new.isTripActive {
                 updateTrip(view, new)
             }
@@ -179,7 +188,16 @@ struct OfflineMapView: UIViewRepresentable {
         private func updateTrip(_ view: MKMapView, _ new: OfflineMapView) {
             view.removeOverlays(overlays)
             overlays = []
-            if new.routePath.count > 1 {
+            if let journey = new.journey {
+                for isEdge in [true, false] {
+                    for leg in journey.legs {
+                        let path = leg.ridePath.map(\.coordinate)
+                        let line = RideLine(coordinates: path, count: path.count)
+                        line.color = isEdge ? nil : UIColor(Color(routeHex: leg.route.color))
+                        overlays.append(line)
+                    }
+                }
+            } else if new.routePath.count > 1 {
                 let path = new.routePath.map(\.coordinate)
                 overlays.append(MKPolyline(coordinates: path, count: path.count))
             }
@@ -263,6 +281,7 @@ struct OfflineMapView: UIViewRepresentable {
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             let accent = UIColor(AppConstants.Colors.primaryAccent)
+            let scheme: ColorScheme = mapView.traitCollection.userInterfaceStyle == .dark ? .dark : .light
             if let overlay = overlay as? OfflineMapOverlay { return OfflineMapRenderer(overlay: overlay) }
             if let line = overlay as? MKPolyline {
                 let renderer = MKPolylineRenderer(polyline: line)
@@ -270,8 +289,12 @@ struct OfflineMapView: UIViewRepresentable {
                 renderer.lineWidth = 6
                 renderer.lineCap = .round
                 renderer.lineJoin = .round
+                if let ride = line as? RideLine {
+                    renderer.strokeColor = ride.color ?? UIColor(.mapEdge(scheme))
+                    renderer.lineWidth = ride.color == nil ? 9 : 6
+                }
                 if line is WalkLine {
-                    renderer.strokeColor = mapView.traitCollection.userInterfaceStyle == .dark ? .white : UIColor(.night)
+                    renderer.strokeColor = UIColor(.mapWalk(scheme))
                     renderer.lineWidth = 5
                     renderer.lineDashPattern = [0.1, 9]
                 }

@@ -143,6 +143,9 @@ struct TransitScheduleTests {
         let late = RoutePlanner.journeys(from: origin, to: destination, in: network, at: merida(1, 23, 40))
         #expect(late.count == 2)
         #expect(late[0].first.times?.line(arriving: merida(1, 23, 40)).hasPrefix("Hoy ya no pasa · Mañana") == true)
+        #expect(late.allSatisfy { $0.isOver(leavingAt: merida(1, 23, 40)) }, "Sin camión no se dice a qué hora llegas")
+        let noon = RoutePlanner.journeys(from: origin, to: destination, in: network, at: merida(1, 12))
+        #expect(!noon.isEmpty && noon.allSatisfy { !$0.isOver(leavingAt: merida(1, 12)) })
     }
 
     @Test("La caminata real decide los minutos y qué camión alcanzas")

@@ -12,7 +12,6 @@ La paleta no está mal: la app vive en dos mundos.
 | Fondo oscuro | Noche `#06191D`, tono 213 (verde agua) | Negro puro y `#1C1C1E`, tono 286 (tira a morado) |
 | Fondo claro | Crema de la mañana `#FFF7E6`, tono 86 | `#F2F2F7`, tono 286 |
 | Mapa | Noche con velo de cenote | Azul marino de Apple |
-| Tu camino | Agua | Color oficial de la ruta |
 | Otros | Ninguno | Coral, azul y verde con fuerza distinta (C 0.12 a 0.18) |
 
 En Preparar, además, el agua llena (9.8 % de la pantalla) pesa más que el botón de la alarma (7.7 %).
@@ -28,7 +27,7 @@ En Preparar, además, el agua llena (9.8 % de la pantalla) pesa más que el bot�
 | Calm | 68 % de la pantalla en un solo azul | Igual |
 | AllTrails | Texto y botones en verde casi negro; un solo verde vivo | Nada es negro puro |
 | Uber y Apple Maps | 98 % neutro y un acento | Un solo botón fuerte |
-| Citymapper y Transit | El color de la línea es un dato y va en su placa | El color oficial, solo en el número de ruta |
+| Citymapper y Transit | El color de la línea es un dato: identifica la ruta | El color oficial es de la ruta: su número y su línea |
 
 Capturas: fichas de la App Store de cada app. Paletas de marca: [Mobbin Colors](https://mobbin.com/colors/brand).
 
@@ -48,7 +47,9 @@ Y Google Maps enseña el riesgo: Elizabeth Laraki, que diseñó el Maps de 2007,
 
 ## 4. Lo que se probó y no gustó
 
-- Fondos teñidos, tres paletas nuevas, y llevar el cenote y la crema a todos los fondos. La razón de la última: no todo tiene que ser del mismo color, solo algunas partes.
+- Fondos teñidos y tres paletas nuevas.
+- Llevar el cenote y la crema a todos los fondos: no todo tiene que ser del mismo color, solo algunas partes.
+- Pintar el camino en agua en Preparar: la línea lleva el color de su ruta.
 
 Referencias que marcaron la dirección, medidas igual que las demás:
 
@@ -58,7 +59,7 @@ Referencias que marcaron la dirección, medidas igual que las demás:
 | Bolt, elegir viaje (sin el mapa) | 89 % | 9 % verde: el botón y el borde de lo elegido |
 | Careem, inicio | 70 % | Encabezado y un anuncio en verde; lo demás, dibujos |
 | BusNap, Preparar, antes | 68 % oscuro, 83 % claro | Tres rellenos de agua pesaban más que el botón |
-| BusNap, Preparar, nueva | 88 % en los dos | 7 % sol, 2 % agua |
+| BusNap, Preparar, nueva | 88 % en los dos | 7 % sol; lo demás, detalles |
 
 ## 5. Reglas
 
@@ -68,13 +69,13 @@ Referencias que marcaron la dirección, medidas igual que las demás:
 - **Lo elegido lleva borde de agua**, no relleno.
 - **El color pequeño informa.** Si se quita y no se pierde un dato, sobra:
   - sol: a qué hora despiertas;
-  - agua: tu camino, los días que viajaste, la ventaja de la ruta;
+  - agua: lo que se toca, los días que viajaste, la ventaja de la ruta;
   - rojo: "Hoy ya no pasa", falta un permiso;
-  - color oficial: solo en el número de la ruta.
+  - color oficial: el número de la ruta y su línea, en el mapa y en los pasos. Con borde fino en el mapa: sin él, la amarilla se pierde de día y la azul marino, de noche.
 - Un color nuevo se acerca 10° al agua y lleva la misma luz y fuerza que los demás.
 - La información nunca va solo en el color: siempre hay texto o ícono.
 
-## 6. Tonos en prueba (`-paleta 1`)
+## 6. Tonos
 
 | | Oscuro | Claro |
 |---|---|---|
@@ -88,4 +89,4 @@ Referencias que marcaron la dirección, medidas igual que las demás:
 
 Agua, sol, rojo de error e ícono no cambian. El contraste de texto más bajo es 5.4:1; el blanco sobre los íconos de tus lugares, 3.6:1 (el mínimo para íconos es 3:1).
 
-Pendiente: el mapa grande conserva el azul marino de Apple de noche; con los edificios 3D, un velo encima lo mancha.
+El mapa grande conserva el azul marino de Apple de noche; con los edificios 3D, un velo encima lo mancha.

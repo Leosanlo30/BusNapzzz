@@ -30,48 +30,52 @@ struct SavePlaceView: View {
 
     var body: some View {
         Form {
-            if viewModel.canSaveFavorite {
-                Section("Nombre") {
-                    TextField("Casa, Trabajo…", text: $name)
-                        .submitLabel(.done)
-                        .frame(minHeight: 36)
-                }
-                Section("Ícono") {
-                    grid {
-                        ForEach(Self.icons, id: \.symbol) { option in
-                            choice(isSelected: icon == option.symbol, label: option.label,
-                                   fill: icon == option.symbol ? color.color : Color.card) {
-                                Image(systemName: option.symbol)
-                                    .foregroundStyle(icon == option.symbol ? .white : .primary)
-                            } action: { choose(option) }
-                        }
+            Group {
+                if viewModel.canSaveFavorite {
+                    Section("Nombre") {
+                        TextField("Casa, Trabajo…", text: $name)
+                            .submitLabel(.done)
+                            .frame(minHeight: 36)
                     }
-                }
-                Section("Color") {
-                    grid {
-                        ForEach(TripColor.allCases) { option in
-                            choice(isSelected: color == option, label: option.label, fill: option.color) {
-                                if color == option { Image(systemName: "checkmark").foregroundStyle(.white) }
-                            } action: {
-                                color = option
-                                hasChosenColor = true
+                    Section("Ícono") {
+                        grid {
+                            ForEach(Self.icons, id: \.symbol) { option in
+                                choice(isSelected: icon == option.symbol, label: option.label,
+                                       fill: icon == option.symbol ? color.color : Color.card) {
+                                    Image(systemName: option.symbol)
+                                        .foregroundStyle(icon == option.symbol ? .white : .primary)
+                                } action: { choose(option) }
                             }
                         }
                     }
+                    Section("Color") {
+                        grid {
+                            ForEach(TripColor.allCases) { option in
+                                choice(isSelected: color == option, label: option.label, fill: option.color) {
+                                    if color == option { Image(systemName: "checkmark").foregroundStyle(.white) }
+                                } action: {
+                                    color = option
+                                    hasChosenColor = true
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Tope de 5: se dice qué pasa y cómo hacer lugar.
+                    Text("Ya tienes \(MapDashboardViewModel.maxFavorites) lugares. Borra uno para guardar este.")
                 }
-            } else {
-                // Tope de 5: se dice qué pasa y cómo hacer lugar.
-                Text("Ya tienes \(MapDashboardViewModel.maxFavorites) lugares. Borra uno para guardar este.")
-            }
-            if let saved {
-                Section {
-                    Button("Borrar lugar", role: .destructive) {
-                        viewModel.deleteFavorite(saved)
-                        dismiss()
+                if let saved {
+                    Section {
+                        Button("Borrar lugar", role: .destructive) {
+                            viewModel.deleteFavorite(saved)
+                            dismiss()
+                        }
                     }
                 }
             }
+            .listRowBackground(Color.surface)
         }
+        .onGround()
         .navigationTitle(saved == nil ? "Guardar lugar" : "Editar lugar")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -105,6 +105,7 @@ struct LiveMap: View {
             alarmRadius: viewModel.alarmRadius,
             routePath: viewModel.routePath,
             walks: viewModel.walkPaths,
+            journey: viewModel.settings.travelMode == .transit ? viewModel.selectedJourney : nil,
             isTripActive: viewModel.isTripActive,
             vehicle: VehicleKind(viewModel.settings.travelMode),
             simulatedUser: viewModel.simulatedUserCoordinate,
@@ -180,6 +181,12 @@ extension Color {
 
     /// Lo que se camina, en cualquier mapa.
     static func mapWalk(_ scheme: ColorScheme) -> Color { scheme == .dark ? .white : .night }
+
+    /// El borde de una línea con el color de su ruta: sin él, la amarilla se pierde de
+    /// día y la azul marino, de noche.
+    static func mapEdge(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? .white.opacity(0.8) : .night.opacity(0.65)
+    }
 }
 
 /// Quita el azul marino del mapa oscuro de Apple, debajo de la ruta: lo que resalta es tu camino.
@@ -187,11 +194,17 @@ extension Color {
 struct MapNight: MapContent {
     let scheme: ColorScheme
 
+    /// Todo el mundo: BusNap también aprende rutas fuera de Mérida.
+    private static let world: [MKMapPoint] = {
+        let all = MKMapRect.world
+        return [.init(x: all.minX, y: all.minY), .init(x: all.maxX, y: all.minY),
+                .init(x: all.maxX, y: all.maxY), .init(x: all.minX, y: all.maxY)]
+    }()
+
     var body: some MapContent {
-        if Look.isNew, scheme == .dark {
-            MapPolygon(coordinates: [.init(latitude: 24, longitude: -94), .init(latitude: 24, longitude: -85),
-                                     .init(latitude: 17, longitude: -85), .init(latitude: 17, longitude: -94)])
-                .foregroundStyle(Color(uiColor: UIColor(hex: 0x171A1A)).opacity(0.6))
+        if scheme == .dark {
+            MapPolygon(points: Self.world)
+                .foregroundStyle(Color.surface.opacity(0.6))
                 .mapOverlayLevel(level: .aboveRoads)
         }
     }
@@ -357,11 +370,16 @@ private struct MapCanvas: View {
                     } else if appearance.style.isImagery {
                         MapPolyline(coordinates: routePath.map(\.coordinate))
                             .stroke(.white, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+                    } else if let journey {
+                        ForEach(journey.legs) { leg in
+                            MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
+                                .stroke(Color.mapEdge(colorScheme), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+                        }
                     }
                     if let journey {
                         ForEach(journey.legs) { leg in
                             MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
-                                .stroke(Look.isNew ? accent : Color(routeHex: leg.route.color),
+                                .stroke(Color(routeHex: leg.route.color),
                                         style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
                         }
                     } else {

@@ -187,6 +187,9 @@ struct RoutePreview: View {
         }
     }
 
+    /// Ancho de la línea con su borde.
+    private static let edge: CGFloat = 8
+
     @MapContentBuilder
     private func route(_ journey: Journey, opacity: Double) -> some MapContent {
         ForEach(walks(of: journey), id: \.self) { walk in
@@ -195,7 +198,12 @@ struct RoutePreview: View {
         }
         ForEach(journey.legs) { leg in
             MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
-                .stroke((Look.isNew ? .mapAccent(colorScheme) : Color(routeHex: leg.route.color)).opacity(opacity),
+                .stroke(Color.mapEdge(colorScheme).opacity(opacity),
+                        style: StrokeStyle(lineWidth: Self.edge, lineCap: .round, lineJoin: .round))
+        }
+        ForEach(journey.legs) { leg in
+            MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
+                .stroke(Color(routeHex: leg.route.color).opacity(opacity),
                         style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
         }
         Annotation("", coordinate: journey.first.board.coordinate, anchor: .bottom) {
@@ -274,7 +282,7 @@ struct RoutePreview: View {
             path.compactMap { proxy.convert($0.coordinate, to: .local) }
         }
         func lines(_ legs: [RouteOption]) -> [RouteRevealScene.Line] {
-            legs.map { .init(points($0.ridePath), color: Look.isNew ? .mapAccent(colorScheme) : Color(routeHex: $0.route.color)) }
+            legs.map { .init(points($0.ridePath), color: Color(routeHex: $0.route.color)) }
         }
         let legs = lines(journey.legs)
         guard legs.allSatisfy({ $0.length > 0 }) else { return nil }
@@ -283,7 +291,7 @@ struct RoutePreview: View {
             others: lines(search.journeys.filter { $0 != journey }.flatMap(\.legs)),
             legs: legs,
             board: proxy.convert(journey.first.board.coordinate, to: .local).map { (journey.first.route, $0) },
-            accent: .mapAccent(colorScheme), halo: nil, width: 5, pitch: 0)
+            accent: .mapAccent(colorScheme), halo: (.mapEdge(colorScheme), Self.edge), width: 5, pitch: 0)
     }
 
     private var flag: some View { pin("flag.fill", ink: .onChoice, fill: .choice) }
@@ -325,7 +333,7 @@ struct RoutePreview: View {
     }
 
     private var offline: some View {
-        OfflineMapView(destination: destination, alarmRadius: alarmRadius, routePath: routePath, walks: journey.map(walks) ?? [],
+        OfflineMapView(destination: destination, alarmRadius: alarmRadius, routePath: routePath, walks: journey.map(walks) ?? [], journey: journey,
                        isTripActive: false, vehicle: vehicle, simulatedUser: nil, followsUser: false,
                        showsStops: false, startRegion: nil, recenter: recenter, onTap: { _ in if !isExpanded { toggle() } }, onRegionChange: { _ in },
                        preview: .init(size: size, padding: air))

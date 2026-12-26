@@ -42,7 +42,7 @@ Tres pestañas. La gente las ve, las lee y las alcanza con el pulgar.
 Reglas:
 
 - Desde un lugar guardado hasta la alarma puesta: **2 toques como máximo**, y 1 con el viaje sugerido, el widget o Siri.
-- **El viaje se lee como un horario:** la hora a la izquierda, una línea del color de la ruta y lo que toca hacer. Si hay muchos pasos se deslizan solo ellos; el mapa, las rutas e "Iniciar viaje" no se mueven.
+- **El viaje se lee como un horario:** la hora a la izquierda, una línea del color de la ruta (la misma del mapa) y lo que toca hacer. Si ningún paso tiene hora, su columna se quita. Si el camión ya no pasa, se dice en coral y no se promete una hora de llegada. Si hay muchos pasos se deslizan solo ellos; el mapa, las rutas e "Iniciar viaje" no se mueven.
 - **Mientras se busca, el hueco ya tiene la forma de lo que viene** y los datos caen en su lugar, sin ruedita. El mapa dibuja solo rutas que de verdad se revisaron, y se dice qué falta: "Buscando tu ubicación…".
 - **En Preparar todo se elige con un toque:** cómo viajas, cuándo te aviso y cómo suena van a la vista, en bandas de botones. Nunca en menús. Es parte de lo que distingue a BusNap.
 - **Las rutas van de la más rápida a la más lenta**, con la hora programada, y la primera ya viene elegida. Al cambiar, una ruta se funde con la otra en 0.35 s.
@@ -58,7 +58,7 @@ Reglas:
 - **"Tu semana" aparece solo si viajaste.** Cuenta viajes por día; no hay metas, rachas ni regaños. Si te pasaste de parada, no dice "tranquilos".
 - **Compartir no va en Inicio.** Solo al llegar, cuando cruzas un hito.
 - **El logo firma, no adorna:** arriba de Inicio, en "Tu semana" y al llegar, donde la palomita se vuelve el logo. No se toca y no lleva vidrio.
-- **Lo elegido se ve por su contorno y su relleno**, sin palomita.
+- **Lo elegido se ve por su borde de agua**, sin relleno ni palomita: el único relleno fuerte es el del botón principal.
 - **El viaje va por tramos: camina, espera, duerme, baja.** Una sola cifra grande dice lo de ahora (minutos a pie, minutos según el horario, paradas, metros) y la barra se llena solo cuando avanzas. El mapa se acerca donde toca hacer algo y, dormido, se oscurece y se queda quieto. Nunca se dibuja un camión que no sabemos dónde viene.
 - **El mapa del viaje te sigue hasta que lo mueves.** Entonces aparece el botón para centrarlo, y se va al tocarlo.
 - La hoja Preparar es la misma, vengas de donde vengas. Se cierra con "Cancelar" o deslizando.
@@ -70,24 +70,30 @@ Reglas:
 
 ## 4. Paleta: del cenote al sol
 
-Agua quieta para descansar, sol para despertar. No es azul porque los camiones del Va y Ven lo son y BusNap es independiente. Los números de ruta llevan el color oficial de cada ruta, así que lo demás se queda neutro para no competir.
+Agua quieta para descansar, sol para despertar. No es azul porque los camiones del Va y Ven lo son y BusNap es independiente. **Domina el blanco o el negro, según el modo; hay poco color y cada uno informa.** Por qué y de dónde sale: `COLOR.md`.
 
 | Nombre | Oscuro | Claro | Su único trabajo |
 |---|---|---|---|
-| **Agua** (`link`, `choice`, `safe`) | `#5FD4CF` | `#0A6B6E` | Se puede tocar, tu camino y "te sigo" |
+| **Agua** (`link`, `choice`, `safe`) | `#5FD4CF` | `#0A6B6E` | Se puede tocar, lo elegido (borde), tus viajes y "te sigo" |
 | **Sol** (`action`, `sunrise`) | `#FFC233` | `#FFC233` | Tu alarma: ponerla, la hora en que suena y cuando suena |
 | **Sol para texto** (`wake`) | `#FFC233` | `#8A5200` | La hora de la alarma escrita |
-| **Cenote** (`night`) | `#06191D` | `#06191D` | Fondo del viaje, tarjeta del viaje sugerido y texto sobre el sol |
+| **Cenote** (`night`) | `#06191D` | `#06191D` | Fondo del viaje y texto sobre el sol. Su tono claro (`cenote`), solo en la tarjeta de tu viaje |
 | **Coral** (`danger`) | `#FF8F7D` | `#B3261E` | Algo falla, se borra o se termina |
-| Apoyo (`muted`) | `#AEAEB2` | `#5B5B62` | Texto secundario |
+| Color de la ruta | el oficial | el oficial | Su número y su línea, en el mapa y en los pasos. En el mapa la línea lleva un borde fino, claro de noche y oscuro de día, para que cualquier color se vea |
+| Apoyo (`muted`) | `#A8AFB0` | `#555E60` | Texto secundario |
+| Fondo (`ground`) | `#000000` | `#FFFFFF` | Inicio, Preparar y Ajustes |
+| Tarjeta (`surface`) | `#171A1A` | `#F3F6F6` | Filas y tarjetas |
+| Banda (`card`) | `#232728` | `#EAEEEE` | Bandas de opciones y botones de apoyo |
 
-Fondos de Inicio, Ajustes y Preparar: los del sistema. El tema es el del iPhone; no hay selector propio ([Dark Mode](https://developer.apple.com/design/human-interface-guidelines/dark-mode) pide evitarlo).
+Los grises son neutros: los del sistema tiran a morado y no combinaban con el agua. El tema es el del iPhone; no hay selector propio ([Dark Mode](https://developer.apple.com/design/human-interface-guidelines/dark-mode) pide evitarlo).
 
 Reglas:
 
 - Un color, un significado ([Color](https://developer.apple.com/design/human-interface-guidelines/color)). Si algo amarillo no trata de la alarma, está mal.
+- Un solo bloque de color por pantalla. En Inicio, la tarjeta de tu viaje.
+- El color pequeño informa: si se quita y no se pierde un dato, sobra.
 - El estado nunca depende solo del color: lleva ícono o texto.
-- Texto ≥ 4.5:1. Lo comprueba `PaletteTests`.
+- Texto ≥ 4.5:1; íconos y bordes ≥ 3:1. Lo comprueba `PaletteTests`.
 - Los tokens viven en `Shared/Palette.swift`. No se escriben colores sueltos en las vistas.
 
 ## 5. Estilo

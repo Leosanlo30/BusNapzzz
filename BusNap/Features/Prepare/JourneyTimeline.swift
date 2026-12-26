@@ -85,6 +85,10 @@ struct JourneyTimeline: View {
         .animation(.easeOut(duration: 0.2), value: filled)
     }
 
+    /// Si ningún paso tiene hora, su columna se quita: vacía, empujaría todo a la derecha.
+    /// Mientras se busca se queda, para que nada se mueva al llegar los datos.
+    private var showsTimes: Bool { filled < steps.count || steps.contains { $0.time != nil } }
+
     private func row(_ step: JourneyStep) -> some View {
         let isKnown = step.id < filled
         return row(step, isKnown: isKnown)
@@ -99,7 +103,7 @@ struct JourneyTimeline: View {
         // Con letra muy grande la hora va arriba del título: al lado no cabe.
         let large = typeSize.isAccessibilitySize
         return HStack(spacing: Space.m) {
-            if !large {
+            if !large, showsTimes {
                 // Sin hora, el lugar se queda: todo sigue sobre la misma línea.
                 ZStack(alignment: .trailing) { Color.clear.frame(height: 0); time(step, alignment: .trailing) }
                     .frame(width: timeWidth)
@@ -128,15 +132,15 @@ struct JourneyTimeline: View {
                 line(from: step.id, isOn: isLit(step.id + 1))
             }
             .frame(width: Self.node)
-            .padding(.leading, large ? 0 : timeWidth + Space.m)
+            .padding(.leading, large || !showsTimes ? 0 : timeWidth + Space.m)
         }
     }
 
     /// Que el camión ya no pase es lo que más importa del renglón: se ve antes de leerlo.
     private func noted(_ subtitle: String) -> AttributedString {
         var text = AttributedString(subtitle)
-        if Look.isNew, let range = text.range(of: "ya no pasa") {
-            text[text.range(of: "Hoy ya no pasa") ?? text.range(of: "A esa hora ya no pasa") ?? range].foregroundColor = .danger
+        for alert in [StopTimes.overToday, StopTimes.overByThen] {
+            if let range = text.range(of: alert) { text[range].foregroundColor = .danger }
         }
         return text
     }
@@ -152,7 +156,7 @@ struct JourneyTimeline: View {
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .foregroundStyle(Look.isNew && step.kind == .alarm ? Color.wake : .primary)
+                    .foregroundStyle(step.kind == .alarm ? Color.wake : .primary)
                 if step.isScheduled {
                     Text("horario").font(.caption2).foregroundStyle(Color.muted)
                 }
@@ -182,7 +186,7 @@ struct JourneyTimeline: View {
 
     private func rideColor(at index: Int) -> Color {
         for step in steps[...index].reversed() {
-            if case .bus(let route) = step.kind { return Look.isNew ? .choice : Color(routeHex: route.color) }
+            if case .bus(let route) = step.kind { return Color(routeHex: route.color) }
         }
         return .choice
     }
@@ -212,7 +216,7 @@ struct JourneyTimeline: View {
         switch kind {
         case .walk: ("figure.walk", .card, .primary)
         case .ride(let vehicle): (vehicle.symbol, .card, .primary)
-        case .bus(let route): Look.isNew ? ("bus.fill", .choice, .onChoice) : ("bus.fill", Color(routeHex: route.color), Color(routeHex: route.textColor))
+        case .bus(let route): ("bus.fill", Color(routeHex: route.color), Color(routeHex: route.textColor))
         case .alarm: ("bell.fill", .sunrise, .night)
         case .arrive: ("flag.fill", .choice, .onChoice)
         }

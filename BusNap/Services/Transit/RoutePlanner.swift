@@ -206,7 +206,7 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
             guard let times = legs[index].times else { return nil }
             if index == 0 { return times.line(arriving: plan[index].reach) }
             guard plan[index - 1].pass != nil else { return nil }
-            guard plan[index].pass != nil else { return "A esa hora ya no pasa" }
+            guard plan[index].pass != nil else { return StopTimes.overByThen }
             return times.headway(at: plan[index].reach).map { "Cada \($0) min" } ?? times.line(arriving: plan[index].reach)
         }
     }
@@ -214,6 +214,14 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
     /// A qué hora está programado que te bajes en tu parada.
     func arrival(leavingAt date: Date) -> Date? {
         plan(leavingAt: date).last?.pass?.alight
+    }
+
+    /// Hay horario, pero a esa hora algún camión ya no pasa: no se llega hoy por aquí.
+    func isOver(leavingAt date: Date) -> Bool {
+        let plan = plan(leavingAt: date)
+        return legs.indices.contains { index in
+            legs[index].times != nil && plan[index].pass == nil && (index == 0 || plan[index - 1].pass != nil)
+        }
     }
 
     /// Por qué conviene esta y no las otras; `nil` si la diferencia no se nota.
