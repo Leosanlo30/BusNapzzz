@@ -14,6 +14,8 @@ struct WakeTimeSummary: View {
     let arrival: Date?
     /// "5 min antes" o "2 paradas antes de cada bajada".
     let leadText: String
+    /// "Te despierto" o, a pie, "Te aviso".
+    var verb = "Te despierto"
     let place: String
     /// "Viajas unos 31 min"; `nil` mientras no se conoce la ruta.
     let journey: String?
@@ -51,7 +53,7 @@ struct WakeTimeSummary: View {
                 .accessibilityElement(children: .combine)
                 link
             }
-            row(title: "Te despierto", subtitle: leadText) {
+            row(title: verb, subtitle: leadText) {
                 stop(fill: .sunrise) {
                     Image(systemName: "bell.fill").foregroundStyle(Color.night)
                 }
@@ -61,7 +63,7 @@ struct WakeTimeSummary: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenAlarm)
             link
-            row(title: "Bajas", subtitle: place, wraps: !buses.isEmpty) {
+            row(title: buses.isEmpty ? "Llegas" : "Bajas", subtitle: place, wraps: !buses.isEmpty) {
                 stop(fill: .card) { Image(systemName: "flag.fill") }
             } trailing: {
                 time(arrival)
@@ -149,7 +151,7 @@ struct WakeTimeSummary: View {
     }
 
     private var spokenAlarm: String {
-        guard let alarm else { return "Te despierto \(leadText), \(place)" }
-        return "Te despierto a las \(alarm.formatted(date: .omitted, time: .shortened)), \(leadText), \(place)"
+        guard let alarm else { return "\(verb) \(leadText), \(place)" }
+        return "\(verb) a las \(alarm.formatted(date: .omitted, time: .shortened)), \(leadText), \(place)"
     }
 }

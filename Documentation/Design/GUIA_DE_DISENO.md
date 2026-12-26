@@ -43,6 +43,8 @@ Reglas:
 
 - Desde un lugar guardado hasta la alarma puesta: **2 toques como máximo**, y 1 con el viaje sugerido, el widget o Siri.
 - **En Preparar todo se elige con un toque:** cómo viajas, cuándo te aviso y cómo suena van a la vista, en bandas de botones. Nunca en menús. Es parte de lo que distingue a BusNap.
+- **Lo elegido se ve por su contorno y su relleno**, sin palomita.
+- **El mapa del viaje te sigue hasta que lo mueves.** Entonces aparece el botón para centrarlo, y se va al tocarlo.
 - La hoja Preparar es la misma, vengas de donde vengas. Se cierra con "Cancelar" o deslizando.
 - Nunca dos hojas encimadas ([Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets)). Guardar un lugar es una página dentro de la hoja.
 - La pestaña es para navegar, no para ejecutar acciones ([Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars)).
@@ -87,11 +89,12 @@ Reglas:
 
 - **Corto y claro, sin explicar de más.** Un título de 2 a 4 palabras y, si hace falta, un renglón con un dato: lugar, hora o número. Si una frase explica cómo funciona algo, se quita.
 - Los datos se separan con "·": "TAME 68 · 4 min a pie", "Cada 16 min · Horario 3:44 p.m.". "Horario" dice que es el programado, no dónde viene el camión.
-- Español de Mérida, de tú: camión, parada, "¿Dónde te bajas?".
+- Español de Mérida, de tú: camión, parada, "¿A dónde vas?".
 - Los botones empiezan con verbo: "Iniciar viaje", "Guardar".
 - La alarma se apaga con "Ya desperté": lo que diría la persona, no la instrucción. Las flechas dicen que se desliza, y tocarlo mueve la perilla para enseñarlo.
 - Se dice lo que pasa, no cómo funciona: "Te despierto 2 paradas antes", no "radio de geocerca".
 - **No se dice "duerme" si todavía no te subes.** Primero camina, luego espera tu ruta, luego duerme.
+- A pie vas despierto: "Te aviso" y "Llegas", no "Te despierto" ni "Bajas".
 - Lo calculado se marca: "unos 32 min", "≈ 4 paradas".
 
 ## 7. Qué se aprende de otras apps

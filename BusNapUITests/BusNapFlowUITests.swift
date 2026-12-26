@@ -202,6 +202,19 @@ final class BusNapFlowUITests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
 
+        // Al explorar el mapa aparece el botón para volver a ti, y se va al tocarlo.
+        let recenter = app.buttons["Centrar mapa"]
+        XCTAssertFalse(recenter.exists, "Mientras te sigue no hace falta")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+        XCTAssertTrue(recenter.waitForExistence(timeout: 4), "Al mover el mapa se puede centrar")
+        let explored = XCTAttachment(screenshot: app.screenshot())
+        explored.name = "Explorando el mapa"
+        explored.lifetime = .keepAlways
+        add(explored)
+        recenter.tap()
+        XCTAssertTrue(recenter.waitForNonExistence(timeout: 4), "Centrado, el botón se va")
+
         finish.tap()
         assertResponsive(searchField, "Terminar vuelve a la búsqueda")
         mapTab.tap()

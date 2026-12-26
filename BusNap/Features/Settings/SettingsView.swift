@@ -137,6 +137,14 @@ private struct AlarmSettingsSection: View {
                 }
                 Toggle("Vibración", isOn: $settings.vibrationEnabled)
             }
+            // Las dos a la vista: un toque.
+            LabeledContent("Avisarme en") {
+                Picker("Avisarme en", selection: $settings.wakeUnit) {
+                    ForEach(WakeUnit.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+            }
             Stepper(value: $settings.customLeadTimeMinutes, in: 1...19) {
                 LabeledContent("Aviso propio", value: "\(settings.customLeadTimeMinutes) min")
                     .monospacedDigit()
@@ -156,9 +164,7 @@ private struct AlarmSettingsSection: View {
         } header: {
             Text("Alarma")
         } footer: {
-            if !isSilent {
-                Text("Suena aun en silencio. Sube el volumen.")
-            }
+            Text((isSilent ? "" : "Suena aun en silencio. Sube el volumen.\n") + "Sin ruta de camión, siempre en minutos.")
         }
         .animation(.busnapSnap, value: isSilent)
     }

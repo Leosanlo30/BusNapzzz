@@ -143,7 +143,8 @@ struct WakeHero: View {
     /// siguiente" solo es cierto cuando ya te pasaste.
     private var alarmTitle: String {
         if isMissed { return "Bájate en la siguiente" }
-        return viewModel.wakesByStops ? viewModel.wakeTitle : "Despierta,\nya casi llegas"
+        if viewModel.wakesOnRoute { return viewModel.wakeTitle }
+        return viewModel.isOnFoot ? "Ya casi llegas" : "Despierta,\nya casi llegas"
     }
 
     private var alarmText: some View {
@@ -224,7 +225,7 @@ struct WakeHero: View {
     }
 
     private var slider: some View {
-        SlideToStop {
+        SlideToStop(title: viewModel.isOnFoot ? "Entendido" : "Ya desperté") {
             if isMissed {
                 viewModel.dismissMissedStop()
             } else {

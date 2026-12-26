@@ -21,9 +21,9 @@ struct TripLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     if let stops = state.alarmStops {
-                        islandValue("Te despierto en", TripActivityAttributes.ContentState.alarmStopsText(stops), color: .sunrise)
+                        islandValue("\(state.wakeVerb) en", TripActivityAttributes.ContentState.alarmStopsText(stops), color: .sunrise)
                     } else {
-                        islandTime("Te despierto", state.alarmAt, color: .sunrise)
+                        islandTime(state.wakeVerb, state.alarmAt, color: .sunrise)
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {

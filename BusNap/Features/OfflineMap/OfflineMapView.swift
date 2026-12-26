@@ -41,6 +41,8 @@ struct OfflineMapView: UIViewRepresentable {
     let recenter: Int
     let onTap: (CLLocationCoordinate2D) -> Void
     let onRegionChange: (MKCoordinateRegion) -> Void
+    /// Moviste el mapa durante el viaje: deja de seguirte hasta que lo centres.
+    var onExplore: (Bool) -> Void = { _ in }
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -89,6 +91,7 @@ struct OfflineMapView: UIViewRepresentable {
         private var ride: MKPointAnnotation?
         private var target: MKPointAnnotation?
         var hasCentered = false
+        private var isExploring = false
 
         func update(_ view: MKMapView, to new: OfflineMapView, isDark: Bool) {
             let old = parent
@@ -107,7 +110,14 @@ struct OfflineMapView: UIViewRepresentable {
             }
             updateRide(view, new)
 
-            if let old, old.recenter != new.recenter, let user = view.userLocation.location {
+            if let old, old.recenter != new.recenter, new.isTripActive {
+                isExploring = false
+                new.onExplore(false)
+                if let point = new.simulatedUser ?? view.userLocation.location?.coordinate {
+                    view.setCenter(point, animated: true)
+                }
+                if new.simulatedUser == nil, new.followsUser { view.setUserTrackingMode(.follow, animated: true) }
+            } else if let old, old.recenter != new.recenter, let user = view.userLocation.location {
                 view.setRegion(MKCoordinateRegion(center: user.coordinate, latitudinalMeters: 2_000, longitudinalMeters: 2_000), animated: true)
             }
             if let old, !new.isTripActive {
@@ -183,7 +193,7 @@ struct OfflineMapView: UIViewRepresentable {
                 ride = annotation
             }
             UIView.animate(withDuration: 0.8) { self.ride?.coordinate = point }
-            if new.followsUser { view.setCenter(point, animated: true) }
+            if new.followsUser, !isExploring { view.setCenter(point, animated: true) }
         }
 
         /// La ruta completa, en la franja que deja libre la hoja.
@@ -205,6 +215,15 @@ struct OfflineMapView: UIViewRepresentable {
         }
 
         // MARK: MKMapViewDelegate
+
+        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+            // Solo cuenta si lo mueven los dedos, no la app.
+            guard let parent, parent.isTripActive, !isExploring,
+                  mapView.subviews.first?.gestureRecognizers?.contains(where: { $0.state == .began || $0.state == .ended }) == true
+            else { return }
+            isExploring = true
+            parent.onExplore(true)
+        }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
             parent?.onRegionChange(mapView.region)

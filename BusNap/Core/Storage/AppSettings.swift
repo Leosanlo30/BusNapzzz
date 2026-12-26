@@ -64,6 +64,14 @@ enum DistanceUnit: String, CaseIterable, Identifiable {
     }
 }
 
+/// Con ruta del Va y Ven, en qué se cuenta el aviso. Sin ruta siempre va en minutos.
+enum WakeUnit: String, CaseIterable, Identifiable {
+    case stops, minutes
+
+    var id: String { rawValue }
+    var label: String { self == .stops ? "Paradas" : "Minutos" }
+}
+
 // MARK: - AppSettings
 
 /// Única fuente de verdad para las preferencias del usuario.
@@ -87,6 +95,8 @@ final class AppSettings {
     var escalatesSilentAlarm: Bool { didSet { defaults.set(escalatesSilentAlarm, forKey: Keys.escalatesSilentAlarm) } }
     /// En camión con ruta del Va y Ven: cuántas paradas antes de cada bajada suena (1 o 2).
     var stopsBefore: Int { didSet { defaults.set(stopsBefore, forKey: Keys.stopsBefore) } }
+    /// "Avisarme en": paradas o minutos.
+    var wakeUnit: WakeUnit { didSet { defaults.set(wakeUnit.rawValue, forKey: Keys.wakeUnit) } }
 
     // MARK: Primera vez y reseña
 
@@ -130,6 +140,7 @@ final class AppSettings {
         escalatesSilentAlarm = defaults.object(forKey: Keys.escalatesSilentAlarm) as? Bool ?? true
         // Dos paradas: tiempo para despertar, tomar tus cosas y pedir la parada.
         stopsBefore = (defaults.object(forKey: Keys.stopsBefore) as? Int).map { min(max($0, 1), 2) } ?? 2
+        wakeUnit = defaults.string(forKey: Keys.wakeUnit).flatMap(WakeUnit.init) ?? .stops
         hasSeenStartGuide = defaults.bool(forKey: Keys.startGuide)
         onTimeArrivals = defaults.integer(forKey: Keys.onTimeArrivals)
         calmMinutes = defaults.integer(forKey: Keys.calmMinutes)
@@ -172,6 +183,7 @@ final class AppSettings {
         static let alarmMode = "busnap.alarm.mode"
         static let escalatesSilentAlarm = "busnap.alarm.escalatesSilent"
         static let stopsBefore = "busnap.alarm.stopsBefore"
+        static let wakeUnit = "busnap.alarm.unit"
         static let startGuide = "busnap.guide.done"
         static let onTimeArrivals = "busnap.review.onTime"
         static let calmMinutes = "busnap.trips.calmMinutes"

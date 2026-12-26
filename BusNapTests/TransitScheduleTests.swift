@@ -129,8 +129,8 @@ struct TransitScheduleTests {
 
         let search = RoutePlanner.search(from: origin, to: destination, in: network, at: merida(2, 12))
         #expect(search.journeys.map(\.routeNames) == ["R3", "R1"])
-        #expect(search.journeys[0].advantage(over: search.journeys, at: merida(2, 12)) == "esperas menos")
-        #expect(search.journeys[1].advantage(over: search.journeys, at: merida(2, 12)) == "caminas menos")
+        #expect(search.journeys[0].advantage(over: search.journeys, at: merida(2, 12)) == "Más rápida")
+        #expect(search.journeys[1].advantage(over: search.journeys, at: merida(2, 12)) == "Caminas menos")
         #expect(!search.nearby.isEmpty)
     }
 

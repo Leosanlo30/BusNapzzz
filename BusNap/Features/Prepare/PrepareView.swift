@@ -122,10 +122,11 @@ struct PrepareView: View {
         WakeTimeSummary(alarm: viewModel.estimatedAlarm,
                         arrival: viewModel.estimatedArrival,
                         leadText: viewModel.alarmLeadShort,
+                        verb: viewModel.wakeVerb,
                         place: journey?.last.alight.displayName ?? title,
                         // Sin ruta del Va y Ven el tiempo sale de la distancia: "unos" lo dice.
                         journey: viewModel.simulatedETA.map {
-                            "Viajas \(viewModel.isETAApproximate ? "unos " : "")\(minutes($0))"
+                            "\(viewModel.isOnFoot ? "Caminas" : "Viajas") \(viewModel.isETAApproximate ? "unos " : "")\(minutes($0))"
                         },
                         distance: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) },
                         isLoading: viewModel.isLoadingETA || viewModel.isSearchingJourneys,
@@ -181,11 +182,11 @@ struct PrepareView: View {
         }
     }
 
-    /// "Con esta caminas menos"
+    /// "Más rápida", "Caminas menos"
     private var routeAdvantage: some View {
         TimelineView(.everyMinute) { now in
             if let advantage = viewModel.advantage(at: now.date) {
-                Text("Con esta \(advantage)")
+                Text(advantage)
                     .font(.subheadline)
                     .foregroundStyle(Color.muted)
             }
@@ -199,15 +200,11 @@ struct PrepareView: View {
         } label: {
             HStack(spacing: Space.xs) {
                 ForEach(option.legs) { leg in RouteBadge(route: leg.route) }
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(Color.choice)
-                }
             }
             .padding(.horizontal, Space.m)
             .frame(minHeight: 44)
             .background {
+                Capsule().fill(isSelected ? Color.choice.opacity(0.18) : .clear)
                 Capsule().strokeBorder(isSelected ? Color.choice : Color.muted.opacity(0.4),
                                        lineWidth: isSelected ? 2 : 1)
             }

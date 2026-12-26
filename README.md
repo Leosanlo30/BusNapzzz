@@ -102,7 +102,7 @@ BusNap/
 │   └── UIComponents/            # Reusable SwiftUI views
 ├── Features/
 │   ├── Root/                    # Tabs (Inicio, Mapa, Ajustes), trip sheet, full-screen trip
-│   ├── Home/                    # "¿Dónde te bajas?": suggested trip, places, search
+│   ├── Home/                    # "¿A dónde vas?": suggested trip, places, search
 │   ├── Map/                     # Map tab and live map canvas
 │   ├── Prepare/                 # Trip sheet: route steps, options, save place
 │   ├── MapDashboard/            # Shared ViewModel

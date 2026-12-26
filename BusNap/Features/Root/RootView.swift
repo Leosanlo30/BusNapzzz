@@ -22,6 +22,9 @@ struct RootView: View {
     @State private var usesOfflineMap: Bool
     /// El usuario pidió ver el mapa vivo durante el viaje.
     @State private var showsLiveMap = false
+    /// Movió el mapa del viaje con los dedos: aparece el botón para centrarlo.
+    @State private var isExploringMap = false
+    @State private var recenter = 0
 
     init(viewModel: MapDashboardViewModel) {
         self.viewModel = viewModel
@@ -117,7 +120,8 @@ struct RootView: View {
     private var trip: some View {
         ZStack {
             if showsLiveMap, !viewModel.showsWakeScreen {
-                LiveMap(viewModel: viewModel, usesOfflineMap: usesOfflineMap, coveredHeight: 260)
+                LiveMap(viewModel: viewModel, usesOfflineMap: usesOfflineMap, coveredHeight: 260,
+                        recenter: recenter) { isExploringMap = $0 }
                     .transition(nightfall)
             } else {
                 TripBackdrop(destination: viewModel.selectedDestination,
@@ -129,8 +133,10 @@ struct RootView: View {
                              vehicle: VehicleKind(viewModel.settings.travelMode))
                     .transition(nightfall)
             }
-            TripView(viewModel: viewModel, showsLiveMap: $showsLiveMap)
+            TripView(viewModel: viewModel, showsLiveMap: $showsLiveMap,
+                     showsRecenter: isExploringMap || !viewModel.settings.followsUserDuringTrip) { recenter += 1 }
         }
+        .onChange(of: showsLiveMap) { isExploringMap = false }
     }
 
     // MARK: - Mapa con o sin internet

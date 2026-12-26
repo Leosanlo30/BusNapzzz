@@ -93,7 +93,7 @@ struct GuideSearchDemo: View {
     var body: some View {
         VStack(spacing: Space.xl) {
             Spacer()
-            guideTitle("Busca dónde te bajas", chosen ? "Listo, ahí te bajas." : "Toca el resultado.")
+            guideTitle("Busca a dónde vas", chosen ? "Listo, ahí te bajas." : "Toca el resultado.")
                 .animation(.easeOut(duration: 0.2), value: chosen)
 
             DemoScreen {
@@ -127,7 +127,7 @@ struct GuideSearchDemo: View {
         HStack(spacing: Space.s) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.white.opacity(0.6))
-            Text(chosen ? examplePlace : (typed.isEmpty ? "¿Dónde te bajas?" : typed))
+            Text(chosen ? examplePlace : (typed.isEmpty ? "¿A dónde vas?" : typed))
                 .foregroundStyle(typed.isEmpty && !chosen ? .white.opacity(0.65) : .white)
                 .lineLimit(1)
             if !chosen && !typed.isEmpty && typed != query {

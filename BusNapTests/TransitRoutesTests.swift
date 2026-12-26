@@ -269,6 +269,10 @@ struct BundledRoutesTests {
                 #expect(leg.wakeRadius(stopsBefore: stops) < boardToAlight - 50,
                         "\(leg.route.name) \(leg.board.name) → \(leg.alight.name), \(stops) antes")
             }
+            for minutes in [1, 5, 19] {
+                #expect(leg.wakeRadius(minutesBefore: minutes) < boardToAlight - 50,
+                        "\(leg.route.name) \(leg.board.name) → \(leg.alight.name), \(minutes) min antes")
+            }
         }
     }
 

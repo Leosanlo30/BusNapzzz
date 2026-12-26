@@ -13,8 +13,8 @@ struct LeadTimePickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            // Con ruta del Va y Ven el aviso va por paradas, antes de cada bajada.
-            Text(viewModel.wakesByStops ? "Avisarme antes de bajar" : "Avisarme antes de llegar")
+            // Con ruta del Va y Ven se avisa antes de cada bajada.
+            Text(viewModel.wakesOnRoute ? "Avisarme antes de bajar" : "Avisarme antes de llegar")
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.muted)

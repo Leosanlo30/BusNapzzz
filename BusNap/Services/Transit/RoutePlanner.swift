@@ -77,14 +77,50 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable, Codable {
         return length - (rideStopAlongs.indices.contains(index) ? rideStopAlongs[index] : 0)
     }
 
+    /// Lo mismo, con el aviso en minutos: lo que avanza el camión en ese tiempo a su
+    /// ritmo programado. En un tramo corto suena al pasar la primera parada, no al subir.
+    func wakeDistance(minutesBefore minutes: Int) -> CLLocationDistance {
+        min(Double(minutes) * metersPerMinute, wakeDistance(stopsBefore: stopCount))
+    }
+
+    /// Los minutos que de verdad quedan al sonar: menos que los pedidos en un tramo corto.
+    func wakeMinutes(_ minutes: Int) -> Int {
+        max(1, Int((wakeDistance(minutesBefore: minutes) / metersPerMinute).rounded()))
+    }
+
+    var metersPerMinute: Double {
+        guard let pass = times?.passes.first, let length = rideAlongs.last, length > 0,
+              pass.alight > pass.board else { return RoutePlanner.busSpeed }
+        return length / (pass.alight.timeIntervalSince(pass.board) / 60)
+    }
+
+    /// Cuántas de las últimas paradas caben en esos metros, con la de bajada.
+    func stopsWithin(_ meters: CLLocationDistance) -> Int {
+        let start = (rideAlongs.last ?? 0) - meters
+        return max(1, rideStopAlongs.filter { $0 > start + RoutePlanner.passingStop }.count)
+    }
+
+    /// Metros por la ruta que faltan hasta la parada de bajada.
+    func distanceLeft(from coordinate: CLLocationCoordinate2D) -> CLLocationDistance {
+        (rideAlongs.last ?? 0) - Geometry.nearest(to: coordinate, on: ridePath, alongs: rideAlongs).along
+    }
+
     /// Radio de la geocerca de respaldo alrededor de la parada de bajada. En línea
     /// recta se llega antes que por la ruta: si falla, avisa de más, no de menos.
     /// Deja fuera la parada de subida (en línea recta, como mide iOS la geocerca)
     /// para no sonar mientras esperas el camión.
     func wakeRadius(stopsBefore: Int) -> CLLocationDistance {
+        wakeRadius(wakeDistance(stopsBefore: stopsBefore))
+    }
+
+    func wakeRadius(minutesBefore minutes: Int) -> CLLocationDistance {
+        wakeRadius(wakeDistance(minutesBefore: minutes))
+    }
+
+    private func wakeRadius(_ distance: CLLocationDistance) -> CLLocationDistance {
         let length = rideAlongs.last ?? 0
         let boardToAlight = Geometry.distance(board.coordinate, alight.coordinate)
-        return max(100, min(wakeDistance(stopsBefore: stopsBefore),
+        return max(100, min(distance,
                              length - RoutePlanner.boardedDistance, boardToAlight - RoutePlanner.boardedDistance))
     }
 
@@ -153,16 +189,13 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
     func advantage(over others: [Journey], at date: Date) -> String? {
         let others = others.filter { $0 != self }
         guard !others.isEmpty else { return nil }
-        let gaps = others.compactMap { $0.first.times?.headway(at: date) }
-        if gaps.count == others.count, let mine = first.times?.headway(at: date), mine + 3 <= gaps.min() ?? 0 {
-            return "esperas menos"
-        }
-        if walkMinutes + 2 <= others.map(\.walkMinutes).min() ?? 0 { return "caminas menos" }
+        // La que llega antes con las horas que se ven en pantalla, no la que pasa más seguido.
         let arrivals = others.compactMap { $0.arrival(leavingAt: date) }
-        if arrivals.count == others.count, let mine = arrival(leavingAt: date), let best = arrivals.min(),
-           mine.addingTimeInterval(180) <= best {
-            return "llegas antes"
+        if let mine = arrival(leavingAt: date), !arrivals.isEmpty,
+           arrivals.allSatisfy({ mine.addingTimeInterval(60) <= $0 }) {
+            return "Más rápida"
         }
+        if walkMinutes + 2 <= others.map(\.walkMinutes).min() ?? 0 { return "Caminas menos" }
         return nil
     }
 }

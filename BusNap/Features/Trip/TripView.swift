@@ -12,6 +12,8 @@ import SwiftUI
 struct TripView: View {
     let viewModel: MapDashboardViewModel
     @Binding var showsLiveMap: Bool
+    var showsRecenter = false
+    var recenter: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// "Cae la noche" (A1): cada parte del viaje entra en su momento.
@@ -268,6 +270,11 @@ struct TripView: View {
 
     private var liveMapCard: some View {
         VStack(spacing: Space.m) {
+            if showsRecenter {
+                recenterButton
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(.opacity)
+            }
             VStack(spacing: Space.m) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     Text(figure.value)
@@ -285,6 +292,21 @@ struct TripView: View {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gaugeFrame = $0 }
             finishButton
         }
+        .animation(.easeOut(duration: 0.2), value: showsRecenter)
+    }
+
+    /// Solo mientras exploras; junto al pulgar, sobre la tarjeta.
+    private var recenterButton: some View {
+        Button(action: recenter) {
+            Image(systemName: "location.fill")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Color.choice)
+                .fixedGlyph()
+                .frame(width: 52, height: 52)
+                .contentShape(Circle())
+        }
+        .nightGlass(in: .circle, interactive: true)
+        .accessibilityLabel("Centrar mapa")
     }
 
     private var finishButton: some View {
@@ -347,7 +369,7 @@ private struct TripFacts: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.l))
         layout {
-            fact("Te despierto", viewModel.estimatedAlarm.map(time) ?? viewModel.alarmLeadShort,
+            fact(viewModel.wakeVerb, viewModel.estimatedAlarm.map(time) ?? viewModel.alarmLeadShort,
                  icon: "bell.fill", tint: .sunrise)
             if let arrival = viewModel.estimatedArrival {
                 fact("Llegas", time(arrival), icon: "flag.fill", tint: .white)

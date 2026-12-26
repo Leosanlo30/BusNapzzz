@@ -2,7 +2,7 @@
 //  HomeView.swift
 //  BusNap
 //
-//  Inicio responde una pregunta: ¿dónde te bajas? Arriba, el viaje que toca
+//  Inicio responde una pregunta: ¿a dónde vas? Arriba, el viaje que toca
 //  ahora, a un toque; debajo, tus lugares; y el buscador para todo lo demás.
 //
 
@@ -70,7 +70,7 @@ struct HomeView: View {
     }
 
     private var question: String {
-        viewModel.pendingFavoriteSlot.map { "¿Dónde queda \($0.label)?" } ?? "¿Dónde te bajas?"
+        viewModel.pendingFavoriteSlot.map { "¿Dónde queda \($0.label)?" } ?? "¿A dónde vas?"
     }
 
     // MARK: - Tus lugares

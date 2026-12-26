@@ -123,7 +123,7 @@ struct TripsWidgetView: View {
     /// Con viaje en curso: como la alarma del Reloj.
     private func tripNow(_ trip: SharedTripState) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Label(trip.alarmStops == nil ? "Te despierto" : "Te despierto en", systemImage: "alarm.fill")
+            Label(trip.alarmStops == nil ? trip.wakeVerb : "\(trip.wakeVerb) en", systemImage: "alarm.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.wake)
             if let stops = trip.alarmStops {
@@ -203,7 +203,7 @@ struct TripsWidgetView: View {
         if let stops = entry.trip?.alarmStops {
             return "BusNap: te despierto en \(TripActivityAttributes.ContentState.alarmStopsText(stops))"
         }
-        return entry.trip?.alarmAt.map { "BusNap: te despierto \($0.formatted(date: .omitted, time: .shortened))" } ?? "Abrir BusNap"
+        return entry.trip?.alarmAt.map { "BusNap: \(entry.trip?.isOnFoot == true ? "te aviso" : "te despierto") \($0.formatted(date: .omitted, time: .shortened))" } ?? "Abrir BusNap"
     }
 
     private var rectangular: some View {

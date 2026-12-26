@@ -65,8 +65,21 @@ final class MapDashboardViewModel {
         return settings.travelMode == .transit ? selectedJourney : nil
     }
 
-    /// Con ruta del Va y Ven el aviso va por paradas, no por minutos.
-    var wakesByStops: Bool { wakeJourney != nil }
+    /// Con ruta del Va y Ven se avisa antes de cada bajada.
+    var wakesOnRoute: Bool { wakeJourney != nil }
+    /// Y se cuenta en paradas, salvo que en Ajustes se eligieran minutos.
+    var wakesByStops: Bool { wakesOnRoute && !wakesByMinutes }
+
+    /// Un viaje en curso conserva lo que tenía al empezar.
+    private var wakesByMinutes: Bool {
+        (tripEngine.activeTrip ?? tripEngine.alarmedTrip)?.wakesByMinutes ?? (settings.wakeUnit == .minutes)
+    }
+
+    /// A pie vas despierto: "Te aviso" en vez de "Te despierto".
+    var isOnFoot: Bool {
+        (tripEngine.activeTrip ?? tripEngine.alarmedTrip)?.isOnFoot ?? (settings.travelMode == .walking)
+    }
+    var wakeVerb: String { TripActivityAttributes.ContentState.wakeVerb(onFoot: isOnFoot) }
 
     /// "2 paradas antes" o "5 min antes", cuando aún no hay hora estimada.
     var alarmLeadShort: String {
@@ -80,6 +93,8 @@ final class MapDashboardViewModel {
 
     /// Paradas que faltaban cuando sonó la alarma, si va por paradas.
     private(set) var wakeStopsLeft: Int?
+    /// Lo mismo, con el aviso en minutos.
+    private(set) var wakeMinutesLeft: Int?
 
     /// Posiciones recientes en movimiento, lejos de los camiones del plan.
     @ObservationIgnored private var offPlanTrack: [CLLocationCoordinate2D] = []
@@ -89,6 +104,7 @@ final class MapDashboardViewModel {
     /// "Bájate en la siguiente" o "Te bajas en 2 paradas".
     var wakeTitle: String {
         guard let left = wakeStopsLeft, left >= 2 else { return "Bájate en la siguiente" }
+        if let minutes = wakeMinutesLeft { return "Te bajas en \(minutes) min" }
         return "Te bajas en \(left) paradas"
     }
 
@@ -218,7 +234,10 @@ final class MapDashboardViewModel {
 
     /// Radio de la zona de alarma para el tiempo de aviso actual.
     var alarmRadius: CLLocationDistance {
-        if let journey = wakeJourney { return journey.last.wakeDistance(stopsBefore: settings.stopsBefore) }
+        if let journey = wakeJourney {
+            return wakesByMinutes ? journey.last.wakeDistance(minutesBefore: leadTime.minutes)
+                                  : journey.last.wakeDistance(stopsBefore: settings.stopsBefore)
+        }
         return TripEngine.alarmRadius(forLeadTimeMinutes: leadTime.minutes, mode: settings.travelMode)
     }
 
@@ -226,6 +245,13 @@ final class MapDashboardViewModel {
     var estimatedAlarm: Date? {
         // Por paradas no hay una hora fija: depende de cuándo pase el camión.
         guard !wakesByStops else { return nil }
+        if wakesOnRoute {
+            // La siguiente bajada: con cambio de camión, primero suena el cambio.
+            let leg = isTripActive ? tripEngine.activeTrip?.currentLeg : selectedJourney?.first
+            let alight = isTripActive ? nextAlight : selectedJourney?.plan(leavingAt: .now).first?.pass?.alight
+            guard let leg, let alight else { return nil }
+            return alight.addingTimeInterval(-Double(leg.wakeMinutes(leadTime.minutes)) * 60)
+        }
         return estimatedArrival?.addingTimeInterval(-leadTime.inSeconds)
     }
 
@@ -247,6 +273,8 @@ final class MapDashboardViewModel {
     private(set) var tripStep: TripStep?
     /// Llegada según el horario y lo que ya avanzaste.
     private var tripArrival: Date?
+    /// Cuándo te bajas del camión que toca, en el cambio o en tu parada.
+    private var nextAlight: Date?
     /// El tramo del camión en que ya vas.
     @ObservationIgnored private var aboardLeg: Int?
     /// El tramo para el que ya te bajaste del camión anterior.
@@ -277,13 +305,17 @@ final class MapDashboardViewModel {
 
         let rest = Array(current.journey.legs[(current.index + 1)...])
         let arrival: Date?
+        let alight: Date?
         if step == .ride {
-            let alight = current.leg.timeLeft(from: coordinate).map { Date.now.addingTimeInterval($0) }
+            alight = current.leg.timeLeft(from: coordinate).map { Date.now.addingTimeInterval($0) }
             arrival = rest.isEmpty ? alight : alight.flatMap { Journey(legs: rest).arrival(leavingAt: $0) }
         } else {
             let toBoard = Geometry.distance(coordinate, current.leg.board.coordinate)
-            arrival = Journey(legs: [current.leg.walking(toBoard: toBoard)] + rest).arrival(leavingAt: .now)
+            let journey = Journey(legs: [current.leg.walking(toBoard: toBoard)] + rest)
+            alight = journey.plan(leavingAt: .now).first?.pass?.alight
+            arrival = journey.arrival(leavingAt: .now)
         }
+        if abs((alight ?? .distantPast).timeIntervalSince(nextAlight ?? .distantPast)) >= 45 { nextAlight = alight }
         // Por segundos no vale la pena volver a dibujar.
         if abs((arrival ?? .distantPast).timeIntervalSince(tripArrival ?? .distantPast)) >= 45 { tripArrival = arrival }
     }
@@ -293,6 +325,7 @@ final class MapDashboardViewModel {
         changedForLeg = nil
         if tripStep != nil { tripStep = nil }
         if tripArrival != nil { tripArrival = nil }
+        if nextAlight != nil { nextAlight = nil }
     }
 
     // MARK: Paradas que faltan (B11)
@@ -360,7 +393,7 @@ final class MapDashboardViewModel {
         if let best = search.journeys.first { chooseJourney(best) }
     }
 
-    /// Por qué conviene la ruta elegida: "caminas menos". `nil` si da igual.
+    /// Por qué conviene la ruta elegida: "Más rápida". `nil` si da igual.
     func advantage(at date: Date) -> String? {
         selectedJourney?.advantage(over: journeys, at: date)
     }
@@ -462,7 +495,8 @@ final class MapDashboardViewModel {
                      route: phase == .riding ? rideRoute : nil,
                      stopsText: transfer?.instruction ?? (phase == .riding ? rideStopsText : nil),
                      alarmStops: phase == .riding ? stopsUntilAlarm : nil,
-                     wakeTitle: phase == .alarm && wakeStopsLeft != nil ? wakeTitle : nil)
+                     wakeTitle: phase == .alarm && wakeStopsLeft != nil ? wakeTitle : nil,
+                     isOnFoot: isOnFoot)
     }
 
     /// Con ruta del Va y Ven: el camión del tramo en que vas, o el que sigue.
@@ -497,7 +531,7 @@ final class MapDashboardViewModel {
 
     /// Paradas que faltan para que suene en el tramo en que vas.
     private var stopsUntilAlarm: Int? {
-        guard let ride = rideLeg, isStopCountExact, let count = stopsAhead?.count, count > 0 else { return nil }
+        guard !wakesByMinutes, let ride = rideLeg, isStopCountExact, let count = stopsAhead?.count, count > 0 else { return nil }
         let before = ride.leg.wakeStops(tripEngine.activeTrip?.stopsBefore ?? settings.stopsBefore)
         return max(count - before, 0)
     }
@@ -519,7 +553,8 @@ final class MapDashboardViewModel {
                                alarmAt: estimatedAlarm.map(Self.minute),
                                arriveAt: estimatedArrival.map(Self.minute),
                                route: rideRoute,
-                               alarmStops: stopsUntilAlarm)
+                               alarmStops: stopsUntilAlarm,
+                               isOnFoot: isOnFoot)
     }
 
     private nonisolated static func minute(_ date: Date) -> Date {
@@ -1160,7 +1195,8 @@ final class MapDashboardViewModel {
                 alarmMode: settings.alarmMode,
                 escalatesSilentAlarm: settings.escalatesSilentAlarm,
                 journey: settings.travelMode == .transit ? selectedJourney : nil,
-                stopsBefore: settings.stopsBefore
+                stopsBefore: settings.stopsBefore,
+                wakesByMinutes: settings.wakeUnit == .minutes
             )
             isPaused = false
             errorMessage = nil
@@ -1360,6 +1396,7 @@ final class MapDashboardViewModel {
     /// Te bajaste para cambiar de camión: el viaje sigue hasta tu destino.
     private func continueAfterTransfer() {
         wakeStopsLeft = nil
+        wakeMinutesLeft = nil
         withAnimation(.busnapSpring) {
             tripEngine.continueAfterTransfer()
         }
@@ -1502,6 +1539,7 @@ final class MapDashboardViewModel {
     private func resetTrip() {
         quickStartNotice = nil
         wakeStopsLeft = nil
+        wakeMinutesLeft = nil
         replanTask?.cancel()
         replanTask = nil
         offPlanTrack.removeAll()
@@ -1546,6 +1584,11 @@ final class MapDashboardViewModel {
         if wakeStopsLeft == nil, let trip = ringingTransfer != nil ? tripEngine.activeTrip : tripEngine.alarmedTrip,
            trip.journey != nil {
             wakeStopsLeft = trip.currentLeg?.wakeStops(trip.stopsBefore) ?? trip.stopsBefore
+            if trip.wakesByMinutes, let leg = trip.currentLeg {
+                let distance = leg.wakeDistance(minutesBefore: trip.leadTimeMinutes)
+                wakeStopsLeft = leg.stopsWithin(distance)
+                wakeMinutesLeft = leg.wakeMinutes(trip.leadTimeMinutes)
+            }
         }
         // En el cambio de camión el GPS sigue: falta el siguiente tramo.
         if ringingTransfer != nil {
@@ -1625,9 +1668,16 @@ final class MapDashboardViewModel {
             tripEngine.advance(toLeg: later)
             leg = journey.legs[later]
         }
-        if let left = leg.stopsLeft(from: coordinate), left <= leg.wakeStops(trip.stopsBefore) {
-            wakeStopsLeft = left
-            return true
+        if let left = leg.stopsLeft(from: coordinate) {
+            let meters = leg.distanceLeft(from: coordinate)
+            let isTime = trip.wakesByMinutes
+                ? meters <= leg.wakeDistance(minutesBefore: trip.leadTimeMinutes)
+                : left <= leg.wakeStops(trip.stopsBefore)
+            if isTime {
+                wakeStopsLeft = left
+                wakeMinutesLeft = trip.wakesByMinutes ? max(1, Int((meters / leg.metersPerMinute).rounded())) : nil
+                return true
+            }
         }
         let stop = leg.alight
         let near = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)

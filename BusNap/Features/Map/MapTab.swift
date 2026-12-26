@@ -39,9 +39,9 @@ struct MapTab: View {
     private var hint: some View {
         if viewModel.isOffline {
             NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
-                         message: "Toca donde te bajas.", surface: .map)
+                         message: "Toca a dónde vas.", surface: .map)
         } else {
-            Label("Toca donde te bajas", systemImage: "hand.tap.fill")
+            Label("Toca a dónde vas", systemImage: "hand.tap.fill")
                 .font(.headline)
                 .padding(.horizontal, Space.l)
                 .frame(minHeight: 44)
@@ -88,7 +88,10 @@ struct LiveMap: View {
     /// enlace "Legal" se vean: el mapa los sube hasta la parte libre.
     let coveredHeight: CGFloat
     var scope: Namespace.ID?
+    /// Cada aumento centra el mapa en ti.
     var recenter = 0
+    /// Moviste el mapa durante el viaje: deja de seguirte hasta que lo centres.
+    var onExplore: (Bool) -> Void = { _ in }
 
     @Namespace private var ownScope
 
@@ -109,7 +112,8 @@ struct LiveMap: View {
             startRegion: viewModel.mapVisibleRegion,
             recenter: recenter,
             onTap: { viewModel.handleMapTap(at: $0) },
-            onRegionChange: { viewModel.updateVisibleRegion($0) }
+            onRegionChange: { viewModel.updateVisibleRegion($0) },
+            onExplore: onExplore
         )
         .ignoresSafeArea()
         .overlay(alignment: .bottomLeading) {
@@ -134,8 +138,10 @@ struct LiveMap: View {
                 appearance: MapAppearance(settings: viewModel.settings),
                 startRegion: viewModel.mapVisibleRegion,
                 coveredHeight: coveredHeight,
+                recenter: recenter,
                 onTap: { viewModel.handleMapTap(at: $0) },
-                onRegionChange: { viewModel.updateVisibleRegion($0) }
+                onRegionChange: { viewModel.updateVisibleRegion($0) },
+                onExplore: onExplore
             )
             .ignoresSafeArea()
 
@@ -272,8 +278,10 @@ private struct MapCanvas: View {
     /// Donde estaba el mapa sin conexión, al regresar de él.
     let startRegion: MKCoordinateRegion?
     let coveredHeight: CGFloat
+    let recenter: Int
     let onTap: (CLLocationCoordinate2D) -> Void
     let onRegionChange: (MKCoordinateRegion) -> Void
+    let onExplore: (Bool) -> Void
 
     /// Centro de Mérida, mientras no se conoce la ubicación.
     private static let merida = CLLocationCoordinate2D(latitude: 20.9674, longitude: -89.6237)
@@ -377,6 +385,8 @@ private struct MapCanvas: View {
                 MapScaleView()
             }
             .onAppear {
+                // Al abrir el mapa del viaje se ve por dónde vas, no la última zona que miraste.
+                if isTripActive, followsUser { return centerOnUser() }
                 guard let startRegion, !hasTilted else { return }
                 hasTilted = true
                 cameraPosition = .region(startRegion)
@@ -400,18 +410,30 @@ private struct MapCanvas: View {
             }
             .onChange(of: simulatedUser.map(SimulatedPoint.init), initial: true) { _, point in
                 // "Simular viaje": la cámara sigue al vehículo de la ruta, no al GPS real.
-                guard let point, followsUser else { return }
-                withAnimation(.easeInOut(duration: 0.8)) {
-                    cameraPosition = .camera(MapCamera(centerCoordinate: point.coordinate, distance: 1_800,
-                                                       heading: 0, pitch: cameraPitch))
-                }
+                // Si estás explorando, no te lo quita de las manos.
+                guard point != nil, followsUser, !cameraPosition.positionedByUser else { return }
+                withAnimation(.easeInOut(duration: 0.8)) { centerOnUser() }
+            }
+            .onChange(of: cameraPosition.positionedByUser) { _, explores in
+                if isTripActive { onExplore(explores) }
+            }
+            .onChange(of: recenter) {
+                withAnimation(.easeInOut(duration: 0.5)) { centerOnUser() }
             }
             .onChange(of: isTripActive) { _, active in
                 guard active, followsUser, simulatedUser == nil else { return }
-                withAnimation(.easeInOut(duration: 0.8)) {
-                    cameraPosition = .userLocation(followsHeading: false, fallback: .automatic)
-                }
+                withAnimation(.easeInOut(duration: 0.8)) { centerOnUser() }
             }
+        }
+    }
+
+    /// En tu vehículo: el de la simulación o el del GPS, que además se sigue.
+    private func centerOnUser() {
+        if let simulatedUser {
+            cameraPosition = .camera(MapCamera(centerCoordinate: simulatedUser, distance: 1_800,
+                                               heading: 0, pitch: cameraPitch))
+        } else {
+            cameraPosition = .userLocation(followsHeading: false, fallback: .automatic)
         }
     }
 

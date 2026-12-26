@@ -224,6 +224,64 @@ struct TransferAlarmTests {
         #expect(env.location.isTracking, "El GPS sigue: falta el segundo camión")
     }
 
+    @Test("En minutos: suena ese tiempo antes de cada bajada, también en el cambio")
+    func minutesBefore() async {
+        let env = TestEnvironment()
+        env.settings.wakeUnit = .minutes
+        env.location.lastKnownCoordinate = origin
+        let viewModel = env.makeViewModel(routeEstimator: MockRouteEstimator(delay: .milliseconds(5)),
+                                          transitPlanner: TransitDirectory(network: TransitFixture.network))
+        viewModel.updateDestination(far)
+        await waitUntil { viewModel.selectedJourney != nil }
+        viewModel.updateLeadTime(.threeMinutes)
+        #expect(!viewModel.wakesByStops)
+        #expect(viewModel.alarmLeadShort == "3 min antes")
+        viewModel.activateTrip()
+
+        // Cambiar el ajuste a medio viaje no mueve el aviso de este.
+        env.settings.wakeUnit = .stops
+
+        // La R1 mide 2,080 m y avanza 300 m por minuto: suena a 900 m de F.
+        env.location.simulateLocation(at: onR1(1_100), distanceToDestination: 2_200)
+        #expect(!viewModel.showsWakeScreen)
+        #expect(viewModel.activityState?.alarmStops == nil)
+
+        env.location.simulateLocation(at: onR1(1_230), distanceToDestination: 2_000)
+        #expect(viewModel.showsWakeScreen)
+        #expect(viewModel.ringingTransfer?.to.route.name == "R2")
+        #expect(viewModel.wakeTitle == "Te bajas en 3 min")
+    }
+
+    @Test("En minutos, un aviso más largo que el viaje no suena al subir")
+    func minutesLongerThanRide() async {
+        let env = TestEnvironment()
+        env.settings.wakeUnit = .minutes
+        env.location.lastKnownCoordinate = origin
+        let viewModel = env.makeViewModel(routeEstimator: MockRouteEstimator(delay: .milliseconds(5)),
+                                          transitPlanner: TransitDirectory(network: TransitFixture.network))
+        viewModel.updateDestination(far)
+        await waitUntil { viewModel.selectedJourney != nil }
+        viewModel.updateLeadTime(.safeCustom(minutes: 19))
+        viewModel.activateTrip()
+
+        env.location.simulateLocation(at: onR1(150), distanceToDestination: 3_000)
+        #expect(!viewModel.showsWakeScreen)
+        env.location.simulateLocation(at: onR1(430), distanceToDestination: 2_800)
+        #expect(viewModel.showsWakeScreen)
+    }
+
+    @Test("A pie se avisa, no se despierta")
+    func onFootWording() {
+        let env = TestEnvironment()
+        let viewModel = env.makeViewModel()
+        viewModel.updateDestination(far)
+        #expect(viewModel.wakeVerb == "Te despierto")
+        viewModel.updateTravelMode(.walking)
+        #expect(viewModel.wakeVerb == "Te aviso")
+        viewModel.activateTrip()
+        #expect(viewModel.activityState?.wakeVerb == "Te aviso")
+    }
+
     @Test("Con 1 parada antes, suena al pasar la penúltima")
     func oneStopBefore() async {
         let env = TestEnvironment()

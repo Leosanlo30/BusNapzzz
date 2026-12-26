@@ -25,9 +25,9 @@ struct LockScreenTrip: View {
             HStack(alignment: .lastTextBaseline) {
                 Group {
                     if let stops = state.alarmStops {
-                        value("Te despierto en", TripActivityAttributes.ContentState.alarmStopsText(stops), alignment: .leading)
+                        value("\(state.wakeVerb) en", TripActivityAttributes.ContentState.alarmStopsText(stops), alignment: .leading)
                     } else {
-                        time("Te despierto", state.alarmAt, alignment: .leading)
+                        time(state.wakeVerb, state.alarmAt, alignment: .leading)
                     }
                 }
                 .foregroundStyle(Color.wake)
