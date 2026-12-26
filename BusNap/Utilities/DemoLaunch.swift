@@ -11,7 +11,8 @@
 //  `-demo alarm` hace sonar la alarma, en silencio, y espera a que se deslice (A5).
 //  `-demo gpslost` inicia un viaje y muestra el aviso "Perdí el GPS" (B19).
 //  `-demo habitual` muestra Casa como viaje habitual; `-demo search` busca "64" (B5).
-//  `-demo guide` muestra la guía rápida (B6).
+//  `-demo guide` muestra el video de la primera vez.
+//  `-demo guidevideo` recorre el viaje que elijas, sin ruido: así se graba ese video.
 //  `-demo missed` muestra "Te pasaste" (B18); `-demo milestone`, una llegada con hito (B10).
 //  `-demo empty` muestra Inicio la primera vez, sin nada guardado.
 //  `-demo setup` guarda solo Casa, usada a esta hora: "¿Vas a Casa?" (B13) y 1 de 3 (B9).
@@ -93,6 +94,13 @@ enum DemoLaunch {
                 viewModel.settings.alarmMode = .silent
                 viewModel.activateTrip()
             }
+            return
+        }
+        if mode == "guidevideo" {
+            await viewModel.rideSelected(speed: 28)
+            // El recorrido va acelerado: al llegar se dice lo que dura de verdad ese viaje.
+            while viewModel.arrival == nil { try? await Task.sleep(for: .milliseconds(30)) }
+            viewModel.demoTraveled(17)
             return
         }
         if mode == "ride" {

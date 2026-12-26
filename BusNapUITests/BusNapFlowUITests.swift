@@ -18,7 +18,7 @@ final class BusNapFlowUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        // La guía rápida (B6) tiene sus propias pruebas; aquí se salta.
+        // El video de la primera vez tiene su propia prueba; aquí se salta.
         app.launchArguments += ["-busnap.guide.done", "YES"]
         // Xcode reinstala la app entre corridas, a veces antes de que iOS escriba en
         // disco que el viaje terminó: sin esto, reaparece el de la corrida anterior.
@@ -226,39 +226,20 @@ final class BusNapFlowUITests: XCTestCase {
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "Borrada")
     }
 
-    /// B6: la guía se aprende haciendo: buscar, iniciar, elegir modo y deslizar.
+    /// La primera vez: un video corto. Se pausa, se sigue y se puede saltar desde el inicio.
     @MainActor
-    func testStartGuideIsInteractive() {
+    func testStartGuideIsAVideo() {
         app.launchArguments = ["-busnap.guide.done", "NO", "-com.busnap.app.activeTrip", ""]
         app.launch()
 
-        // 1. El buscador escribe un ejemplo y el resultado se toca.
-        let result = app.buttons["Walmart Paseo de Montejo"]
-        assertResponsive(result, "El ejemplo de búsqueda debe mostrar un resultado", timeout: 8)
-        result.tap()
-        XCTAssertTrue(app.staticTexts["Listo, ahí te bajas."].waitForExistence(timeout: 3))
-        app.buttons["Siguiente"].tap()
-
-        // 2. Iniciar el viaje de ejemplo: el camión avanza y suena antes de la parada.
-        let start = app.buttons["Iniciar viaje"]
-        assertResponsive(start, "Debe haber un viaje de ejemplo para iniciar")
-        start.tap()
-        XCTAssertTrue(app.staticTexts["Bájate en la siguiente"].waitForExistence(timeout: 8),
-                      "El ejemplo debe llegar a la alarma")
-        app.buttons["Siguiente"].tap()
-
-        // 3. Modo de alarma.
-        assertResponsive(app.buttons["Me duermo"], "Elegir modo")
-        app.buttons["Me duermo"].tap()
-        app.buttons["Siguiente"].tap()
-
-        // 4. Deslizar para apagar.
-        let slider = app.buttons["Detener alarma: ya desperté"]
-        assertResponsive(slider, "El riel para deslizar")
-        // Desde el riel, fuera de la perilla: medio dormido no se le atina.
-        let from = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.5))
-        from.press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
-        assertResponsive(app.buttons["Empezar"], "Empezar tras deslizar")
+        let video = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Video:'")).firstMatch
+        assertResponsive(video, "El video de la primera vez", timeout: 8)
+        assertResponsive(app.buttons["Empezar"], "Se puede saltar desde el inicio")
+        sleep(3)
+        attachScreenshot("Video de la primera vez")
+        video.tap()
+        attachScreenshot("Video en pausa")
+        video.tap()
         app.buttons["Empezar"].tap()
 
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
@@ -526,7 +507,9 @@ final class BusNapFlowUITests: XCTestCase {
     func testDeleteSavedPlaceAndUndo() {
         // Sin historial: con viajes de otras pruebas, Trabajo saldría como "¿Vas a Trabajo?".
         // Sin guardados: si una corrida se cortó entre Borrar y Deshacer, faltaría Trabajo.
-        app.launchArguments += ["-demo", "home", "-busnap.trip.history", "", "-com.busnap.app.preferences.favorites", ""]
+        app.launchArguments += ["-demo", "home", "-busnap.trip.history", "", "-com.busnap.app.preferences.favorites", "",
+                                // Ni recientes: podría haber otro "Trabajo".
+                                "-com.busnap.app.preferences.recents", ""]
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
         let place = app.buttons["Trabajo"]

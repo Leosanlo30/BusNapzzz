@@ -16,7 +16,7 @@ struct RootView: View {
     @Bindable var viewModel: MapDashboardViewModel
     @Environment(\.requestReview) private var requestReview
     @State private var tab: Tab
-    /// B6: la guía rápida tapa todo la primera vez; lo demás espera a que termine.
+    /// El video de la primera vez tapa todo la primera vez; lo demás espera a que termine.
     @State private var showsGuide: Bool
     /// El mapa de Mérida incluido en la app, en lugar del de Apple.
     @State private var usesOfflineMap: Bool

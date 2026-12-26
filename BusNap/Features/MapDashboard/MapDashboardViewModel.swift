@@ -1272,6 +1272,16 @@ final class MapDashboardViewModel {
         await prepareSimulatedRide(simulator, speed: speed)
     }
 
+    /// Al iniciar el viaje que elijas, lo recorre desde donde estás: a pie y en el camión.
+    func rideSelected(speed: CLLocationSpeed) async {
+        guard let simulator = locationManager as? RideSimulator else { return }
+        while selectedJourney == nil { try? await Task.sleep(for: .milliseconds(300)) }
+        guard let journey = selectedJourney else { return }
+        let walks = routeSearch?.walks[journey.id] ?? []
+        let path = (walks.first ?? []) + journey.legs.flatMap(\.ridePath) + (walks.last ?? [])
+        simulator.arm(route: path.map(\.coordinate), speed: speed)
+    }
+
     /// En camión, el recorrido de prueba es el de la ruta del Va y Ven sugerida,
     /// de la parada de subida a la de bajada; si no hay ruta, el de siempre.
     private func prepareSimulatedRide(_ simulator: RideSimulator, speed: CLLocationSpeed) async {

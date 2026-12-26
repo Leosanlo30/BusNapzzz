@@ -75,6 +75,9 @@ final class AudioManager: AlarmPlaying {
 
         // La vibración no depende del archivo de audio: si falta, al menos vibra.
         if vibrate { startVibrationLoop() }
+        #if DEBUG
+        if DemoLaunch.mode == "guidevideo" { return }
+        #endif
 
         do {
             // Ahora sí bajamos el volumen de otras apps: la alarma debe oírse.
@@ -124,6 +127,9 @@ final class AudioManager: AlarmPlaying {
     // MARK: - Llegada
 
     func playArrivalChime() {
+        #if DEBUG
+        if DemoLaunch.mode == "guidevideo" { return }
+        #endif
         guard let url = Bundle.main.url(forResource: "arrival", withExtension: "caf") else {
             Log.audio.error("No se encontró arrival.caf")
             return

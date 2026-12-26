@@ -2,16 +2,16 @@
 //  StartGuideView.swift
 //  BusNap
 //
-//  B6: guía rápida la primera vez. Cuatro páginas, una idea cada una, casi sin
-//  texto: se aprende haciendo (buscar, iniciar, elegir el modo, deslizar).
+//  La primera vez: un video corto de la propia app, de buscar tu parada a
+//  llegar. Es opcional: "Empezar" está desde el inicio. Se vuelve a ver en
+//  Ajustes → Ayuda y legal.
 //
 
+import AVFoundation
 import SwiftUI
 
 /// Reglas de la guía, separadas de la vista para probarlas.
 enum StartGuide {
-    enum Answer { case asleep, distracted }
-
     static func shouldShow(_ settings: AppSettings) -> Bool {
         !settings.hasSeenStartGuide
     }
@@ -20,225 +20,54 @@ enum StartGuide {
         settings.hasSeenStartGuide = true
     }
 
-    /// "¿Te duermes o te distraes?" elige el modo de alarma (B16).
-    static func choose(_ answer: Answer, in settings: AppSettings) {
-        settings.alarmMode = answer == .asleep ? .normal : .silent
+    /// Viene dentro de la app: se ve sin internet. No tiene sonido.
+    /// Se graba con `Data/build_guide_video.py`.
+    static var video: URL? { Bundle.main.url(forResource: "guia", withExtension: "mp4") }
+    /// El tamaño del video, para apartar su lugar.
+    static let videoSize = CGSize(width: 720, height: 1558)
+
+    /// Lo que se lee arriba del video, desde el segundo `at`.
+    nonisolated struct Caption: Decodable, Sendable {
+        let at: Double
+        let text: String
+    }
+
+    static let captions: [Caption] = Bundle.main.url(forResource: "guia", withExtension: "json")
+        .flatMap { try? Data(contentsOf: $0) }
+        .flatMap { try? JSONDecoder().decode([Caption].self, from: $0) } ?? []
+
+    static func caption(at seconds: Double) -> String {
+        (captions.last { $0.at <= seconds } ?? captions.first)?.text ?? ""
     }
 }
 
 struct StartGuideView: View {
     let settings: AppSettings
+    var button = "Empezar"
     let done: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var page = Self.firstPage
-    @State private var answer: StartGuide.Answer?
-    @State private var triedSlide = false
-    /// Pasos ya hechos: solo entonces aparece "Siguiente". Un botón por pantalla.
-    @State private var completed: Set<Int> = []
-
-    private let pageCount = 4
-
-    /// En depuración, `-guidePage 2` abre la guía en esa página (capturas).
-    private static var firstPage: Int {
-        #if DEBUG
-        return UserDefaults.standard.integer(forKey: "guidePage")
-        #else
-        return 0
-        #endif
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            TabView(selection: $page) {
-                GuideSearchDemo(isActive: page == 0) { complete(0) }.tag(0)
-                GuideTripDemo { complete(1) }.tag(1)
-                modeStep.tag(2)
-                slideStep.tag(3)
+        VStack(spacing: Space.l) {
+            GuideVideo()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Button(action: finish) {
+                Text(button)
+                    .font(.headline)
+                    .foregroundStyle(Color.night)
+                    .frame(maxWidth: .infinity, minHeight: AppConstants.Layout.buttonHeight)
+                    .background(Color.moonCream, in: Capsule())
+                    .contentShape(Capsule())
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: page)
-
-            // El alto queda reservado: al aparecer, nada de lo de arriba salta.
-            ZStack {
-                if completed.contains(page) {
-                    primaryButton
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .frame(height: 58)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 12)
-
-            // En todas las páginas: también quien salta la guía lo ve antes de los permisos.
+            .buttonStyle(.hapticWide)
+            // Se lee antes de dar permisos.
             LegalFootnote()
-                .padding(.horizontal, 24)
-                .padding(.bottom, Space.s)
         }
+        .padding(.horizontal, Space.xl)
+        .padding(.top, Space.l)
+        .padding(.bottom, Space.s)
         .foregroundStyle(.white)
-        .background(background)
+        .background(Color.night.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
-    }
-
-    // MARK: - Partes
-
-    private var topBar: some View {
-        HStack {
-            HStack(spacing: Space.s) {
-                ForEach(0..<pageCount, id: \.self) { index in
-                    Capsule()
-                        .fill(index == page ? Color.moonlight : Color.white.opacity(0.25))
-                        .frame(width: index == page ? 18 : 6, height: 6)
-                }
-            }
-            .animation(.busnapSnap, value: page)
-            .accessibilityElement()
-            .accessibilityLabel("Paso \(page + 1) de \(pageCount)")
-
-            Spacer()
-
-            Button("Saltar", action: finish)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.8))
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 8)
-    }
-
-    /// Página 3: se elige tocando, no leyendo.
-    private var modeStep: some View {
-        VStack(spacing: Space.l) {
-            Spacer()
-            Text("¿Te duermes o te distraes?")
-                .font(.largeTitle.weight(.bold))
-                .multilineTextAlignment(.center)
-            Text("Así elijo cómo despertarte.")
-                .multilineTextAlignment(.center)
-                .font(.title3)
-                .foregroundStyle(.white.opacity(0.75))
-            VStack(spacing: 0) {
-                modeChoice(.asleep, label: "Me duermo", detail: "Suena y vibra")
-                Rectangle()
-                    .fill(Color.white.opacity(0.14))
-                    .frame(height: 1)
-                    .opacity(answer == nil ? 1 : 0)
-                modeChoice(.distracted, label: "Me distraigo", detail: "Solo vibra")
-            }
-            .background(Color.guidePanel)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-            .padding(.top, Space.s)
-            .sensoryFeedback(.selection, trigger: answer)
-            Spacer()
-            Spacer()
-        }
-        .padding(.horizontal, 24)
-    }
-
-    /// Cada opción enseña su alarma: una campana que suena o un teléfono que vibra.
-    private func modeChoice(_ option: StartGuide.Answer, label: String, detail: String) -> some View {
-        let isChosen = answer == option
-        return Button {
-            answer = option
-            StartGuide.choose(option, in: settings)
-            complete(2)
-        } label: {
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(label)
-                        .font(.title3.weight(.semibold))
-                    Text(detail)
-                        .font(.subheadline)
-                        .opacity(0.75)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: option == .asleep ? "bell.and.waves.left.and.right.fill" : "iphone.radiowaves.left.and.right")
-                    .font(.system(size: 30, weight: .medium))
-                    .foregroundStyle(isChosen ? Color.night : Color.sunrise)
-                    .frame(width: 56)
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(isChosen ? Color.night : .white)
-            .padding(.horizontal, Space.l)
-            .padding(.vertical, Space.m)
-            .frame(minHeight: 88)
-            .background(isChosen ? Color.moonCream : .clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .animation(.busnapSnap, value: isChosen)
-        .accessibilityLabel(label)
-        .accessibilityValue(detail)
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
-    }
-
-    /// Página 4: la prueba. Deslizar es lo mismo que al llegar de verdad.
-    private var slideStep: some View {
-        VStack(spacing: Space.l) {
-            Spacer()
-            ZStack {
-                Circle()
-                    .fill(triedSlide ? Color.safe : Color.white.opacity(0.08))
-                    .frame(width: 110, height: 110)
-                Image(systemName: triedSlide ? "checkmark" : "bell.and.waves.left.and.right.fill")
-                    .font(.system(size: triedSlide ? 48 : 44, weight: .bold))
-                    .foregroundStyle(triedSlide ? Color.night : Color.sunrise)
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .accessibilityHidden(true)
-            Text(triedSlide ? "Así se siente llegar" : "Al llegar, desliza")
-                .font(.largeTitle.weight(.bold))
-                .multilineTextAlignment(.center)
-                .contentTransition(.opacity)
-            Text(triedSlide ? "Ya sabes todo." : "Pruébalo aquí.")
-                .font(.title3)
-                .foregroundStyle(.white.opacity(0.75))
-            Spacer()
-            if !triedSlide {
-                SlideToStop {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.3) : .busnapSpring) { triedSlide = true }
-                    complete(3)
-                }
-                // Sobre la noche, el riel necesita un borde para verse.
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
-                .padding(.bottom, 8)
-                .transition(.opacity)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 24)
-        .sensoryFeedback(.success, trigger: triedSlide)
-    }
-
-    private var primaryButton: some View {
-        let isLast = page == pageCount - 1
-        return Button {
-            if isLast { finish() } else { page += 1 }
-        } label: {
-            HStack {
-                Text(isLast ? "Empezar" : "Siguiente")
-                Spacer()
-                Image(systemName: "arrow.right")
-                    .accessibilityHidden(true)
-            }
-            .font(.headline)
-            .foregroundStyle(Color.night)
-            .padding(.horizontal, 24)
-            .frame(minHeight: AppConstants.Layout.buttonHeight)
-            .background(Color.moonCream, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.hapticLight)
-        .accessibilityLabel(isLast ? "Empezar" : "Siguiente")
-    }
-
-    private func complete(_ step: Int) {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .busnapSpring) { _ = completed.insert(step) }
-    }
-
-    private var background: some View {
-        Color.night.ignoresSafeArea()
     }
 
     private func finish() {
@@ -247,7 +76,111 @@ struct StartGuideView: View {
     }
 }
 
-extension Color {
-    /// Panel sólido sobre la noche, sin transparencias.
-    static let guidePanel = nightMid
+// MARK: - Video
+
+/// Empieza solo, se pausa con un toque y al terminar ofrece verlo otra vez.
+/// Con "Reducir movimiento" espera a que lo toques.
+private struct GuideVideo: View {
+    private enum Playback { case waiting, playing, paused, ended }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var player = StartGuide.video.map { AVPlayer(url: $0) }
+    @State private var playback = Playback.waiting
+
+    var body: some View {
+        VStack(spacing: Space.l) {
+            TimelineView(.periodic(from: .now, by: 0.15)) { _ in
+                let text = StartGuide.caption(at: player?.currentTime().seconds ?? 0)
+                Text(text)
+                    .font(.title.weight(.bold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .multilineTextAlignment(.center)
+                    .id(text)
+                    .transition(.opacity)
+                    .animation(.easeInOut(duration: 0.25), value: text)
+            }
+            .accessibilityHidden(true)
+            video
+        }
+    }
+
+    private var video: some View {
+        Button(action: toggle) {
+            PlayerView(player: player)
+                .aspectRatio(StartGuide.videoSize, contentMode: .fit)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(.white.opacity(0.18), lineWidth: 1) }
+                .overlay { if playback != .playing { control } }
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Video: buscas tu parada, inicias el viaje, te duermes y BusNap te despierta antes de llegar.")
+        .accessibilityHint(playback == .playing ? "Toca para pausar" : "Toca para reproducir")
+        .animation(.easeInOut(duration: 0.2), value: playback)
+        .onAppear {
+            player?.isMuted = true
+            player?.actionAtItemEnd = .pause
+            if !reduceMotion { play() }
+        }
+        .onDisappear { player?.pause() }
+        .onChange(of: scenePhase) { _, phase in
+            // iOS pausa el video al salir de la app.
+            if phase == .active, playback == .playing { player?.play() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification, object: player?.currentItem)) { _ in
+            playback = .ended
+        }
+    }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 32, style: .continuous) }
+
+    private var control: some View {
+        Image(systemName: playback == .ended ? "arrow.counterclockwise" : "play.fill")
+            .font(.title.weight(.semibold))
+            .foregroundStyle(.white)
+            .fixedGlyph()
+            .frame(width: 72, height: 72)
+            .background(Color.night.opacity(0.85), in: Circle())
+            .transition(.opacity)
+    }
+
+    private func toggle() {
+        switch playback {
+        case .playing:
+            player?.pause()
+            playback = .paused
+        case .ended:
+            player?.seek(to: .zero)
+            play()
+        case .waiting, .paused: play()
+        }
+    }
+
+    private func play() {
+        player?.play()
+        playback = .playing
+    }
+}
+
+private struct PlayerView: UIViewRepresentable {
+    let player: AVPlayer?
+
+    final class LayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer? { layer as? AVPlayerLayer }
+    }
+
+    func makeUIView(context: Context) -> LayerView {
+        let view = LayerView()
+        view.isUserInteractionEnabled = false
+        view.playerLayer?.player = player
+        view.playerLayer?.videoGravity = .resizeAspectFill
+        return view
+    }
+
+    func updateUIView(_ view: LayerView, context: Context) {
+        view.playerLayer?.player = player
+    }
 }

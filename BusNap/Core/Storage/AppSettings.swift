@@ -103,7 +103,7 @@ final class AppSettings {
 
     // MARK: Primera vez y reseña
 
-    /// B6: la guía rápida ya se vio (o se saltó).
+    /// El video de la primera vez ya se vio (o se saltó).
     var hasSeenStartGuide: Bool { didSet { defaults.set(hasSeenStartGuide, forKey: Keys.startGuide) } }
     /// B9: la fila "Tus viajes de siempre" ya se completó o se ocultó.
     var favoriteSetupDone: Bool { didSet { defaults.set(favoriteSetupDone, forKey: Keys.favoriteSetup) } }

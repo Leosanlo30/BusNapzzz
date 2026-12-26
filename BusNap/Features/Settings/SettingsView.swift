@@ -212,9 +212,9 @@ private struct HelpView: View {
     var body: some View {
         Form {
             Section {
-                Button("Ver la guía rápida") { showsGuide = true }
+                Button("Ver cómo funciona") { showsGuide = true }
                     .fullScreenCover(isPresented: $showsGuide) {
-                        StartGuideView(settings: settings) { showsGuide = false }
+                        StartGuideView(settings: settings, button: "Listo") { showsGuide = false }
                     }
             }
             Section {

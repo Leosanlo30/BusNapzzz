@@ -66,6 +66,7 @@ Reglas:
 - La pestaña es para navegar, no para ejecutar acciones ([Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars)).
 - Una opción vive en un solo sitio. Lo que cambia por viaje va en Preparar; lo que casi nunca cambia, en Ajustes ([Settings](https://developer.apple.com/design/human-interface-guidelines/settings)).
 - La app abre directo. Sin pantalla de carga decorativa ([Launching](https://developer.apple.com/design/human-interface-guidelines/launching)).
+- **La primera vez es un solo video**, no pantallas para deslizar: la app de verdad, de buscar tu parada a llegar, en menos de 40 s. Es opcional ("Empezar" está desde el inicio), viene dentro de la app y se vuelve a ver en Ajustes. Sale de [Malewicz](https://www.youtube.com/watch?v=x7u5svOkLZY) (un video corto y saltable en vez de carrusel) y [Tim Gabe](https://www.youtube.com/watch?v=Aa89MC8jX2c) (lo más corto posible hasta el valor; largo solo si pide datos que la app necesita). Si cambia una pantalla que sale ahí, se vuelve a grabar: `Data/build_guide_video.py`.
 
 ## 4. Paleta: del cenote al sol
 

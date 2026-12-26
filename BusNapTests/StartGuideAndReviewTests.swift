@@ -2,9 +2,10 @@
 //  StartGuideAndReviewTests.swift
 //  BusNapTests
 //
-//  B6: guía rápida la primera vez. B7: reseña en el pico, nunca tras un mal viaje.
+//  El video de la primera vez. B7: reseña en el pico, nunca tras un mal viaje.
 //
 
+import AVFoundation
 import Foundation
 import Testing
 @testable import BusNap
@@ -14,7 +15,7 @@ struct StartGuideAndReviewTests {
 
     private let casa = Destination(name: "Casa", latitude: 21.035199, longitude: -89.654278)
 
-    // MARK: - Guía rápida
+    // MARK: - Video de la primera vez
 
     @Test("La guía sale la primera vez y no vuelve a salir")
     func guideShowsOnce() {
@@ -26,15 +27,21 @@ struct StartGuideAndReviewTests {
         #expect(!StartGuide.shouldShow(env.settings))
     }
 
-    @Test("'Me distraigo' elige la alarma silenciosa; 'Me duermo', la normal")
-    func answerPicksAlarmMode() {
-        let env = TestEnvironment()
+    @Test("El video viene en la app, dura menos de 40 s, no suena y trae sus textos")
+    func guideVideoIsBundled() async throws {
+        let asset = AVURLAsset(url: try #require(StartGuide.video))
+        let seconds = try await asset.load(.duration).seconds
+        #expect(seconds > 15 && seconds < 40)
+        #expect(try await asset.loadTracks(withMediaType: .audio).isEmpty)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        #expect(try await track.load(.naturalSize) == StartGuide.videoSize)
 
-        StartGuide.choose(.distracted, in: env.settings)
-        #expect(env.settings.alarmMode == .silent)
-
-        StartGuide.choose(.asleep, in: env.settings)
-        #expect(env.settings.alarmMode == .normal)
+        let captions = StartGuide.captions
+        #expect(captions.count >= 4 && captions.first?.at == 0)
+        #expect(captions.map(\.at) == captions.map(\.at).sorted())
+        #expect(captions.allSatisfy { $0.at < seconds && $0.text.split(separator: " ").count <= 4 })
+        #expect(StartGuide.caption(at: 0) == captions.first?.text)
+        #expect(StartGuide.caption(at: seconds) == captions.last?.text)
     }
 
     // MARK: - Reseña
