@@ -56,6 +56,7 @@ struct HomeView: View {
             .animation(.busnapSpring, value: viewModel.undoableTrip)
             .animation(.busnapSpring, value: viewModel.deletedFavoriteName)
             .animation(.busnapSpring, value: viewModel.starredRecent)
+            .animation(.busnapSpring, value: viewModel.clearedRecents)
         }
         .task(id: viewModel.recentDestinations) { await viewModel.loadRecentStops() }
         .onChange(of: viewModel.isEditingFavorites, initial: true) { _, editing in
@@ -211,7 +212,10 @@ struct HomeView: View {
                 .sorted { $0.visits > $1.visits }.prefix(Self.shortList))
             let others = places.filter { !frequent.contains($0) }
             if !frequent.isEmpty { frequentSection(frequent) }
-            if !others.isEmpty { recentSection(others, title: frequent.isEmpty ? "Recientes" : "Otros recientes") }
+            if !others.isEmpty {
+                recentSection(others, title: frequent.isEmpty ? "Recientes" : "Otros recientes",
+                              keeping: frequent.map(\.destination))
+            }
         }
     }
 
@@ -244,7 +248,7 @@ struct HomeView: View {
         }
     }
 
-    private func recentSection(_ places: [RecentPlace], title: String) -> some View {
+    private func recentSection(_ places: [RecentPlace], title: String, keeping kept: [Destination]) -> some View {
         let showsAll = isSearching || showsAllRecents || places.count <= Self.shortList + 1
         let shown = showsAll ? places : Array(places.prefix(Self.shortList))
         return Section {
@@ -256,7 +260,17 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
         } header: {
-            ListHeader(title)
+            HStack(alignment: .firstTextBaseline) {
+                ListHeader(title)
+                Spacer()
+                Button("Borrar") {
+                    withAnimation(.busnapSpring) { viewModel.clearRecents(keeping: kept) }
+                }
+                .font(.body)
+                .textCase(nil)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Borrar \(title.lowercased())")
+            }
         }
     }
 
@@ -372,6 +386,15 @@ struct HomeView: View {
                     try? await Task.sleep(for: .seconds(MapDashboardViewModel.undoWindow))
                     guard !Task.isCancelled else { return }
                     withAnimation(.busnapSpring) { viewModel.dismissStarredRecent() }
+                }
+            } else if let cleared = viewModel.clearedRecents {
+                UndoToast(title: "Borraste tus recientes") {
+                    withAnimation(.busnapSpring) { viewModel.undoClearRecents() }
+                }
+                .task(id: cleared) {
+                    try? await Task.sleep(for: .seconds(MapDashboardViewModel.undoWindow))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.busnapSpring) { viewModel.dismissClearedRecents() }
                 }
             } else if viewModel.undoableTrip != nil {
                 UndoToast(title: "Viaje terminado", message: "La alarma está apagada.") {

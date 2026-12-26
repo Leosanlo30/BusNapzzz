@@ -1257,21 +1257,45 @@ final class MapDashboardViewModel {
         savedFavorites = preferencesStore.loadFavorites()
     }
 
-    func removeRecent(_ recent: Destination) {
-        recentDestinations.removeAll { $0.looksSame(as: recent) }
+    private func saveRecents() {
+        #if DEBUG
+        // `-demo week` enseña recientes de ejemplo: los tuyos no se tocan.
+        if !demoVisits.isEmpty { return }
+        #endif
         preferencesStore.saveRecents(recentDestinations)
     }
 
-    func clearRecents() {
-        recentDestinations = []
-        preferencesStore.saveRecents([])
+    func removeRecent(_ recent: Destination) {
+        recentDestinations.removeAll { $0.looksSame(as: recent) }
+        saveRecents()
     }
+
+    /// La lista que se acaba de borrar: mientras exista, se ofrece "Deshacer".
+    private(set) var clearedRecents: [Destination]?
+
+    /// "Borrar" en Recientes. Se quedan los de "Vas seguido", que es otra lista.
+    func clearRecents(keeping kept: [Destination] = []) {
+        clearedRecents = recentDestinations
+        recentDestinations.removeAll { recent in !kept.contains(recent) }
+        saveRecents()
+    }
+
+    func undoClearRecents() {
+        guard let cleared = clearedRecents else { return }
+        clearedRecents = nil
+        // Lo que se haya usado mientras tanto va primero.
+        let newer = recentDestinations.filter { recent in !cleared.contains { $0.looksSame(as: recent) } }
+        recentDestinations = Array((newer + cleared).prefix(maxRecents))
+        saveRecents()
+    }
+
+    func dismissClearedRecents() { clearedRecents = nil }
 
     private func addRecent(_ destination: Destination) {
         var recents = recentDestinations.filter { !$0.looksSame(as: destination) }
         recents.insert(destination, at: 0)
         recentDestinations = Array(recents.prefix(maxRecents))
-        preferencesStore.saveRecents(recentDestinations)
+        saveRecents()
     }
 
     // MARK: - Recientes con contexto

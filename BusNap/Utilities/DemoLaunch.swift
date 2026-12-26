@@ -45,8 +45,8 @@ enum DemoLaunch {
                 FinishedTrip(date: monday.addingTimeInterval(Double(day) * 86_400 + 43_200), minutes: minutes)
             }
             viewModel.demoWeek(trips, recents: [
-                Destination(name: "Walmart Paseo de Montejo", latitude: 20.985902, longitude: -89.616450, icon: "bus.fill"),
-                Destination(name: "Paseo 60", latitude: 20.984600, longitude: -89.619900, icon: "bus.fill"),
+                Destination(name: "Walmart Paseo de Montejo", latitude: 20.985654, longitude: -89.616556, icon: "bus.fill"),
+                Destination(name: "Paseo 60", latitude: 20.98399, longitude: -89.6201, icon: "bus.fill"),
             ] + viewModel.recentDestinations.filter { !["Walmart Paseo de Montejo", "Paseo 60"].contains($0.name) },
                                visits: ["Walmart Paseo de Montejo": 6, "Paseo 60": 4])
             return

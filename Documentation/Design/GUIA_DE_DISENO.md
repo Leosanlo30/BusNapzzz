@@ -48,6 +48,7 @@ Reglas:
 - **Las rutas van de la más rápida a la más lenta**, con la hora programada, y la primera ya viene elegida. Al cambiar, una ruta se funde con la otra en 0.35 s.
 - **La estrella es tu favorito:** vacía lo guarda; llena abre su nombre, ícono y color.
 - **Un reciente se reconoce solo:** dice qué rutas pasan o qué parada queda cerca. Nunca un código postal suelto ni el mismo lugar dos veces.
+- **Recientes se borra completo con "Borrar"**, a la vista y con "Deshacer". Uno solo, deslizando.
 - **"Vas seguido" sale con tres llegadas**, y la estrella lo pasa a Mis lugares, con "Deshacer".
 - **"Tu semana" aparece solo si viajaste.** Cuenta viajes por día; no hay metas, rachas ni regaños. Si te pasaste de parada, no dice "tranquilos".
 - **Compartir no va en Inicio.** Solo al llegar, cuando cruzas un hito.

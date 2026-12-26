@@ -272,6 +272,17 @@ final class BusNapFlowUITests: XCTestCase {
         undo.tap()
         XCTAssertTrue(star.waitForExistence(timeout: 4), "Deshacer lo regresa a Vas seguido")
 
+        // Borrar los recientes es un toque, y se puede deshacer.
+        let clear = app.buttons["Borrar otros recientes"]
+        for _ in 0..<4 where !clear.isHittable { app.swipeUp(velocity: .slow) }
+        attachScreenshot("Borrar recientes")
+        clear.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 4))
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 3), "La lista se va completa")
+        attachScreenshot("Recientes borrados")
+        undo.tap()
+        XCTAssertTrue(clear.waitForExistence(timeout: 4), "Deshacer los regresa")
+
         let week = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "6 viajes tranquilos")).firstMatch
         for _ in 0..<4 where !week.isHittable { app.swipeUp() }

@@ -94,6 +94,26 @@ struct HomeWeekTests {
         #expect(env.makeViewModel().recentDestinations.map(\.name) == ["Walmart", "Centro"])
     }
 
+    @Test("Borrar recientes deja los de Vas seguido y se puede deshacer")
+    func clearRecentsAndUndo() {
+        let env = TestEnvironment()
+        let centro = Destination(name: "Centro", latitude: 20.9674, longitude: -89.6237)
+        let crit = Destination(name: "CRIT", latitude: 21.03, longitude: -89.66)
+        env.preferences.recentStorage = [walmart, centro, crit]
+        let viewModel = env.makeViewModel()
+
+        viewModel.clearRecents(keeping: [walmart])
+        #expect(env.preferences.recentStorage == [walmart])
+        viewModel.undoClearRecents()
+        #expect(env.preferences.recentStorage == [walmart, centro, crit])
+
+        viewModel.clearRecents()
+        #expect(env.preferences.recentStorage.isEmpty)
+        viewModel.dismissClearedRecents()
+        viewModel.undoClearRecents()
+        #expect(viewModel.recentDestinations.isEmpty)
+    }
+
     @Test("Con tres viajes vas seguido, y la estrella lo guarda con deshacer")
     func starSavesFrequentPlace() {
         let env = TestEnvironment()

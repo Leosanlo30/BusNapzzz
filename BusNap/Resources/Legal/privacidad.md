@@ -41,7 +41,7 @@ Si en Ajustes de iOS aceptaste compartir datos con los desarrolladores, Apple pu
 
 - **Ubicación:** Ajustes de iOS → Privacidad y seguridad → Localización → BusNap. Sin ella, la alarma no puede funcionar.
 - **Un lugar guardado:** Inicio → Mis lugares → Editar.
-- **Tus viajes recientes:** Inicio → Recientes → desliza el renglón → Eliminar.
+- **Tus viajes recientes:** Inicio → Recientes → Borrar. Para quitar solo uno, desliza su renglón.
 - **Todo:** borra la app. Se elimina lo que BusNap guardó en tu iPhone.
 
 Si respaldas tu iPhone en iCloud o en una computadora, el respaldo puede incluir los datos de BusNap. Ese respaldo es tuyo y lo controlas en Ajustes de iOS.
