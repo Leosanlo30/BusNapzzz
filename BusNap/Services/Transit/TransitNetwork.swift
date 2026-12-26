@@ -20,6 +20,12 @@ nonisolated struct TransitNetwork: Sendable {
         /// Hexadecimal sin "#", como lo publica la ATY.
         let color: String
         let textColor: String
+
+        /// "la R50", "la Ruta 12"; un nombre que tú pusiste va solo: "Centro".
+        var called: String {
+            if name == LearnedRoute.unnamed { return "tu camión" }
+            return name.hasPrefix("R") ? "la \(name)" : name
+        }
     }
 
     /// Un sentido de una ruta: sus paradas en orden y su trazo.
@@ -33,6 +39,17 @@ nonisolated struct TransitNetwork: Sendable {
         let path: [RouteCoordinate]
         /// Metros desde el inicio del trazo hasta cada punto de `path`.
         let pathAlongs: [Double]
+        /// Ritmos del día: segundos desde la salida hasta cada parada.
+        var paces: [[TimeInterval]] = []
+        var departures: [Departures] = []
+    }
+
+    /// Salidas de un recorrido en un servicio, al mismo ritmo.
+    nonisolated struct Departures: Sendable {
+        let service: Int
+        let pace: Int
+        /// Segundos desde la medianoche del día de servicio; pueden pasar de 24 h.
+        let starts: [TimeInterval]
     }
 
     enum Failure: Error { case malformed }
@@ -42,29 +59,61 @@ nonisolated struct TransitNetwork: Sendable {
     let routes: [Route]
     let stops: [BusStop]
     let patterns: [Pattern]
+    let services: [TransitService]
+    /// Salidas de cada servicio, para saber si un día viene completo.
+    private let tripCounts: [Int]
 
     init(data: Data) throws {
         let pack = try JSONDecoder().decode(Pack.self, from: data)
         var served = Array(repeating: Set<Int>(), count: pack.stops.count)
         var patterns: [Pattern] = []
+        let services = try (pack.services ?? []).map { try $0.service }
+        var tripCounts = Array(repeating: 0, count: services.count)
         for raw in pack.patterns {
             guard pack.routes.indices.contains(raw.r), raw.s.count == raw.m.count, raw.s.count >= 2,
                   raw.s.allSatisfy(pack.stops.indices.contains), raw.p.count >= 4, raw.p.count.isMultiple(of: 2)
             else { throw Failure.malformed }
             raw.s.forEach { served[$0].insert(raw.r) }
             let path = Self.decodePath(raw.p)
+            let paces = (raw.o ?? []).map { Self.accumulate($0).map { Double($0) * 10 } }
+            let departures = (raw.t ?? []).map {
+                Departures(service: $0.service, pace: $0.pace, starts: Self.accumulate($0.starts).map { Double($0) * 60 })
+            }
+            guard paces.allSatisfy({ $0.count == raw.s.count }),
+                  departures.allSatisfy({ paces.indices.contains($0.pace) && services.indices.contains($0.service) })
+            else { throw Failure.malformed }
+            departures.forEach { tripCounts[$0.service] += $0.starts.count }
             patterns.append(Pattern(route: raw.r, headsign: raw.h, stops: raw.s, stopAlongs: raw.m,
-                                    path: path, pathAlongs: Geometry.alongs(path)))
+                                    path: path, pathAlongs: Geometry.alongs(path), paces: paces, departures: departures))
         }
         let routes = pack.routes.map { Route(name: $0.n, longName: $0.l, color: $0.c, textColor: $0.t) }
         publisher = pack.feed.publisher
         feedVersion = pack.feed.version
         self.routes = routes
         self.patterns = patterns
+        self.services = services
+        self.tripCounts = tripCounts
         stops = pack.stops.enumerated().map { index, stop in
             BusStop(id: "aty/\(stop.id)", name: stop.n, code: stop.c, latitude: stop.a, longitude: stop.o,
                     routeNames: served[index].sorted().map { routes[$0].name })
         }
+    }
+
+    func services(on day: ServiceDay) -> Set<Int> {
+        Set(services.indices.filter { services[$0].runs(on: day) })
+    }
+
+    /// El paquete trae el servicio de ese día. Cuando vence la temporada quedan
+    /// unas cuantas salidas sueltas: con menos de un cuarto de lo normal, los
+    /// horarios de ese día no se muestran.
+    func hasTimetable(for day: ServiceDay) -> Bool {
+        let trips = services(on: day).reduce(0) { $0 + tripCounts[$1] }
+        return trips > 0 && trips * 4 >= tripCounts.max() ?? 0
+    }
+
+    private static func accumulate(_ values: [Int]) -> [Int] {
+        var total = 0
+        return values.map { total += $0; return total }
     }
 
     /// El primer par es absoluto; los demás, diferencias con el anterior (1e-5 grados).
@@ -81,11 +130,36 @@ nonisolated struct TransitNetwork: Sendable {
         struct Feed: Decodable { let publisher: String; let version: String }
         struct Route: Decodable { let n: String; let l: String; let c: String; let t: String }
         struct Stop: Decodable { let id: String; let n: String; let c: String; let a: Double; let o: Double }
-        struct Pattern: Decodable { let r: Int; let h: String; let s: [Int]; let m: [Double]; let p: [Int] }
+        struct Pattern: Decodable {
+            let r: Int; let h: String; let s: [Int]; let m: [Double]; let p: [Int]
+            let o: [[Int]]?; let t: [Trips]?
+        }
+        /// [servicio, ritmo, [minutos del día, en diferencias]]
+        struct Trips: Decodable {
+            let service: Int, pace: Int, starts: [Int]
+            init(from decoder: Decoder) throws {
+                var values = try decoder.unkeyedContainer()
+                service = try values.decode(Int.self)
+                pace = try values.decode(Int.self)
+                starts = try values.decode([Int].self)
+            }
+        }
+        struct Service: Decodable {
+            let d: String; let s: Int; let e: Int; let x: [[Int]]
+            var service: TransitService {
+                get throws {
+                    guard d.count == 7, x.allSatisfy({ $0.count == 2 }) else { throw Failure.malformed }
+                    return TransitService(weekdays: d.map { $0 == "1" }, start: s, end: e,
+                                          added: Set(x.filter { $0[1] == 1 }.map { $0[0] }),
+                                          removed: Set(x.filter { $0[1] == 2 }.map { $0[0] }))
+                }
+            }
+        }
         let feed: Feed
         let routes: [Route]
         let stops: [Stop]
         let patterns: [Pattern]
+        let services: [Service]?
     }
 }
 
@@ -112,6 +186,17 @@ nonisolated enum Geometry {
             if index > 0 { total += distance(path[index - 1].coordinate, path[index].coordinate) }
             return total
         }
+    }
+
+    /// El punto del trazo a esos metros del inicio.
+    static func point(at along: Double, on path: [RouteCoordinate], alongs: [Double]) -> CLLocationCoordinate2D? {
+        guard let next = alongs.firstIndex(where: { $0 >= along }), next > 0 else {
+            return (along <= 0 ? path.first : path.last)?.coordinate
+        }
+        let a = path[next - 1], b = path[next], length = alongs[next] - alongs[next - 1]
+        let t = length > 0 ? (along - alongs[next - 1]) / length : 0
+        return CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                                      longitude: a.longitude + (b.longitude - a.longitude) * t)
     }
 
     /// El punto del trazo más cercano: metros a lo largo y distancia al trazo.

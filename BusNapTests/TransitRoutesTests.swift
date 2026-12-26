@@ -35,7 +35,11 @@ nonisolated enum TransitFixture {
         return out
     }
 
-    static var json: Data {
+    static var json: Data { json(schedules: [:], services: []) }
+
+    /// Con horarios: recorrido → [[servicio, ritmo, [minutos del día]]]. Entre dos
+    /// paradas de todos los recorridos hay 2 minutos.
+    static func json(schedules: [Int: [(service: Int, starts: [Int])]], services: [[String: Any]]) -> Data {
         let metersPerLon = 111_320 * cos(lat * .pi / 180)
         var stops: [[String: Any]] = (0..<6).map { i in
             let c = coordinate(i)
@@ -65,7 +69,18 @@ nonisolated enum TransitFixture {
                 ["r": 2, "h": "Subida", "s": [5, 9, 10], "m": [0, 663, 1327], "p": encode(r2)],
             ],
         ]
-        return try! JSONSerialization.data(withJSONObject: object)
+        guard !services.isEmpty else { return try! JSONSerialization.data(withJSONObject: object) }
+        var scheduled = object
+        scheduled["services"] = services
+        scheduled["patterns"] = (object["patterns"] as! [[String: Any]]).enumerated().map { index, pattern in
+            var pattern = pattern
+            pattern["o"] = [(pattern["s"] as! [Int]).indices.map { $0 == 0 ? 0 : 12 }]
+            pattern["t"] = (schedules[index] ?? []).map { group in
+                [group.service, 0, zip([0] + group.starts, group.starts).map { $1 - $0 }] as [Any]
+            }
+            return pattern
+        }
+        return try! JSONSerialization.data(withJSONObject: scheduled)
     }
 
     static var network: TransitNetwork { try! TransitNetwork(data: json) }
@@ -202,9 +217,13 @@ struct TransferTests {
 @MainActor
 struct BundledRoutesTests {
 
+    /// Las rutas de la app sin horarios (una fecha que el paquete no trae): estas
+    /// pruebas son del recorrido, y con horarios lo sugerido cambia con la hora.
+    private let directory = TransitDirectory(clock: { .distantFuture })
+
     @Test("Con los datos reales: de San Juan a Paseo de Montejo, con un transbordo")
     func sanJuanToMontejo() async throws {
-        let journeys = await TransitDirectory().journeys(
+        let journeys = await directory.journeys(
             from: CLLocationCoordinate2D(latitude: 20.962, longitude: -89.624),
             to: CLLocationCoordinate2D(latitude: 20.985623, longitude: -89.616544))
 
@@ -223,7 +242,6 @@ struct BundledRoutesTests {
     func followsAnotherRealOption() async throws {
         let origin = CLLocationCoordinate2D(latitude: 20.962, longitude: -89.624)
         let destination = CLLocationCoordinate2D(latitude: 20.985623, longitude: -89.616544)
-        let directory = TransitDirectory(url: Bundle.main.url(forResource: "rutas_merida", withExtension: "json"))
         let journeys = await directory.journeys(from: origin, to: destination)
         let plan = try #require(journeys.first)
         let other = try #require(journeys.first { $0.first.route != plan.first.route })
@@ -240,7 +258,7 @@ struct BundledRoutesTests {
 
     @Test("Con los datos reales: la zona de aviso nunca alcanza la parada donde subes")
     func wakeZoneLeavesBoardingOut() async throws {
-        let journeys = await TransitDirectory(url: Bundle.main.url(forResource: "rutas_merida", withExtension: "json"))
+        let journeys = await directory
             .journeys(from: CLLocationCoordinate2D(latitude: 20.962, longitude: -89.624),
                       to: CLLocationCoordinate2D(latitude: 20.985623, longitude: -89.616544))
         let legs = journeys.flatMap(\.legs)
@@ -251,6 +269,10 @@ struct BundledRoutesTests {
                 #expect(leg.wakeRadius(stopsBefore: stops) < boardToAlight - 50,
                         "\(leg.route.name) \(leg.board.name) → \(leg.alight.name), \(stops) antes")
             }
+            for minutes in [1, 5, 19] {
+                #expect(leg.wakeRadius(minutesBefore: minutes) < boardToAlight - 50,
+                        "\(leg.route.name) \(leg.board.name) → \(leg.alight.name), \(minutes) min antes")
+            }
         }
     }
 
@@ -258,7 +280,7 @@ struct BundledRoutesTests {
     func sharedCorridorKeepsPlan() async throws {
         let origin = CLLocationCoordinate2D(latitude: 20.962, longitude: -89.624)
         let destination = CLLocationCoordinate2D(latitude: 20.985623, longitude: -89.616544)
-        let journeys = await TransitDirectory(url: Bundle.main.url(forResource: "rutas_merida", withExtension: "json"))
+        let journeys = await directory
             .journeys(from: origin, to: destination)
         let plan = try #require(journeys.first)
         let sibling = try #require(journeys.first { $0.first.route == plan.first.route && $0.last.route != plan.last.route })

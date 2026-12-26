@@ -306,7 +306,7 @@ struct MapDashboardViewModelTests {
         viewModel.activateTrip()
 
         #expect(viewModel.alarmStatus == .configured)
-        #expect(viewModel.errorMessage == "No podemos activar la alarma sin acceso al GPS.")
+        #expect(viewModel.errorMessage == "Activa la ubicación para usar la alarma.")
         #expect(viewModel.errorNeedsSettings)
     }
 
@@ -406,9 +406,9 @@ struct MapDashboardViewModelTests {
         let env = TestEnvironment()
         let viewModel = env.makeViewModel()
         viewModel.updateDestination(facultad)
-        #expect(viewModel.showSheet)
+        #expect(viewModel.isPlanning)
         viewModel.activateTrip()
-        #expect(viewModel.showSheet == false)
+        #expect(viewModel.isPlanning == false)
 
         env.location.simulateLocation(distanceToDestination: 4_000)
         #expect(viewModel.tripProgress == 0)

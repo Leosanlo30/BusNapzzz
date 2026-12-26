@@ -83,6 +83,12 @@ Unit tests use in-memory mocks for location, geofences, notifications, audio, an
 
 ---
 
+## Design
+
+Read [`Documentation/Design/GUIA_DE_DISENO.md`](Documentation/Design/GUIA_DE_DISENO.md) (Spanish) before any visual change: principles, structure, palette and checklist.
+
+---
+
 ## Project Structure
 
 ```
@@ -91,13 +97,17 @@ BusNap/
 ├── Core/
 │   ├── Logging/                 # os.Logger categories
 │   ├── TripEngine/              # Trip state machine + alarm dispatch
-│   ├── Theme/                   # AppConstants, ThemeManager, glass modifiers
+│   ├── Theme/                   # AppConstants, glass modifiers
 │   ├── Storage/                 # AppSettings, preferences, active-trip persistence
 │   └── UIComponents/            # Reusable SwiftUI views
 ├── Features/
-│   ├── MapDashboard/            # Main screen: ViewModel, map canvas, bottom sheet
+│   ├── Root/                    # Tabs (Inicio, Mapa, Ajustes), trip sheet, full-screen trip
+│   ├── Home/                    # "¿A dónde vas?": suggested trip, places, search
+│   ├── Map/                     # Map tab and live map canvas
+│   ├── Prepare/                 # Trip sheet: route steps, options, save place
+│   ├── MapDashboard/            # Shared ViewModel
 │   ├── Trip/                    # Trip and alarm screen over a still map image
-│   └── Settings/                # Alarm, map, permissions, appearance
+│   └── Settings/                # Readiness (permissions), alarm, map, help
 ├── Models/                      # Destination, AlertLeadTime, PlaceResult, …
 ├── Resources/                   # Compact stop list, alarm sounds
 └── Services/

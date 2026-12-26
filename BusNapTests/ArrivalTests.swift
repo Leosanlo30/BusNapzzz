@@ -52,10 +52,9 @@ struct ArrivalTests {
         #expect(ArrivalFeedbackPolicy.learnedLeadTime(current: 1, answer: .tooEarly) == 1)
     }
 
-    @Test("La respuesta dice qué cambió, con el lugar y los minutos")
-    func replyNamesPlaceAndMinutes() {
-        let reply = ArrivalFeedbackPolicy.reply(to: .tooLate, placeName: "Casa", from: 5, to: 6)
-        #expect(reply.contains("Casa"))
+    @Test("La respuesta dice cuántos minutos antes avisa")
+    func replyNamesMinutes() {
+        let reply = ArrivalFeedbackPolicy.reply(to: .tooLate, from: 5, to: 6)
         #expect(reply.contains("6 min antes"))
     }
 
@@ -109,7 +108,7 @@ struct ArrivalTests {
         #expect(viewModel.arrival?.asksFeedback == true)
         #expect(viewModel.alarmStatus == .idle)
         #expect(env.alarm.isPlaying == false)
-        #expect(viewModel.showSheet == false)
+        #expect(viewModel.isPlanning == false)
     }
 
     @Test("Al llegar suena una campanita corta")
@@ -145,7 +144,7 @@ struct ArrivalTests {
         viewModel.finishArrival()
 
         #expect(viewModel.arrival == nil)
-        #expect(viewModel.showSheet)
+        #expect(viewModel.isPlanning)
     }
 
     @Test("'Muy tarde' hace que la próxima vez a ese lugar avise 1 min antes")
@@ -209,6 +208,6 @@ struct ArrivalTests {
         viewModel.confirmStopRequested()
 
         #expect(viewModel.arrival == nil)
-        #expect(viewModel.showSheet)
+        #expect(viewModel.isPlanning)
     }
 }

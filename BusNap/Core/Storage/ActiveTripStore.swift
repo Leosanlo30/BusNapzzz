@@ -28,6 +28,10 @@ struct ActiveTrip: Codable, Equatable {
     var transfersDone: Int = 0
     /// Con ruta del Va y Ven: suena estas paradas antes de cada bajada.
     var stopsBefore: Int = 2
+    /// Con ruta del Va y Ven: suena `leadTimeMinutes` antes de cada bajada, no por paradas.
+    var wakesByMinutes: Bool = false
+    /// A pie vas despierto: se avisa, no se despierta.
+    var isOnFoot: Bool = false
 
     /// El siguiente cambio de camión, si falta alguno.
     var pendingTransfer: Transfer? {
@@ -41,8 +45,11 @@ struct ActiveTrip: Codable, Equatable {
         return journey.legs[min(transfersDone, journey.legs.count - 1)]
     }
 
+    var alarmTitle: String { isOnFoot ? "¡Ya casi llegas!" : "¡Despierta!" }
+
     /// "Bajas en la siguiente: X." o "Bajas en 2 paradas: X."
     func stopsPhrase(_ place: String) -> String {
+        if wakesByMinutes, let leg = currentLeg { return "Bajas en \(leg.wakeMinutes(leadTimeMinutes)) min: \(place)." }
         guard let leg = currentLeg, leg.wakeStops(stopsBefore) > 1 else { return "Bajas en la siguiente: \(place)." }
         return "Bajas en \(leg.wakeStops(stopsBefore)) paradas: \(place)."
     }
@@ -58,7 +65,7 @@ struct ActiveTrip: Codable, Equatable {
 extension ActiveTrip {
     enum CodingKeys: String, CodingKey {
         case id, destination, leadTimeMinutes, soundName, vibrate, startedAt
-        case alarmMode, escalatesSilentAlarm, journey, transfersDone, stopsBefore
+        case alarmMode, escalatesSilentAlarm, journey, transfersDone, stopsBefore, wakesByMinutes, isOnFoot
     }
 
     /// Lectura tolerante: un viaje guardado por una versión anterior (sin modo
@@ -76,6 +83,8 @@ extension ActiveTrip {
         journey = try c.decodeIfPresent(Journey.self, forKey: .journey)
         transfersDone = try c.decodeIfPresent(Int.self, forKey: .transfersDone) ?? 0
         stopsBefore = try c.decodeIfPresent(Int.self, forKey: .stopsBefore) ?? 2
+        wakesByMinutes = try c.decodeIfPresent(Bool.self, forKey: .wakesByMinutes) ?? false
+        isOnFoot = try c.decodeIfPresent(Bool.self, forKey: .isOnFoot) ?? false
     }
 }
 

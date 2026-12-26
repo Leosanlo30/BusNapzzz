@@ -290,10 +290,10 @@
 				};
 			};
 			buildConfigurationList = 4C73FA362FDA5E29009B39C8 /* Build configuration list for PBXProject "BusNap" */;
-			developmentRegion = en;
+			developmentRegion = es;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				en,
+				es,
 				Base,
 			);
 			mainGroup = 4C73FA322FDA5E29009B39C8;

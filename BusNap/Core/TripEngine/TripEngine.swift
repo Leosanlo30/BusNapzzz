@@ -73,7 +73,7 @@ final class TripEngine {
     /// Lo que se dice al perder el GPS, en la pantalla y en el aviso.
     static func gpsLostMessage(backupAt date: Date?) -> String {
         guard let date else { return "Fíjate en tu parada." }
-        return "Fíjate en tu parada. A las \(date.formatted(date: .omitted, time: .shortened)) suena un aviso de respaldo."
+        return "Fíjate en tu parada. Sonará a las \(date.formatted(date: .omitted, time: .shortened))"
     }
 
     /// Radio de la zona de alarma para un tiempo de aviso dado.
@@ -81,11 +81,12 @@ final class TripEngine {
         max(mode.minimumAlarmRadius, Double(minutes * 60) * mode.averageSpeed)
     }
 
-    /// Zona del siguiente aviso del viaje. Con ruta del Va y Ven va por paradas:
-    /// las elegidas antes de bajarte del camión en el que vas. Sin ruta, por tiempo.
+    /// Zona del siguiente aviso del viaje. Con ruta del Va y Ven va antes
+    /// de bajarte del camión en el que vas, en paradas o minutos. Sin ruta, por tiempo.
     static func zoneRadius(for trip: ActiveTrip, mode: TravelMode) -> CLLocationDistance {
         if let leg = trip.currentLeg {
-            return leg.wakeRadius(stopsBefore: trip.stopsBefore)
+            return trip.wakesByMinutes ? leg.wakeRadius(minutesBefore: trip.leadTimeMinutes)
+                                       : leg.wakeRadius(stopsBefore: trip.stopsBefore)
         }
         return alarmRadius(forLeadTimeMinutes: trip.leadTimeMinutes, mode: mode)
     }
@@ -148,7 +149,7 @@ final class TripEngine {
     func startTrip(to destination: Destination, leadTime: AlertLeadTime,
                    soundName: String = "alarm", vibrate: Bool = true, mode: TravelMode = .transit,
                    alarmMode: AlarmMode = .normal, escalatesSilentAlarm: Bool = true,
-                   journey: Journey? = nil, stopsBefore: Int = 2) {
+                   journey: Journey? = nil, stopsBefore: Int = 2, wakesByMinutes: Bool = false) {
         cancelFollowUp()
         alarmedTrip = nil
         ringingTransfer = nil
@@ -162,7 +163,9 @@ final class TripEngine {
             alarmMode: alarmMode,
             escalatesSilentAlarm: escalatesSilentAlarm,
             journey: journey,
-            stopsBefore: stopsBefore
+            stopsBefore: stopsBefore,
+            wakesByMinutes: wakesByMinutes,
+            isOnFoot: mode == .walking
         )
         activeTrip = trip
         currentDestination = destination
@@ -423,15 +426,17 @@ final class TripEngine {
                     Log.trip.info("Alarma silenciosa sin respuesta: ahora suena")
                     engine.alarmPlayer.playAlarm(soundName: trip.soundName, vibrate: true)
                     engine.scheduleNotification(
+                        title: trip.alarmTitle,
                         body: trip.journey == nil
-                            ? "No respondiste. Estás llegando a \(destinationName): bájate en la siguiente."
-                            : "No respondiste. \(trip.stopsPhrase(destinationName))",
+                            ? "Bájate en la siguiente: \(destinationName)."
+                            : trip.stopsPhrase(destinationName),
                         soundName: trip.soundName)
                 }
             }
         }
-        scheduleNotification(body: trip.journey == nil
-                                ? "Estás llegando a \(destinationName). Es hora de bajar del autobús."
+        scheduleNotification(title: trip.alarmTitle,
+                             body: trip.journey == nil
+                                ? "Ya casi llegas a \(destinationName)."
                                 : trip.stopsPhrase(destinationName),
                              soundName: trip.alarmMode == .normal ? trip.soundName : nil)
     }
@@ -451,10 +456,10 @@ final class TripEngine {
         followUpTask = nil
     }
 
-    private func scheduleNotification(body: String, soundName: String?) {
+    private func scheduleNotification(title: String, body: String, soundName: String?) {
         Task { [notificationManager] in
             do {
-                try await notificationManager.scheduleWakeUpAlarm(title: "¡Despierta!", body: body, soundName: soundName)
+                try await notificationManager.scheduleWakeUpAlarm(title: title, body: body, soundName: soundName)
             } catch {
                 Log.trip.error("No se pudo programar la notificación: \(error.localizedDescription, privacy: .public)")
             }

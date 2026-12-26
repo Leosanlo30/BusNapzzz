@@ -30,6 +30,9 @@ nonisolated struct SharedTripState: Codable, Equatable, Sendable {
     /// Con ruta del Va y Ven: el camión y cuántas paradas faltan para que suene.
     var route: RouteTag? = nil
     var alarmStops: Int? = nil
+    var isOnFoot: Bool? = nil
+
+    var wakeVerb: String { TripActivityAttributes.ContentState.wakeVerb(onFoot: isOnFoot) }
 }
 
 nonisolated enum SharedTrips {

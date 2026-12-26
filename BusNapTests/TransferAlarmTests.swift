@@ -163,7 +163,7 @@ struct TransferAlarmTests {
     func transferInstruction() throws {
         let transfer = try #require(ActiveTrip(id: UUID(), destination: far, leadTimeMinutes: 5, soundName: "alarm",
                                                vibrate: true, startedAt: .now, journey: journey).pendingTransfer)
-        #expect(transfer.instruction == "Ahí tomas la R2")
+        #expect(transfer.instruction == "Toma ahí la R2")
 
         let next = transfer.to
         let walked = RouteOption(id: next.id, route: next.route, headsign: next.headsign, board: next.board,
@@ -171,7 +171,7 @@ struct TransferAlarmTests {
                                  stopCount: next.stopCount, ridePath: next.ridePath, rideStops: next.rideStops,
                                  rideStopAlongs: next.rideStopAlongs, rideAlongs: next.rideAlongs)
         let walking = Transfer(index: 0, from: transfer.from, to: walked)
-        #expect(walking.instruction == "Camina 4 min a Parada F y toma la R2")
+        #expect(walking.instruction == "Toma la R2 en Parada F")
     }
 
     // MARK: Pantalla del viaje
@@ -195,9 +195,9 @@ struct TransferAlarmTests {
         await waitUntil { viewModel.selectedJourney != nil }
 
         #expect(viewModel.wakesByStops)
-        #expect(viewModel.alarmPlanLine == "2 paradas antes de cada bajada")
+        #expect(viewModel.alarmLeadShort == "2 paradas antes")
         viewModel.updateStopsBefore(1)
-        #expect(viewModel.alarmPlanLine == "1 parada antes de cada bajada")
+        #expect(viewModel.alarmLeadShort == "1 parada antes")
         #expect(env.settings.stopsBefore == 1)
 
         viewModel.updateTravelMode(.automobile)
@@ -222,6 +222,64 @@ struct TransferAlarmTests {
         #expect(viewModel.ringingTransfer?.to.route.name == "R2")
         #expect(viewModel.activityPlaceName == "Parada F")
         #expect(env.location.isTracking, "El GPS sigue: falta el segundo camión")
+    }
+
+    @Test("En minutos: suena ese tiempo antes de cada bajada, también en el cambio")
+    func minutesBefore() async {
+        let env = TestEnvironment()
+        env.settings.wakeUnit = .minutes
+        env.location.lastKnownCoordinate = origin
+        let viewModel = env.makeViewModel(routeEstimator: MockRouteEstimator(delay: .milliseconds(5)),
+                                          transitPlanner: TransitDirectory(network: TransitFixture.network))
+        viewModel.updateDestination(far)
+        await waitUntil { viewModel.selectedJourney != nil }
+        viewModel.updateLeadTime(.threeMinutes)
+        #expect(!viewModel.wakesByStops)
+        #expect(viewModel.alarmLeadShort == "3 min antes")
+        viewModel.activateTrip()
+
+        // Cambiar el ajuste a medio viaje no mueve el aviso de este.
+        env.settings.wakeUnit = .stops
+
+        // La R1 mide 2,080 m y avanza 300 m por minuto: suena a 900 m de F.
+        env.location.simulateLocation(at: onR1(1_100), distanceToDestination: 2_200)
+        #expect(!viewModel.showsWakeScreen)
+        #expect(viewModel.activityState?.alarmStops == nil)
+
+        env.location.simulateLocation(at: onR1(1_230), distanceToDestination: 2_000)
+        #expect(viewModel.showsWakeScreen)
+        #expect(viewModel.ringingTransfer?.to.route.name == "R2")
+        #expect(viewModel.wakeTitle == "Te bajas en 3 min")
+    }
+
+    @Test("En minutos, un aviso más largo que el viaje no suena al subir")
+    func minutesLongerThanRide() async {
+        let env = TestEnvironment()
+        env.settings.wakeUnit = .minutes
+        env.location.lastKnownCoordinate = origin
+        let viewModel = env.makeViewModel(routeEstimator: MockRouteEstimator(delay: .milliseconds(5)),
+                                          transitPlanner: TransitDirectory(network: TransitFixture.network))
+        viewModel.updateDestination(far)
+        await waitUntil { viewModel.selectedJourney != nil }
+        viewModel.updateLeadTime(.safeCustom(minutes: 19))
+        viewModel.activateTrip()
+
+        env.location.simulateLocation(at: onR1(150), distanceToDestination: 3_000)
+        #expect(!viewModel.showsWakeScreen)
+        env.location.simulateLocation(at: onR1(430), distanceToDestination: 2_800)
+        #expect(viewModel.showsWakeScreen)
+    }
+
+    @Test("A pie se avisa, no se despierta")
+    func onFootWording() {
+        let env = TestEnvironment()
+        let viewModel = env.makeViewModel()
+        viewModel.updateDestination(far)
+        #expect(viewModel.wakeVerb == "Te despierto")
+        viewModel.updateTravelMode(.walking)
+        #expect(viewModel.wakeVerb == "Te aviso")
+        viewModel.activateTrip()
+        #expect(viewModel.activityState?.wakeVerb == "Te aviso")
     }
 
     @Test("Con 1 parada antes, suena al pasar la penúltima")
@@ -282,11 +340,15 @@ struct TransferAlarmTests {
         #expect(viewModel.isTripActive)
         #expect(viewModel.arrival == nil)
         #expect(!viewModel.showsWakeScreen)
+        // Sigues en la R1: primero hay que bajarse.
+        #expect(viewModel.tripInstruction(at: .now)?.title == "Bájate en 2 paradas")
 
         // Caminando, lejos de la R2: a qué camión subirte.
         env.location.simulateLocation(at: CLLocationCoordinate2D(latitude: 21.0, longitude: TransitFixture.lon(5) + 0.002),
                                       distanceToDestination: 1_400)
-        #expect(viewModel.stopsAheadLine == "Toma la R2 en Parada F")
+        #expect(viewModel.tripInstruction(at: .now)?.title == "Camina a tu parada")
+        #expect(viewModel.tripFigure(at: .now)?.value == "4")
+        #expect(viewModel.tripInstruction(at: .now)?.detail == "Parada F")
 
         // En la parada de subida de la R2: todavía no.
         env.location.simulateLocation(at: TransitFixture.coordinate(5, north: 0), distanceToDestination: 1_330)

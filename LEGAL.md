@@ -85,7 +85,7 @@ Los archivos `PARADEROS_MERIDA.geojson` y `RUTAS_Merida.geojson` (de este solo s
 
 ## 7. Textos y etiqueta de privacidad
 
-- **Textos:** `BusNap/Resources/Legal/privacidad.md` y `terminos.md`. Se leen en la app sin internet (Configuración → Acerca de, y al pie de la guía). `python3 Data/build_legal.py` hace con ellos las páginas de `docs/`.
+- **Textos:** `BusNap/Resources/Legal/privacidad.md` y `terminos.md`. Se leen en la app sin internet (Ajustes → Ayuda y legal, y al pie de la guía). `python3 Data/build_legal.py` hace con ellos las páginas de `docs/`.
 - **Qué piden:** el aviso sigue el artículo 15 de la LFPDPPP (texto vigente, reforma DOF 14-11-2025) y el lineamiento 5.1.1(i) de Apple.
 - **Etiqueta de privacidad en App Store Connect:** "No se recopilan datos". Apple aclara que lo que solo se procesa en el iPhone no cuenta como recopilado, y que lo que recibe Apple por MapKit no lo declara el desarrollador. Si algún día se agrega un servidor, analítica o anuncios, cambian la etiqueta, el aviso y `PrivacyInfo.xcprivacy`.
 - **No decir "tu ubicación no sale de tu iPhone":** con internet, Mapas de Apple recibe los puntos para calcular rutas. Lo correcto es "BusNap no recibe tu ubicación".

@@ -13,7 +13,8 @@ Leonardo Ariel San Martin Lopez es responsable de BusNap y de este aviso. Contac
 ## Qué datos usa la app
 
 - **Tu ubicación precisa.** Mientras usas el mapa y durante un viaje, también con la pantalla bloqueada. Al apagar la alarma, BusNap la sigue unos minutos más, por si te pasas de tu parada: como máximo, tu tiempo de aviso más 3 minutos. Después deja de usarla en segundo plano.
-- **Tus lugares y viajes.** Los destinos que guardas, cuándo empezaste tus últimos viajes a cada uno y tus respuestas sobre si el aviso llegó a tiempo. Mientras viajas, también tu destino y los camiones que elegiste, para seguir el viaje si la app se cierra.
+- **Tus lugares y viajes.** Los destinos que guardas, cuándo empezaste tus últimos viajes a cada uno y tus respuestas sobre si el aviso llegó a tiempo. Para "Tu semana", el día y la duración de tus viajes de las últimas dos semanas, sin el lugar. Mientras viajas, también tu destino y los camiones que elegiste, para seguir el viaje si la app se cierra.
+- **Las rutas que le enseñas.** Si dejas activado "Aprender tu ruta" al preparar un viaje, se guarda por dónde pasó el camión, cuánto tardó y dónde se detuvo. Sirve para avisarte mejor en el siguiente viaje y se queda en tu iPhone.
 - **Tus búsquedas recientes.** Para mostrarlas sin internet.
 - **Tu configuración.** Tono, modo de alarma, tipo de mapa y minutos de viaje acumulados.
 
@@ -35,13 +36,14 @@ Si en Ajustes de iOS aceptaste compartir datos con los desarrolladores, Apple pu
 
 ## Qué compartes tú
 
-"Avisar que llego" y "Compartir" abren el menú de iOS y envían solo el mensaje o la imagen que ves, a quien tú elijas. No incluyen tu ubicación en vivo.
+"Compartir" abre el menú de iOS y envía solo la imagen que ves, a quien tú elijas. No incluye tu ubicación.
 
 ## Cómo limitar o borrar tus datos
 
 - **Ubicación:** Ajustes de iOS → Privacidad y seguridad → Localización → BusNap. Sin ella, la alarma no puede funcionar.
-- **Un viaje guardado:** Mis viajes → Editar → Borrar.
-- **Tus viajes recientes:** Viajes recientes → Borrar.
+- **Un lugar guardado:** Inicio → Mis lugares → Editar.
+- **Una ruta que le enseñaste:** Inicio → Tus rutas → Borrar ruta. Para que no aprenda más, apaga "Aprender tu ruta" al preparar un viaje.
+- **Tus viajes recientes:** Inicio → Recientes → Borrar. Para quitar solo uno, desliza su renglón.
 - **Todo:** borra la app. Se elimina lo que BusNap guardó en tu iPhone.
 
 Si respaldas tu iPhone en iCloud o en una computadora, el respaldo puede incluir los datos de BusNap. Ese respaldo es tuyo y lo controlas en Ajustes de iOS.

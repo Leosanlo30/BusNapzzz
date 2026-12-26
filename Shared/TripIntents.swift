@@ -64,7 +64,7 @@ struct StartTripIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         TripIntentRouter.shared.start(favoriteID: favorite.id)
-        return .result(dialog: "Listo. Te despierto antes de llegar a \(favorite.name).")
+        return .result(dialog: "Listo. Te aviso antes de llegar a \(favorite.name).")
     }
 }
 

@@ -19,6 +19,9 @@ protocol LocationManaging: AnyObject {
     /// Dónde estaba el usuario la última vez, sin encender el GPS.
     var lastKnownCoordinate: CLLocationCoordinate2D? { get }
 
+    /// Aprende la ruta: posiciones finas todo el viaje, aunque gaste más batería.
+    var recordsRoute: Bool { get set }
+
     func requestWhenInUseAuthorization()
     func requestAlwaysAuthorization()
 

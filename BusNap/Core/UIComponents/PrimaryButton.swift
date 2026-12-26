@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// El botón que hace avanzar: uno por pantalla, siempre la misma cápsula.
-/// Crema de luna sobre la noche; azul noche en el tema claro.
+/// Color sol, porque siempre pone la alarma.
 struct PrimaryButton: View {
     let title: String
     var icon: String?

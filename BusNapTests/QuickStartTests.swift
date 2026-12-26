@@ -52,7 +52,7 @@ struct QuickStartTests {
         viewModel.undoQuickStart()
         #expect(!viewModel.isTripActive)
         #expect(viewModel.quickStartNotice == nil)
-        #expect(viewModel.showSheet)
+        #expect(viewModel.isPlanning)
     }
 
     @Test("Cada fila dice qué pasará al iniciar")

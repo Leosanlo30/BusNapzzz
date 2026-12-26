@@ -64,6 +64,14 @@ enum DistanceUnit: String, CaseIterable, Identifiable {
     }
 }
 
+/// Con ruta del Va y Ven, en qué se cuenta el aviso. Sin ruta siempre va en minutos.
+enum WakeUnit: String, CaseIterable, Identifiable {
+    case stops, minutes
+
+    var id: String { rawValue }
+    var label: String { self == .stops ? "Paradas" : "Minutos" }
+}
+
 // MARK: - AppSettings
 
 /// Única fuente de verdad para las preferencias del usuario.
@@ -87,16 +95,21 @@ final class AppSettings {
     var escalatesSilentAlarm: Bool { didSet { defaults.set(escalatesSilentAlarm, forKey: Keys.escalatesSilentAlarm) } }
     /// En camión con ruta del Va y Ven: cuántas paradas antes de cada bajada suena (1 o 2).
     var stopsBefore: Int { didSet { defaults.set(stopsBefore, forKey: Keys.stopsBefore) } }
+    /// "Avisarme en": paradas o minutos.
+    var wakeUnit: WakeUnit { didSet { defaults.set(wakeUnit.rawValue, forKey: Keys.wakeUnit) } }
+
+    /// "Aprender mis rutas": en un viaje sin ruta conocida, anota por dónde pasa el camión.
+    var learnsRoutes: Bool { didSet { defaults.set(learnsRoutes, forKey: Keys.learnsRoutes) } }
 
     // MARK: Primera vez y reseña
 
-    /// B6: la guía rápida ya se vio (o se saltó).
+    /// El video de la primera vez ya se vio (o se saltó).
     var hasSeenStartGuide: Bool { didSet { defaults.set(hasSeenStartGuide, forKey: Keys.startGuide) } }
     /// B9: la fila "Tus viajes de siempre" ya se completó o se ocultó.
     var favoriteSetupDone: Bool { didSet { defaults.set(favoriteSetupDone, forKey: Keys.favoriteSetup) } }
     /// B21: ya se mostró (y se cerró) cómo poner el widget.
     var widgetTipDone: Bool { didSet { defaults.set(widgetTipDone, forKey: Keys.widgetTip) } }
-    /// B10: minutos de viaje sin vigilar la parada. Solo crece.
+    /// B10: minutos de viaje tranquilo. Solo crece.
     var calmMinutes: Int { didSet { defaults.set(calmMinutes, forKey: Keys.calmMinutes) } }
     /// B7: llegadas marcadas "Justo a tiempo".
     var onTimeArrivals: Int { didSet { defaults.set(onTimeArrivals, forKey: Keys.onTimeArrivals) } }
@@ -125,11 +138,13 @@ final class AppSettings {
         self.defaults = defaults
         ringtoneName = defaults.string(forKey: Keys.ringtone) ?? "alarm"
         vibrationEnabled = defaults.object(forKey: Keys.vibration) as? Bool ?? true
+        learnsRoutes = defaults.object(forKey: Keys.learnsRoutes) as? Bool ?? true
         customLeadTimeMinutes = defaults.object(forKey: Keys.customLeadTime) as? Int ?? 10
         alarmMode = defaults.string(forKey: Keys.alarmMode).flatMap(AlarmMode.init) ?? .normal
         escalatesSilentAlarm = defaults.object(forKey: Keys.escalatesSilentAlarm) as? Bool ?? true
         // Dos paradas: tiempo para despertar, tomar tus cosas y pedir la parada.
         stopsBefore = (defaults.object(forKey: Keys.stopsBefore) as? Int).map { min(max($0, 1), 2) } ?? 2
+        wakeUnit = defaults.string(forKey: Keys.wakeUnit).flatMap(WakeUnit.init) ?? .stops
         hasSeenStartGuide = defaults.bool(forKey: Keys.startGuide)
         onTimeArrivals = defaults.integer(forKey: Keys.onTimeArrivals)
         calmMinutes = defaults.integer(forKey: Keys.calmMinutes)
@@ -172,6 +187,8 @@ final class AppSettings {
         static let alarmMode = "busnap.alarm.mode"
         static let escalatesSilentAlarm = "busnap.alarm.escalatesSilent"
         static let stopsBefore = "busnap.alarm.stopsBefore"
+        static let wakeUnit = "busnap.alarm.unit"
+        static let learnsRoutes = "busnap.learn.routes"
         static let startGuide = "busnap.guide.done"
         static let onTimeArrivals = "busnap.review.onTime"
         static let calmMinutes = "busnap.trips.calmMinutes"

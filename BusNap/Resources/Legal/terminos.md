@@ -22,7 +22,7 @@ Si llegar a tiempo es importante, como para un vuelo, un examen o una cita médi
 
 ## Paradas, rutas y tiempos
 
-Las rutas y la mayoría de las paradas vienen de los datos que publica la Agencia de Transporte de Yucatán (ATY). Las demás paradas y el mapa sin conexión vienen de OpenStreetMap, que mantiene una comunidad. Todos pueden no estar actualizados. Los tiempos son estimados: se calculan con rutas en coche como aproximación al autobús.
+Las rutas y la mayoría de las paradas vienen de los datos que publica la Agencia de Transporte de Yucatán (ATY). Las demás paradas y el mapa sin conexión vienen de OpenStreetMap, que mantiene una comunidad. Todos pueden no estar actualizados. Los horarios son los que programó la ATY para esa temporada: no dicen dónde viene el camión, que puede pasar antes, después o no pasar. Los tiempos son estimados: se calculan con rutas en coche como aproximación al autobús.
 
 ## App independiente
 

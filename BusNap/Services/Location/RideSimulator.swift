@@ -69,6 +69,11 @@ final class RideSimulator: LocationManaging {
         return armed?.route.first ?? base.lastKnownCoordinate
     }
 
+    var recordsRoute: Bool {
+        get { base.recordsRoute }
+        set { base.recordsRoute = newValue }
+    }
+
     func requestWhenInUseAuthorization() { base.requestWhenInUseAuthorization() }
     func requestAlwaysAuthorization() { base.requestAlwaysAuthorization() }
     func enableEcoMode() { base.enableEcoMode() }

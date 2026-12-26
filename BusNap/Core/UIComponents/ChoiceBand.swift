@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Opciones en una sola banda: se elige, no se avanza. Lo elegido va en azul
-/// luna para que no se confunda con `PrimaryButton`.
+/// Opciones en una sola banda: se elige, no se avanza. Lo elegido lleva borde de
+/// agua, sin relleno: el único relleno fuerte es el de `PrimaryButton`.
 extension View {
     func choiceBand() -> some View {
         padding(Space.xs)
@@ -13,11 +13,13 @@ extension View {
         fontWeight(isSelected ? .semibold : .medium)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .foregroundStyle(isSelected ? Color.onChoice : Color.primary)
+            .foregroundStyle(Color.primary)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Color.choice)
+                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                        .fill(Color.ground)
+                        .strokeBorder(Color.choice, lineWidth: 2)
                 }
             }
             .contentShape(Rectangle())

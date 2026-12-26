@@ -14,12 +14,12 @@ nonisolated struct OfflineMapPalette: Sendable {
     /// En el orden de `OfflineMap.Road`.
     let roads: [Int]
 
-    static let dark = OfflineMapPalette(ground: 0x0E1733, park: 0x133A3C, water: 0x17407E, airport: 0x17203F,
-                                        casing: 0x0A1128, text: 0xD5DDFB, stop: 0xFFC46B,
-                                        roads: [0x7A8EEB, 0x5D72D3, 0x4659AE, 0x374789, 0x28356A, 0x222D5A])
-    static let light = OfflineMapPalette(ground: 0xEEF0F8, park: 0xCFE6D2, water: 0xB4D0F7, airport: 0xE2E5F0,
-                                         casing: 0xCDD4E8, text: 0x2B3563, stop: 0x2C46D8,
-                                         roads: [0x8FA3F5, 0xB3C1FA, 0xD3DBFC, 0xFFFFFF, 0xFFFFFF, 0xF8F8FC])
+    static let dark = OfflineMapPalette(ground: 0x0C2227, park: 0x12392F, water: 0x0F4A5C, airport: 0x14292F,
+                                        casing: 0x081A1E, text: 0xD6E8E8, stop: 0x5FD4CF,
+                                        roads: [0x6F9EA3, 0x557F85, 0x40666C, 0x325359, 0x254147, 0x1E363C])
+    static let light = OfflineMapPalette(ground: 0xF1F4F3, park: 0xD0E7D2, water: 0xB5DEE6, airport: 0xE4E9E8,
+                                         casing: 0xCBD6D6, text: 0x24444A, stop: 0x0A6B6E,
+                                         roads: [0x8FC2C4, 0xB5D8D9, 0xD6E9E9, 0xFFFFFF, 0xFFFFFF, 0xF8FBFB])
 
     static func color(_ hex: Int) -> UIColor {
         UIColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)

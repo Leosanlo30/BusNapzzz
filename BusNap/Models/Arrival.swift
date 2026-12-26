@@ -16,7 +16,7 @@ enum WakeFeedback: String, CaseIterable, Identifiable, Sendable {
     var label: String {
         switch self {
         case .tooEarly: "Muy pronto"
-        case .onTime: "Justo a tiempo"
+        case .onTime: "A tiempo"
         case .tooLate: "Muy tarde"
         }
     }
@@ -74,10 +74,10 @@ enum ArrivalFeedbackPolicy {
         return min(max(next, leadTimeRange.lowerBound), leadTimeRange.upperBound)
     }
 
-    /// La app dice qué hizo con la respuesta, con el lugar y los minutos.
-    static func reply(to answer: WakeFeedback, placeName: String, from old: Int, to new: Int) -> String {
-        if answer == .onTime { return "Qué bien. Para \(placeName) lo dejo en \(new) min antes." }
-        if new == old { return "Ya te aviso \(new) min antes de \(placeName); es el límite." }
-        return "Entendido. La próxima vez a \(placeName) te aviso \(new) min antes."
+    /// La app dice qué hizo con la respuesta.
+    static func reply(to answer: WakeFeedback, from old: Int, to new: Int) -> String {
+        if answer == .onTime { return "Seguimos con \(new) min antes." }
+        if new == old { return "\(new) min antes es el límite." }
+        return "La próxima vez, \(new) min antes."
     }
 }

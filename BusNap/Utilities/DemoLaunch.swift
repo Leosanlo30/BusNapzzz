@@ -11,19 +11,27 @@
 //  `-demo alarm` hace sonar la alarma, en silencio, y espera a que se deslice (A5).
 //  `-demo gpslost` inicia un viaje y muestra el aviso "Perdí el GPS" (B19).
 //  `-demo habitual` muestra Casa como viaje habitual; `-demo search` busca "64" (B5).
-//  `-demo guide` muestra la guía rápida (B6).
+//  `-demo guide` muestra el video de la primera vez.
+//  `-demo guidevideo` recorre el viaje que elijas, sin ruido: así se graba ese video.
 //  `-demo missed` muestra "Te pasaste" (B18); `-demo milestone`, una llegada con hito (B10).
-//  `-demo settings` abre Ajustes con 5 h 12 min de viaje (B10).
+//  `-demo empty` muestra Inicio la primera vez, sin nada guardado.
 //  `-demo setup` guarda solo Casa, usada a esta hora: "¿Vas a Casa?" (B13) y 1 de 3 (B9).
 //  `-demo widgettip` muestra cómo poner el widget (B21).
 //  `-demo ride` inicia "Simular viaje": la ruta real de San Juan a Paseo de Montejo.
-//  `-demo loading` muestra la pantalla de carga; las demás demos se la saltan.
+//  `-demo map` abre la pestaña Mapa; `-demo settings`, Ajustes; `-demo save`, guardar un lugar.
 //  `-demo prepare` elige Casa y deja lista la pantalla para iniciar el viaje.
+//  `-demo walk` inicia el viaje a Casa desde donde estés: camina, espera, duerme.
+//  `-demo onboard` inicia el viaje de `-demo route`, ya en la parada.
 //  `-busnap.map.alwaysOffline YES` abre con el mapa sin conexión, con cualquier demo.
-//  `-demo edit` muestra "Mis viajes" en modo Editar; `-demo deleted`, además, borra Trabajo.
+//  `-demo learn` prepara un viaje donde no hay rutas conocidas, desde donde estés, y
+//  `-demo learntrip` lo inicia; `-demo learned`, "Ya me sé tu ruta"; `-demo learnedstops`,
+//  "Encontré N paradas"; `-demo learnedroutes`, "Tus rutas"; `-demo learnedprepare`, el segundo viaje.
+//  Los datos aprendidos son de ejemplo y solo están en memoria.
+//  `-demo edit` muestra "Mis lugares" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
 
 #if DEBUG
+import CoreLocation
 import Foundation
 import SwiftUI
 
@@ -35,7 +43,22 @@ enum DemoLaunch {
     @MainActor
     static func apply(to viewModel: MapDashboardViewModel) async {
         if mode == "home" { seedFavorites(viewModel); return }
+        if mode == "week" {
+            // Inicio con recientes reales y una semana de ejemplo, en memoria.
+            seedFavorites(viewModel)
+            let monday = Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+            let trips = [(0, 27), (0, 24), (1, 31), (2, 26), (2, 28), (4, 24)].map { day, minutes in
+                FinishedTrip(date: monday.addingTimeInterval(Double(day) * 86_400 + 43_200), minutes: minutes)
+            }
+            viewModel.demoWeek(trips, recents: [
+                Destination(name: "Walmart Paseo de Montejo", latitude: 20.985654, longitude: -89.616556, icon: "bus.fill"),
+                Destination(name: "Paseo 60", latitude: 20.98399, longitude: -89.6201, icon: "bus.fill"),
+            ] + viewModel.recentDestinations.filter { !["Walmart Paseo de Montejo", "Paseo 60"].contains($0.name) },
+                               visits: ["Walmart Paseo de Montejo": 6, "Paseo 60": 4])
+            return
+        }
         if mode == "habitual" {
+            viewModel.settings.calmMinutes = 312
             // Casa con 3 viajes esta semana: aparece como viaje habitual (B5).
             let casa = Destination(name: "Casa", latitude: 21.035199, longitude: -89.654278)
             let history = UserDefaultsTripHistory()
@@ -58,16 +81,26 @@ enum DemoLaunch {
                 viewModel.saveFavorite(icon: "house.fill")
                 viewModel.clearDestination()
             }
-            try? await Task.sleep(for: .seconds(1))
-            viewModel.selectedDetent = .large
             return
         }
-        if mode == "route" {
+        if mode == "route" || mode == "onboard" {
             try? await Task.sleep(for: .seconds(1.5))
             if viewModel.isTripActive { viewModel.cancelTrip() }
             // "-busnap.demo.rideSpeed 30": más rápido, para grabar el recorrido en video.
             let speed = UserDefaults.standard.double(forKey: "busnap.demo.rideSpeed")
             await viewModel.previewSimulatedRide(speed: speed > 0 ? speed : RideSimulator.rideSpeed)
+            if mode == "onboard" {
+                try? await Task.sleep(for: .seconds(1))
+                viewModel.settings.alarmMode = .silent
+                viewModel.activateTrip()
+            }
+            return
+        }
+        if mode == "guidevideo" {
+            await viewModel.rideSelected(speed: 28)
+            // El recorrido va acelerado: al llegar se dice lo que dura de verdad ese viaje.
+            while viewModel.arrival == nil { try? await Task.sleep(for: .milliseconds(30)) }
+            viewModel.demoTraveled(17)
             return
         }
         if mode == "ride" {
@@ -84,14 +117,11 @@ enum DemoLaunch {
                 for day in [1.0, 2, 4] { history.recordStart(.now.addingTimeInterval(-day * 86_400), for: casa) }
             }
             viewModel.settings.widgetTipDone = false
-            try? await Task.sleep(for: .seconds(1))
-            viewModel.selectedDetent = .large
             return
         }
         if mode == "edit" || mode == "deleted" {
             seedFavorites(viewModel)
             try? await Task.sleep(for: .seconds(1))
-            viewModel.selectedDetent = .large
             viewModel.isEditingFavorites = true
             if mode == "deleted", let trabajo = viewModel.savedFavorites.first(where: { $0.name == "Trabajo" }) {
                 try? await Task.sleep(for: .seconds(1))
@@ -99,10 +129,28 @@ enum DemoLaunch {
             }
             return
         }
+        if mode == "walk" {
+            seedFavorites(viewModel)
+            try? await Task.sleep(for: .seconds(1.5))
+            if viewModel.isTripActive { viewModel.cancelTrip() }
+            if let casa = viewModel.savedFavorites.first(where: { $0.name == "Casa" }) { viewModel.selectFavorite(casa) }
+            for _ in 0..<20 where viewModel.selectedJourney == nil { try? await Task.sleep(for: .milliseconds(500)) }
+            viewModel.settings.alarmMode = .silent
+            viewModel.activateTrip()
+            return
+        }
         if mode == "prepare" {
             seedFavorites(viewModel)
             try? await Task.sleep(for: .seconds(1.5))
             if let casa = viewModel.savedFavorites.first(where: { $0.name == "Casa" }) { viewModel.selectFavorite(casa) }
+            return
+        }
+        if let mode, mode.hasPrefix("learn") {
+            await learn(mode, viewModel)
+            return
+        }
+        if mode == "save" {
+            viewModel.updateDestination(Destination(name: "Walmart Paseo de Montejo", latitude: 20.985623, longitude: -89.616544))
             return
         }
         if mode == "search" {
@@ -152,7 +200,39 @@ enum DemoLaunch {
             viewModel.demoTriggerArrival()
             try? await Task.sleep(for: .seconds(2.5))
             viewModel.completeArrival()
+            viewModel.demoTraveled(27)
         }
+    }
+
+    /// Un destino a unos 5 km de donde estés; la ruta de ejemplo sale de Mapas.
+    @MainActor
+    private static func learn(_ mode: String, _ viewModel: MapDashboardViewModel) async {
+        try? await Task.sleep(for: .seconds(1.5))
+        if viewModel.isTripActive { viewModel.cancelTrip() }
+        let gps = CLLocationManager()
+        for _ in 0..<40 where gps.location == nil { try? await Task.sleep(for: .milliseconds(500)) }
+        guard let here = gps.location?.coordinate else { return }
+        // El viaje en vivo, más corto: lo recorre una prueba.
+        let north = mode == "learntrip" ? 0.015 : 0.032, east = mode == "learntrip" ? 0.008 : 0.028
+        let work = Destination(name: "Trabajo", latitude: here.latitude + north, longitude: here.longitude + east)
+        viewModel.updateDestination(work)
+        if mode == "learntrip" { viewModel.activateTrip() }
+        guard mode.hasPrefix("learned") else { return }
+        for _ in 0..<30 where viewModel.routePath.count < 2 { try? await Task.sleep(for: .milliseconds(500)) }
+        let path = viewModel.routePath, alongs = Geometry.alongs(path)
+        guard let length = alongs.last, length > 1_000 else { return }
+        let halts = [0.12, 0.25, 0.37, 0.5, 0.62, 0.74, 0.87].compactMap {
+            Geometry.point(at: length * $0, on: path, alongs: alongs).map { RouteCoordinate(latitude: $0.latitude, longitude: $0.longitude) }
+        }
+        let rides = mode == "learnedstops" ? 4 : 1
+        let route = LearnedRoute(id: UUID(), name: mode == "learned" ? "Mi camión" : "Ruta 12", color: .verde, destination: work,
+                                 path: path, rides: (0..<rides).map { _ in
+            .init(date: .now, meters: length, seconds: length / 5.5, endPace: 330, halts: halts, gap: 20)
+        })
+        viewModel.clearDestination()
+        try? await Task.sleep(for: .seconds(1))
+        viewModel.learning.demo([route], question: mode == "learned" ? .name(route.id) : mode == "learnedstops" ? .stops(route.id) : nil)
+        if mode == "learnedprepare" { viewModel.updateDestination(work) }
     }
 
     /// Tres favoritos con paradas reales de Mérida (OpenStreetMap).

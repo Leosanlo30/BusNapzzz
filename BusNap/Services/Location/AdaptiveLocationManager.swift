@@ -8,6 +8,7 @@ import Observation
 /// - Lejos (> 2 km): precisión de 3 km (antenas celulares, casi sin batería).
 /// - Media (1–2 km): precisión de 1 km. En segundo plano se mantiene en "lejos".
 /// - Cerca (< 1 km): precisión de navegación, siempre, para no pasarse de parada.
+/// - Aprendiendo una ruta (`recordsRoute`): 10 m todo el viaje.
 @MainActor
 @Observable
 final class AdaptiveLocationManager: NSObject, LocationManaging {
@@ -26,6 +27,9 @@ final class AdaptiveLocationManager: NSObject, LocationManaging {
     @ObservationIgnored private var destination: CLLocation?
     @ObservationIgnored private var level: AccuracyLevel?
     @ObservationIgnored private var isInBackground = false
+    @ObservationIgnored var recordsRoute = false {
+        didSet { if recordsRoute != oldValue { reevaluate(clManager.location) } }
+    }
 
     override init() {
         super.init()
@@ -46,7 +50,7 @@ final class AdaptiveLocationManager: NSObject, LocationManaging {
             clManager.allowsBackgroundLocationUpdates = true
             clManager.showsBackgroundLocationIndicator = true
         }
-        apply(.far)
+        apply(recordsRoute ? .recording : .far)
         clManager.startUpdatingLocation()
         Log.location.info("Seguimiento de viaje iniciado")
     }
@@ -103,7 +107,8 @@ final class AdaptiveLocationManager: NSObject, LocationManaging {
         let distance = location.distance(from: destination)
         distanceToDestination = distance
 
-        let target = AccuracyLevel(distance: distance, inBackground: isInBackground)
+        var target = AccuracyLevel(distance: distance, inBackground: isInBackground)
+        if recordsRoute, target != .near { target = .recording }
         if target != level { apply(target) }
     }
 
@@ -134,6 +139,8 @@ final class AdaptiveLocationManager: NSObject, LocationManaging {
 
 private enum AccuracyLevel: Equatable {
     case far, medium, near
+    /// Aprendiendo una ruta: cada calle cuenta.
+    case recording
 
     init(distance: CLLocationDistance, inBackground: Bool) {
         switch distance {
@@ -148,6 +155,7 @@ private enum AccuracyLevel: Equatable {
         case .far: kCLLocationAccuracyThreeKilometers
         case .medium: kCLLocationAccuracyKilometer
         case .near: kCLLocationAccuracyBestForNavigation
+        case .recording: kCLLocationAccuracyNearestTenMeters
         }
     }
 
@@ -155,7 +163,7 @@ private enum AccuracyLevel: Equatable {
         switch self {
         case .far: 500
         case .medium: 200
-        case .near: 10
+        case .near, .recording: 10
         }
     }
 }
