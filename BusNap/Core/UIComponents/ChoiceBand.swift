@@ -13,11 +13,11 @@ extension View {
         fontWeight(isSelected ? .semibold : .medium)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .foregroundStyle(isSelected ? Color.onChoice : Color.primary)
+            .foregroundStyle(isSelected ? Color.onSelected : Color.primary)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Color.choice)
+                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Color.selected)
                 }
             }
             .contentShape(Rectangle())

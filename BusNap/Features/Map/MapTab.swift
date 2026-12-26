@@ -182,6 +182,21 @@ extension Color {
     static func mapWalk(_ scheme: ColorScheme) -> Color { scheme == .dark ? .white : .night }
 }
 
+/// La noche del viaje sobre el mapa de Apple, debajo de la ruta: el azul marino pasa a cenote.
+/// Solo en mapas planos: los edificios 3D quedan fuera del color y se ven manchados.
+struct MapNight: MapContent {
+    let scheme: ColorScheme
+
+    var body: some MapContent {
+        if Look.isNew, scheme == .dark {
+            MapPolygon(coordinates: [.init(latitude: 24, longitude: -94), .init(latitude: 24, longitude: -85),
+                                     .init(latitude: 17, longitude: -85), .init(latitude: 17, longitude: -94)])
+                .foregroundStyle(Color.nightMid.opacity(0.65))
+                .mapOverlayLevel(level: .aboveRoads)
+        }
+    }
+}
+
 extension StrokeStyle {
     /// Puntos redondos, como los pasos: así se ve que ese tramo es a pie.
     static let walk = StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round, dash: [0.1, 9])
@@ -346,7 +361,7 @@ private struct MapCanvas: View {
                     if let journey {
                         ForEach(journey.legs) { leg in
                             MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
-                                .stroke(Color(routeHex: leg.route.color),
+                                .stroke(Look.isNew ? accent : Color(routeHex: leg.route.color),
                                         style: StrokeStyle(lineWidth: isCartoon ? 8 : 6, lineCap: .round, lineJoin: .round))
                         }
                     } else {

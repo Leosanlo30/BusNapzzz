@@ -71,7 +71,7 @@ struct RoutePreview: View {
                     .contentTransition(.opacity)
                     .padding(.horizontal, Space.m)
                     .padding(.vertical, 6)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                    .background(Color.surface, in: Capsule())
                     .padding(Space.m)
                     .transition(.opacity)
             }
@@ -136,6 +136,7 @@ struct RoutePreview: View {
     private var map: some View {
         // Chico, sin gestos; el logo y el enlace "Legal" de Apple siguen ahí.
         Map(position: $position, interactionModes: isExpanded ? [.pan, .zoom] : []) {
+            MapNight(scheme: colorScheme)
             UserAnnotation()
             if hidesRoute || status != nil {
                 // La capa de encima las está dibujando, o todavía no se sabe cuál es.
@@ -194,7 +195,7 @@ struct RoutePreview: View {
         }
         ForEach(journey.legs) { leg in
             MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
-                .stroke(Color(routeHex: leg.route.color).opacity(opacity),
+                .stroke((Look.isNew ? .mapAccent(colorScheme) : Color(routeHex: leg.route.color)).opacity(opacity),
                         style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
         }
         Annotation("", coordinate: journey.first.board.coordinate, anchor: .bottom) {
@@ -273,7 +274,7 @@ struct RoutePreview: View {
             path.compactMap { proxy.convert($0.coordinate, to: .local) }
         }
         func lines(_ legs: [RouteOption]) -> [RouteRevealScene.Line] {
-            legs.map { .init(points($0.ridePath), color: Color(routeHex: $0.route.color)) }
+            legs.map { .init(points($0.ridePath), color: Look.isNew ? .mapAccent(colorScheme) : Color(routeHex: $0.route.color)) }
         }
         let legs = lines(journey.legs)
         guard legs.allSatisfy({ $0.length > 0 }) else { return nil }

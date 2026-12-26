@@ -14,6 +14,13 @@ struct SuggestedTrip: View {
     let plan: String
     let open: () -> Void
     let start: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    /// De día, la tarjeta es agua clara; de noche, el cenote.
+    private var isDay: Bool { Look.current > 1 && scheme == .light }
+    private var colors: [Color] {
+        if isDay { return [Tone(0xD5EFEC, 0xD5EFEC).color, Tone(0xBFE5E2, 0xBFE5E2).color] }
+        return Look.current > 1 ? [Tone(0x145257, 0x145257).color, Tone(0x0E3B41, 0x0E3B41).color] : [.nightMid, .night]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
@@ -25,13 +32,13 @@ struct SuggestedTrip: View {
                             .lineLimit(2)
                         Text(plan)
                             .font(.body)
-                            .foregroundStyle(.white.opacity(0.8))
+                            .foregroundStyle(isDay ? Tones.muted.color : .white.opacity(0.8))
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: icon)
                         .font(.title2.weight(.semibold))
-                        .foregroundStyle(Color.moonlight)
+                        .foregroundStyle(isDay ? Color.link : .moonlight)
                         .fixedGlyph()
                         .accessibilityHidden(true)
                 }
@@ -43,11 +50,30 @@ struct SuggestedTrip: View {
             PrimaryButton(title: "Iniciar viaje", icon: "bell.fill", action: start)
                 .accessibilityLabel("Iniciar viaje a \(name)")
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(isDay ? Color.night : .white)
         .padding(Space.l)
-        .background(LinearGradient(colors: [.nightMid, .night], startPoint: .top, endPoint: .bottom),
+        .background(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom),
                     in: RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, isDay ? .light : .dark)
+    }
+}
+
+/// El fondo de Inicio. Con la paleta 3, arriba se ve el cielo: anochece o amanece.
+struct Sky: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.ground
+            if Look.current == 3 {
+                LinearGradient(colors: scheme == .dark
+                                ? [Tone(0x1B6066, 0).color, Tone(0x10444A, 0).color, .ground.opacity(0)]
+                                : [Tone(0, 0xFFDD9A).color, Tone(0, 0xFFECC8).color, .ground.opacity(0)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 430)
+            }
+        }
+        .ignoresSafeArea()
     }
 }
 

@@ -33,7 +33,7 @@ struct PrepareView: View {
                 // Con letra muy grande o en una pantalla chica, todo se desliza junto.
                 if !isMapExpanded, typeSize.isAccessibilitySize || proxy.size.height < 380 { list } else { fixed }
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Color.ground)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -57,7 +57,7 @@ struct PrepareView: View {
                     TravelModeBand(viewModel: viewModel)
                         .padding(.horizontal, Space.l)
                         .padding(.vertical, Space.s)
-                        .background(Color(uiColor: .systemGroupedBackground))
+                        .background(Color.ground)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -71,7 +71,7 @@ struct PrepareView: View {
                 }
                 .padding(.horizontal, Space.l)
                 .padding(.vertical, Space.s)
-                .background(.bar)
+                .background { if Look.isNew { Color.ground.ignoresSafeArea() } else { Rectangle().fill(.bar).ignoresSafeArea() } }
             }
         }
         // Mover el mapa no debe cerrar la hoja.
@@ -104,7 +104,7 @@ struct PrepareView: View {
                         .padding(.bottom, Space.s)
                 }
             }
-            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .background(Color.surface)
             .clipShape(RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
         }
         .padding(.horizontal, Space.l)

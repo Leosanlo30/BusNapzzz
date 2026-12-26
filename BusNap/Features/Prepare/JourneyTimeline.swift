@@ -172,7 +172,7 @@ struct JourneyTimeline: View {
 
     private func rideColor(at index: Int) -> Color {
         for step in steps[...index].reversed() {
-            if case .bus(let route) = step.kind { return Color(routeHex: route.color) }
+            if case .bus(let route) = step.kind { return Look.isNew ? .choice : Color(routeHex: route.color) }
         }
         return .choice
     }
@@ -194,7 +194,7 @@ struct JourneyTimeline: View {
             .frame(width: Self.node, height: Self.node)
             // Un fondo sólido debajo: la línea pasa por detrás.
             .background(look.fill, in: Circle())
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+            .background(Color.surface, in: Circle())
             .scaleEffect(lit == step.id ? 1.2 : 1)
     }
 
@@ -202,7 +202,7 @@ struct JourneyTimeline: View {
         switch kind {
         case .walk: ("figure.walk", .card, .primary)
         case .ride(let vehicle): (vehicle.symbol, .card, .primary)
-        case .bus(let route): ("bus.fill", Color(routeHex: route.color), Color(routeHex: route.textColor))
+        case .bus(let route): Look.isNew ? ("bus.fill", .choice, .onChoice) : ("bus.fill", Color(routeHex: route.color), Color(routeHex: route.textColor))
         case .alarm: ("bell.fill", .sunrise, .night)
         case .arrive: ("flag.fill", .choice, .onChoice)
         }

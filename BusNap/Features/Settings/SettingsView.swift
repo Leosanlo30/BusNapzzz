@@ -20,6 +20,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Group {
                 ReadinessSection(viewModel: viewModel)
                 AlarmSettingsSection(viewModel: viewModel)
                 Section {
@@ -31,7 +32,11 @@ struct SettingsView: View {
                 #if DEBUG
                 if viewModel.canSimulateRide { rideSimulationSection }
                 #endif
+                }
+                .listRowBackground(Color.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.ground)
             .navigationTitle("Ajustes")
         }
         .onDisappear { AudioManager.shared.stopPreview() }

@@ -32,10 +32,19 @@ nonisolated struct Tone: Sendable {
     }
 }
 
+/// Prueba de paletas: `-paleta 1`, `2` o `3`. Sin nada, la de hoy.
+nonisolated enum Look {
+    static let current = UserDefaults.standard.integer(forKey: "paleta")
+    static var isNew: Bool { current > 0 }
+    static func pick(_ today: Color, _ soft: Tone, _ whole: Tone) -> Color {
+        current == 0 ? today : current == 1 ? soft.color : whole.color
+    }
+}
+
 /// Los colores que cambian con el tema. Las pruebas miden su contraste.
 nonisolated enum Tones {
     /// Texto de apoyo (el gris del sistema no llega a 4.5:1 en claro).
-    static let muted = Tone(0xAEAEB2, 0x5B5B62)
+    static let muted = Look.isNew ? Tone(0xA4BDC0, 0x435C5F) : Tone(0xAEAEB2, 0x5B5B62)
     static let action = Tone(0xFFC233, 0xFFC233)
     static let onAction = Tone(0x06191D, 0x06191D)
     static let choice = Tone(0x5FD4CF, 0x0A6B6E)
@@ -100,7 +109,14 @@ nonisolated extension Color {
     /// Texto e iconos de apoyo.
     static let muted = Tones.muted.color
     /// Relleno de lo que va encima del fondo del sistema.
-    static let card = Color(uiColor: .secondarySystemFill)
+    static let card = Look.pick(Color(uiColor: .secondarySystemFill), Tone(0x22393B, 0xE1E9E9), Tone(0x1A3A3D, 0xE6EFEC))
+    /// Fondo de Inicio, Preparar y Ajustes: la noche del viaje, o la mañana de la llegada.
+    static let ground = Look.pick(Color(uiColor: .systemGroupedBackground), Tone(0x000000, 0xF1F5F5), Tone(0x031B20, 0xFCF7EB))
+    /// Las tarjetas y filas.
+    static let surface = Look.pick(Color(uiColor: .secondarySystemGroupedBackground), Tone(0x122426, 0xFFFFFF), Tone(0x0B292E, 0xFEFDF8))
+    /// Lo elegido en una banda.
+    static let selected = Look.isNew ? Tone(0x0A6B6E, 0xAEE4E0).color : choice
+    static let onSelected = Look.isNew ? Tone(0xE6FBFA, 0x004749).color : onChoice
     /// Contorno y noche del mapa Caricatura.
     static let ink = Color(red: 0.13, green: 0.10, blue: 0.28)
     static let cartoonRed = Color(red: 0.96, green: 0.33, blue: 0.30)

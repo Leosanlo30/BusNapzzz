@@ -20,6 +20,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             List {
+                Group {
                 if typeSize.isAccessibilitySize {
                     // El título del sistema se corta con letra muy grande; aquí baja de renglón.
                     Text(question)
@@ -43,7 +44,11 @@ struct HomeView: View {
                 } else {
                     results
                 }
+                }
+                .listRowBackground(Color.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background { Sky() }
             .listStyle(.insetGrouped)
             .listSectionSpacing(Space.xl)
             .environment(\.editMode, $editMode)
