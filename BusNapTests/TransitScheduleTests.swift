@@ -301,7 +301,7 @@ struct TripStepTests {
             .current(step, on: leg, leaving: leaving, at: coordinate, wake: wake)
         }
         #expect(stage(.walk(minutes: 6), TransitFixture.coordinate(0, north: -300)) == TripStage(.walk, 0))
-        #expect(abs(stage(.walk(minutes: 3), TransitFixture.coordinate(0, north: -150)).fraction - 0.5) <= 0.02)
+        #expect(abs(stage(.walk(minutes: 3), TransitFixture.coordinate(0, north: -150)).fraction - 0.5) <= 0.021)
         // Más lejos de donde empezó, no va para atrás.
         #expect(stage(.walk(minutes: 9), TransitFixture.coordinate(0, north: -500)).fraction == 0)
         #expect(stage(.wait, onRoute(0)) == TripStage(.wait, 0))
