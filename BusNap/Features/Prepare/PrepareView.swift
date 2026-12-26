@@ -17,42 +17,19 @@ struct PrepareView: View {
     @State private var isSaving = false
     /// La búsqueda que el mapa ya enseñó: no se repite al volver a la hoja.
     @State private var shownSearch: RouteSearch?
+    /// Cuántas veces se ha dibujado la ruta en el mapa.
+    @State private var reveals = 0
+    /// El paso que se está encendiendo; `nil` casi siempre.
+    @State private var lit: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
-            List {
-                if let message = viewModel.errorMessage {
-                    ErrorBanner(message: message, needsSettings: viewModel.errorNeedsSettings)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-                if typeSize.isAccessibilitySize { bare(TravelModeBand(viewModel: viewModel)) }
-                Section {
-                    RoutePreview(destination: viewModel.selectedDestination,
-                                 routePath: viewModel.routePath,
-                                 journey: journey,
-                                 search: viewModel.routeSearch,
-                                 shownSearch: $shownSearch,
-                                 alarmRadius: viewModel.alarmRadius,
-                                 vehicle: VehicleKind(viewModel.settings.travelMode),
-                                 usesOfflineMap: usesOfflineMap)
-                        // Más bajo, MapKit esconde el logo de Apple, que debe verse.
-                        .frame(height: 112)
-                        .listRowInsets(EdgeInsets())
-                        .listRowSeparator(.hidden)
-                    steps
-                        .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
-                    if viewModel.settings.travelMode == .transit {
-                        routeChoices
-                            .listRowInsets(EdgeInsets(top: Space.xs, leading: Space.l, bottom: Space.s, trailing: Space.l))
-                    }
-                }
-                // Con letra muy grande no caben fijos: taparían el viaje.
-                if typeSize.isAccessibilitySize { bare(alarmPickers) }
+            GeometryReader { proxy in
+                // Con letra muy grande o en una pantalla chica, todo se desliza junto.
+                if typeSize.isAccessibilitySize || proxy.size.height < 340 { list } else { fixed }
             }
-            .listStyle(.insetGrouped)
-            .listSectionSpacing(Space.l)
-            .contentMargins(.vertical, Space.s, for: .scrollContent)
+            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -94,6 +71,77 @@ struct PrepareView: View {
         #endif
     }
 
+    /// El mapa y las rutas siempre a la vista; si el viaje tiene muchos pasos, se
+    /// deslizan solo ellos.
+    private var fixed: some View {
+        VStack(spacing: Space.s) {
+            banner
+            VStack(spacing: 0) {
+                preview.frame(minHeight: 120, maxHeight: .infinity)
+                FittingScroll {
+                    steps
+                        .padding(.horizontal, Space.l)
+                        .padding(.vertical, Space.s)
+                }
+                .layoutPriority(1)
+                if viewModel.settings.travelMode == .transit {
+                    routeChoices
+                        .padding(.horizontal, Space.l)
+                        .padding(.vertical, Space.s)
+                }
+            }
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
+        }
+        .padding(.horizontal, Space.l)
+        .padding(.bottom, Space.s)
+    }
+
+    private var list: some View {
+        List {
+            banner
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            if typeSize.isAccessibilitySize { bare(TravelModeBand(viewModel: viewModel)) }
+            Section {
+                preview
+                    .frame(height: 130)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                steps
+                    .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
+                if viewModel.settings.travelMode == .transit {
+                    routeChoices
+                        .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
+                }
+            }
+            // Con letra muy grande no caben fijos: taparían el viaje.
+            if typeSize.isAccessibilitySize { bare(alarmPickers) }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(Space.l)
+        .contentMargins(.vertical, Space.s, for: .scrollContent)
+    }
+
+    @ViewBuilder private var banner: some View {
+        if let message = viewModel.errorMessage {
+            ErrorBanner(message: message, needsSettings: viewModel.errorNeedsSettings)
+        }
+    }
+
+    /// Más bajo que 112, MapKit esconde el logo de Apple, que debe verse.
+    private var preview: some View {
+        RoutePreview(destination: viewModel.selectedDestination,
+                     routePath: viewModel.routePath,
+                     journey: journey,
+                     search: viewModel.routeSearch,
+                     shownSearch: $shownSearch,
+                     wakePoints: viewModel.wakePoints,
+                     alarmRadius: viewModel.alarmRadius,
+                     vehicle: VehicleKind(viewModel.settings.travelMode),
+                     usesOfflineMap: usesOfflineMap) { reveals += 1 }
+    }
+
     private var title: String {
         viewModel.destinationName.isEmpty ? "Tu parada" : viewModel.destinationName
     }
@@ -115,42 +163,43 @@ struct PrepareView: View {
 
     /// Cada minuto: el próximo camión programado y la hora de llegada cambian.
     private var steps: some View {
-        TimelineView(.everyMinute) { now in steps(at: now.date) }
-    }
-
-    private func steps(at date: Date) -> some View {
-        WakeTimeSummary(alarm: viewModel.estimatedAlarm,
-                        arrival: viewModel.estimatedArrival,
-                        leadText: viewModel.alarmLeadShort,
-                        verb: viewModel.wakeVerb,
-                        place: journey?.last.alight.displayName ?? title,
-                        // Sin ruta del Va y Ven el tiempo sale de la distancia: "unos" lo dice.
-                        journey: viewModel.simulatedETA.map {
-                            "\(viewModel.isOnFoot ? "Caminas" : "Viajas") \(viewModel.isETAApproximate ? "unos " : "")\(minutes($0))"
-                        },
-                        distance: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) },
-                        isLoading: viewModel.isLoadingETA || viewModel.isSearchingJourneys,
-                        loadingText: viewModel.isSearchingJourneys ? "Buscando camión…" : "Calculando ruta…",
-                        vehicle: VehicleKind(viewModel.settings.travelMode),
-                        buses: journey.map { busRows($0, at: date) } ?? [])
-    }
-
-    /// Qué camión tomar y dónde: un renglón por camión, con su número y color.
-    private func busRows(_ journey: Journey, at date: Date) -> [WakeTimeSummary.Bus] {
-        let notes = journey.notes(leavingAt: date)
-        return journey.legs.enumerated().map { index, leg in
-            .init(route: leg.route,
-                  title: index == 0 ? "Toma la \(leg.route.name)" : "Cambia a la \(leg.route.name)",
-                  subtitle: boardingLine(leg, first: index == 0),
-                  note: notes[index])
+        TimelineView(.everyMinute) { now in
+            JourneyTimeline(steps: steps(at: now.date), isLoading: isLoading, lit: lit)
+        }
+        // Al paso del camión que dibuja la ruta en el mapa.
+        .task(id: reveals) {
+            guard reveals > 0, !reduceMotion, let journey else { return }
+            let count = journey.legs.count + 3
+            for index in 0..<count {
+                lit = index
+                try? await Task.sleep(for: .seconds(RouteReveal.duration / Double(count)))
+                if Task.isCancelled { break }
+            }
+            lit = nil
         }
     }
 
-    /// "Parque de San Juan · 4 min a pie"
-    private func boardingLine(_ leg: RouteOption, first: Bool) -> String {
-        let stop = leg.board.displayName
-        if first || leg.walkToBoard >= 40 { return "\(stop) · \(leg.walkMinutesToBoard) min a pie" }
-        return stop
+    private var isLoading: Bool { viewModel.isLoadingETA || viewModel.isSearchingJourneys }
+
+    private func steps(at date: Date) -> [JourneyStep] {
+        if let journey {
+            return JourneyStep.steps(for: journey, leavingAt: date, alarm: viewModel.estimatedAlarm,
+                                     arrival: viewModel.estimatedArrival, verb: viewModel.wakeVerb,
+                                     lead: viewModel.alarmLeadShort)
+        }
+        // Sin ruta del Va y Ven el tiempo sale de la distancia: "unos" lo dice.
+        let ride = viewModel.simulatedETA.map {
+            "\(viewModel.isOnFoot ? "Caminas" : "Viajas") \(viewModel.isETAApproximate ? "unos " : "")\(minutes($0))"
+        }
+        let waiting = viewModel.isSearchingJourneys ? "Buscando camión…" : isLoading ? "Calculando ruta…" : "Sin ruta todavía"
+        return [
+            .init(id: 0, kind: viewModel.isOnFoot ? .walk : .ride(VehicleKind(viewModel.settings.travelMode)),
+                  title: ride ?? waiting,
+                  subtitle: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) }),
+            .init(id: 1, kind: .alarm, time: viewModel.estimatedAlarm, title: viewModel.wakeVerb,
+                  subtitle: viewModel.alarmLeadShort),
+            .init(id: 2, kind: .arrive, time: viewModel.estimatedArrival, title: "Llegas", subtitle: title),
+        ]
     }
 
     private func minutes(_ seconds: TimeInterval) -> String {
@@ -162,15 +211,11 @@ struct PrepareView: View {
     @ViewBuilder
     private var routeChoices: some View {
         if viewModel.journeys.count > 1 {
-            VStack(alignment: .leading, spacing: Space.s) {
+            HStack(spacing: Space.m) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Space.s) {
-                        Text("Rutas")
-                            .font(.subheadline)
-                            .foregroundStyle(Color.muted)
                         ForEach(viewModel.journeys) { option in routeChoice(option) }
                     }
-                    .padding(1)
                 }
                 routeAdvantage
             }
@@ -188,6 +233,7 @@ struct PrepareView: View {
             if let advantage = viewModel.advantage(at: now.date) {
                 Text(advantage)
                     .font(.subheadline)
+                    .fixedSize()
                     .foregroundStyle(Color.muted)
             }
         }

@@ -182,6 +182,17 @@ nonisolated enum Geometry {
         }
     }
 
+    /// El punto del trazo a esos metros del inicio.
+    static func point(at along: Double, on path: [RouteCoordinate], alongs: [Double]) -> CLLocationCoordinate2D? {
+        guard let next = alongs.firstIndex(where: { $0 >= along }), next > 0 else {
+            return (along <= 0 ? path.first : path.last)?.coordinate
+        }
+        let a = path[next - 1], b = path[next], length = alongs[next] - alongs[next - 1]
+        let t = length > 0 ? (along - alongs[next - 1]) / length : 0
+        return CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                                      longitude: a.longitude + (b.longitude - a.longitude) * t)
+    }
+
     /// El punto del trazo más cercano: metros a lo largo y distancia al trazo.
     static func nearest(to coordinate: CLLocationCoordinate2D, on path: [RouteCoordinate],
                         alongs: [Double]) -> (along: Double, distance: Double) {

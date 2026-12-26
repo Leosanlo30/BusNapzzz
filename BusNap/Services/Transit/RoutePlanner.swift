@@ -100,6 +100,11 @@ nonisolated struct RouteOption: Identifiable, Equatable, Sendable, Codable {
         return max(1, rideStopAlongs.filter { $0 > start + RoutePlanner.passingStop }.count)
     }
 
+    /// Dónde va el camión cuando faltan esos metros para bajarte.
+    func coordinate(metersLeft: CLLocationDistance) -> CLLocationCoordinate2D {
+        Geometry.point(at: (rideAlongs.last ?? 0) - metersLeft, on: ridePath, alongs: rideAlongs) ?? alight.coordinate
+    }
+
     /// Metros por la ruta que faltan hasta la parada de bajada.
     func distanceLeft(from coordinate: CLLocationCoordinate2D) -> CLLocationDistance {
         (rideAlongs.last ?? 0) - Geometry.nearest(to: coordinate, on: ridePath, alongs: rideAlongs).along
@@ -178,6 +183,14 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
             guard plan[index].pass != nil else { return "A esa hora ya no pasa" }
             return times.headway(at: plan[index].reach).map { "Cada \($0) min" } ?? times.line(arriving: plan[index].reach)
         }
+    }
+
+    /// A qué hora sales para alcanzar el primer camión, sin esperar de más en la parada.
+    func departure(from date: Date) -> Date? {
+        guard let start = plan(leavingAt: date).first, let board = start.pass?.board else { return nil }
+        // Minutos completos: redondear para abajo haría perder el camión por segundos.
+        let walk = (start.reach.timeIntervalSince(date) / 60).rounded(.up) * 60
+        return max(date, board.addingTimeInterval(-walk))
     }
 
     /// A qué hora está programado que te bajes en tu parada.

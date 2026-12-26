@@ -42,6 +42,7 @@ Tres pestañas. La gente las ve, las lee y las alcanza con el pulgar.
 Reglas:
 
 - Desde un lugar guardado hasta la alarma puesta: **2 toques como máximo**, y 1 con el viaje sugerido, el widget o Siri.
+- **El viaje se lee como un horario:** la hora a la izquierda, una línea del color de la ruta y lo que toca hacer. Si hay muchos pasos se deslizan solo ellos; el mapa, las rutas e "Iniciar viaje" no se mueven.
 - **En Preparar todo se elige con un toque:** cómo viajas, cuándo te aviso y cómo suena van a la vista, en bandas de botones. Nunca en menús. Es parte de lo que distingue a BusNap.
 - **Lo elegido se ve por su contorno y su relleno**, sin palomita.
 - **El mapa del viaje te sigue hasta que lo mueves.** Entonces aparece el botón para centrarlo, y se va al tocarlo.

@@ -145,6 +145,51 @@ struct TransitScheduleTests {
         #expect(late[0].first.times?.line(arriving: merida(1, 23, 40)).hasPrefix("Hoy ya no pasa · Mañana") == true)
     }
 
+    @Test("La hora de salir alcanza el camión que se enseña, sin esperar de más")
+    func departure() throws {
+        let journey = try #require(RoutePlanner.journeys(from: origin, to: destination, in: network(), at: merida(2, 12, 5))
+            .first { $0.routeNames == "R1" })
+        let board = try #require(journey.plan(leavingAt: merida(2, 12, 5))[0].pass?.board)
+        let leave = try #require(journey.departure(from: merida(2, 12, 5)))
+        #expect(leave > merida(2, 12, 5) && leave < board)
+        #expect(journey.plan(leavingAt: leave)[0].pass?.board == board, "Saliendo a esa hora todavía lo alcanzas")
+        #expect(journey.departure(from: merida(2, 23, 50)) == nil, "Ya no pasa: no se promete hora")
+    }
+
+    @Test("Los pasos llevan la hora solo donde se sabe")
+    func timelineSteps() throws {
+        let now = merida(2, 12, 5), alarm = merida(2, 13), arrival = merida(2, 13, 5)
+        let network = try network()
+        let direct = try #require(RoutePlanner.journeys(from: origin, to: destination, in: network, at: now).first)
+        let steps = JourneyStep.steps(for: direct, leavingAt: now, alarm: alarm, arrival: arrival,
+                                      verb: "Te despierto", lead: "2 paradas antes")
+        #expect(steps.map(\.title) == ["Sal", "Toma la \(direct.first.route.name)", "Te despierto", "Bajas"])
+        #expect(steps.allSatisfy { $0.time != nil })
+        #expect(steps.map(\.isScheduled) == [false, true, false, false])
+
+        let far = CLLocationCoordinate2D(latitude: 21.0125, longitude: TransitFixture.lon(5))
+        let transfer = try #require(RoutePlanner.journeys(from: origin, to: far, in: network, at: now).first)
+        let long = JourneyStep.steps(for: transfer, leavingAt: now, alarm: alarm, arrival: arrival,
+                                     verb: "Te despierto", lead: "2 paradas antes")
+        #expect(long.map(\.title) == ["Sal", "Toma la R1", "Cambia a la R2", "Te despierto", "Bajas"])
+        #expect(long[2].time == nil && long[3].time == nil, "Con cambio suena más de una vez")
+        #expect(long[3].subtitle == "2 paradas antes de cada bajada")
+
+        // Sin horarios no se inventa ninguna hora.
+        let plain = JourneyStep.steps(for: RoutePlanner.journeys(from: origin, to: destination, in: network)[0],
+                                      leavingAt: now, alarm: nil, arrival: nil, verb: "Te despierto", lead: "")
+        #expect(plain[0].title == "Camina" && plain.allSatisfy { $0.time == nil })
+    }
+
+    @Test("La campana cae sobre la ruta, a los metros que faltan")
+    func pointOnRoute() throws {
+        let leg = try #require(RoutePlanner.journeys(from: origin, to: destination, in: network()).first).first
+        let end = try #require(leg.ridePath.last).coordinate
+        #expect(abs(Geometry.distance(leg.coordinate(metersLeft: 500), end) - 500) < 5)
+        #expect(Geometry.distance(leg.coordinate(metersLeft: 0), end) < 1)
+        #expect(Geometry.distance(leg.coordinate(metersLeft: 1e6), try #require(leg.ridePath.first).coordinate) < 1)
+    }
+
     @Test("Con un cambio, el segundo camión es el que alcanzas al bajar del primero")
     func transferPlan() throws {
         let network = try network()

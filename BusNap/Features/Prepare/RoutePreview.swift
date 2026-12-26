@@ -16,9 +16,13 @@ struct RoutePreview: View {
     /// Lo que se revisó para sugerirla: se enseña una sola vez.
     let search: RouteSearch?
     @Binding var shownSearch: RouteSearch?
+    /// Dónde suena: una campana por bajada.
+    let wakePoints: [RouteCoordinate]
     let alarmRadius: CLLocationDistance
     let vehicle: VehicleKind
     let usesOfflineMap: Bool
+    /// La ruta empieza a dibujarse: lo demás puede seguirle el paso.
+    var onReveal: () -> Void = {}
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -28,6 +32,7 @@ struct RoutePreview: View {
     /// Las líneas del mapa esperan a que se dibujen las de encima.
     @State private var hidesRoute = false
     @State private var camera = CameraMotion()
+    @State private var size = CGSize.zero
 
     /// Cuándo se movió el mapa por última vez, sin volver a dibujar la vista.
     private final class CameraMotion {
@@ -72,6 +77,9 @@ struct RoutePreview: View {
                     .stroke(Color.mapAccent(colorScheme),
                             style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
+            ForEach(wakePoints, id: \.self) { point in
+                Annotation("", coordinate: point.coordinate) { bell }.annotationTitles(.hidden)
+            }
             if let destination {
                 Annotation("", coordinate: destination.coordinate) { flag }
                     .annotationTitles(.hidden)
@@ -80,6 +88,8 @@ struct RoutePreview: View {
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .onChange(of: routePath, initial: true) { frame() }
         .onChange(of: destination) { frame() }
+        // Los pasos llegan después y le quitan alto: la ruta se vuelve a ver entera.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0; frame() }
     }
 
     /// Paradas cercanas, otras rutas y la tuya, cuando el mapa ya está quieto. No
@@ -98,6 +108,7 @@ struct RoutePreview: View {
         }
         guard !Task.isCancelled, let scene = scene(of: search, on: proxy) else { return }
         reveal = scene
+        onReveal()
         try? await Task.sleep(for: .seconds(RouteReveal.complete))
         guard !Task.isCancelled else { return }
         hidesRoute = false
@@ -122,13 +133,16 @@ struct RoutePreview: View {
             accent: .mapAccent(colorScheme), halo: nil, width: 5, pitch: 0)
     }
 
-    private var flag: some View {
-        Image(systemName: "flag.fill")
-            .font(.footnote.weight(.bold))
-            .foregroundStyle(Color.onChoice)
+    private var flag: some View { pin("flag.fill", ink: .onChoice, fill: .choice) }
+    private var bell: some View { pin("bell.fill", ink: .night, fill: .sunrise, size: 24) }
+
+    private func pin(_ symbol: String, ink: Color, fill: Color, size: CGFloat = 30) -> some View {
+        Image(systemName: symbol)
+            .font(size < 30 ? .caption2.weight(.bold) : .footnote.weight(.bold))
+            .foregroundStyle(ink)
             .fixedGlyph()
-            .frame(width: 30, height: 30)
-            .background(Color.choice, in: Circle())
+            .frame(width: size, height: size)
+            .background(fill, in: Circle())
             .overlay(Circle().strokeBorder(.white, lineWidth: 2))
     }
 
@@ -138,16 +152,26 @@ struct RoutePreview: View {
         let rect = points.reduce(MKMapRect.null) {
             $0.union(MKMapRect(origin: MKMapPoint($1), size: MKMapSize(width: 1, height: 1)))
         }
-        let width = max(rect.width, 6_000), height = max(rect.height, 4_000)
-        // Más aire arriba, por el número de la ruta sobre su parada.
-        position = .rect(MKMapRect(x: rect.midX - width * 0.65, y: rect.midY - height * 0.8,
-                                   width: width * 1.3, height: height * 1.5))
+        guard size.width > 0, size.height > 0 else { return }
+        // Según el tamaño del mapa: si cambia, el encuadre también, y la ruta sigue entera.
+        let air = Self.air
+        let scale = max(rect.width / max(size.width - air.left - air.right, 1),
+                        rect.height / max(size.height - air.top - air.bottom, 1),
+                        6_000 / size.width)
+        position = .rect(MKMapRect(x: rect.midX - (size.width + air.left - air.right) / 2 * scale,
+                                   y: rect.midY - (size.height + air.top - air.bottom) / 2 * scale,
+                                   width: size.width * scale, height: size.height * scale))
     }
+
+    /// Más aire arriba, por el número de la ruta sobre su parada.
+    private static let air = UIEdgeInsets(top: 30, left: 24, bottom: 12, right: 24)
 
     private var offline: some View {
         OfflineMapView(destination: destination, alarmRadius: alarmRadius, routePath: routePath,
                        isTripActive: false, vehicle: vehicle, simulatedUser: nil, followsUser: false,
-                       showsStops: false, startRegion: nil, recenter: 0, onTap: { _ in }, onRegionChange: { _ in })
+                       showsStops: false, startRegion: nil, recenter: 0, onTap: { _ in }, onRegionChange: { _ in },
+                       preview: .init(size: size, padding: Self.air))
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
             .allowsHitTesting(false)
             .overlay(alignment: .bottomLeading) { OfflineMapCredit().padding(Space.s) }
     }

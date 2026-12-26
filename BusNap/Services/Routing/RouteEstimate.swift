@@ -9,7 +9,7 @@ import Foundation
 import CoreLocation
 
 /// Coordenada `Sendable` para transportar la geometría de la ruta entre actores.
-nonisolated struct RouteCoordinate: Sendable, Equatable, Codable {
+nonisolated struct RouteCoordinate: Sendable, Hashable, Codable {
     let latitude: Double
     let longitude: Double
 

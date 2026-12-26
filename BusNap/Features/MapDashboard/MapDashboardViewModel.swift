@@ -393,6 +393,22 @@ final class MapDashboardViewModel {
         if let best = search.journeys.first { chooseJourney(best) }
     }
 
+    /// Dónde suena, para dibujarlo en el mapa: antes de cada bajada o, sin ruta del
+    /// Va y Ven, al entrar a la zona de alarma.
+    var wakePoints: [RouteCoordinate] {
+        if settings.travelMode == .transit, let journey = selectedJourney {
+            return journey.legs.map { leg in
+                let point = leg.coordinate(metersLeft: wakesByMinutes ? leg.wakeDistance(minutesBefore: leadTime.minutes)
+                                                                      : leg.wakeDistance(stopsBefore: settings.stopsBefore))
+                return RouteCoordinate(latitude: point.latitude, longitude: point.longitude)
+            }
+        }
+        guard let destination = selectedDestination else { return [] }
+        let first = routePath.firstIndex { Geometry.distance($0.coordinate, destination.coordinate) <= alarmRadius }
+        guard let first, first > 0 else { return [] }
+        return [routePath[first]]
+    }
+
     /// Por qué conviene la ruta elegida: "Más rápida". `nil` si da igual.
     func advantage(at date: Date) -> String? {
         selectedJourney?.advantage(over: journeys, at: date)

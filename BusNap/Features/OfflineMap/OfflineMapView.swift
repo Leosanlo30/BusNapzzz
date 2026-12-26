@@ -43,6 +43,13 @@ struct OfflineMapView: UIViewRepresentable {
     let onRegionChange: (MKCoordinateRegion) -> Void
     /// Moviste el mapa durante el viaje: deja de seguirte hasta que lo centres.
     var onExplore: (Bool) -> Void = { _ in }
+    /// En una vista previa: su tamaño y el aire alrededor de la ruta, que siempre se ve entera.
+    var preview: Preview?
+
+    struct Preview: Equatable {
+        let size: CGSize
+        let padding: UIEdgeInsets
+    }
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -120,7 +127,15 @@ struct OfflineMapView: UIViewRepresentable {
             } else if let old, old.recenter != new.recenter, let user = view.userLocation.location {
                 view.setRegion(MKCoordinateRegion(center: user.coordinate, latitudinalMeters: 2_000, longitudinalMeters: 2_000), animated: true)
             }
-            if let old, !new.isTripActive {
+            if let preview = new.preview {
+                if old?.routePath != new.routePath || old?.preview != preview {
+                    // Al crearse, el mapa aún no tiene tamaño.
+                    Task { [weak self, weak view] in
+                        guard let view else { return }
+                        self?.frame(new.routePath.map(\.coordinate), in: view, padding: preview.padding)
+                    }
+                }
+            } else if let old, !new.isTripActive {
                 if new.routePath != old.routePath, new.routePath.count > 1 {
                     frame(new.routePath.map(\.coordinate), in: view)
                 } else if new.destination != old.destination, let destination = new.destination, new.routePath.isEmpty {
@@ -197,9 +212,11 @@ struct OfflineMapView: UIViewRepresentable {
         }
 
         /// La ruta completa, en la franja que deja libre la hoja.
-        private func frame(_ path: [CLLocationCoordinate2D], in view: MKMapView) {
+        private func frame(_ path: [CLLocationCoordinate2D], in view: MKMapView, padding: UIEdgeInsets? = nil) {
+            guard path.count > 1 else { return }
             let rect = MKPolyline(coordinates: path, count: path.count).boundingMapRect
-            view.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 90, left: 50, bottom: view.bounds.height * 0.55, right: 70), animated: true)
+            view.setVisibleMapRect(rect, edgePadding: padding ?? UIEdgeInsets(top: 90, left: 50, bottom: view.bounds.height * 0.55, right: 70),
+                                   animated: padding == nil)
         }
 
         @objc func tapped(_ gesture: UITapGestureRecognizer) {

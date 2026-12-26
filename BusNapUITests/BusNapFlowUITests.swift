@@ -257,6 +257,31 @@ final class BusNapFlowUITests: XCTestCase {
         add(shot)
     }
 
+    /// Con cambio de camión los pasos no caben: se deslizan solo ellos, y las rutas
+    /// y "Iniciar viaje" se quedan a la vista.
+    @MainActor
+    func testStepsScrollWithoutCoveringTheRest() {
+        app.launchArguments += ["-demo", "route", "-busnap.route.travelMode", "transit"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+
+        func step(_ start: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        }
+        XCTAssertTrue(step("Toma la R").waitForExistence(timeout: 15))
+        XCTAssertTrue(step("Cambia a la R").exists, "Este viaje lleva cambio de camión")
+        let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomar ")).firstMatch
+        let start = app.buttons["Iniciar viaje"]
+        let before = (choice.frame, start.frame)
+
+        step("Toma la R").swipeUp()
+        sleep(1)
+        XCTAssertLessThanOrEqual(step("Bajas").frame.maxY, choice.frame.minY, "El último paso se alcanza deslizando")
+        XCTAssertEqual(choice.frame, before.0)
+        XCTAssertEqual(start.frame, before.1)
+        attachScreenshot("pasos deslizados")
+    }
+
     /// Cancelar la hoja del viaje quita el destino, sin iniciar nada.
     @MainActor
     func testCancelPreparingReturnsHome() {
