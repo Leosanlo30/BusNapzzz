@@ -64,6 +64,8 @@ nonisolated extension Color {
 
     // MARK: Agua
 
+    /// Fondo del logo, el mismo del ícono.
+    static let brand = fixed(0x0E8A8C)
     /// Ruta, vehículo y acentos sobre la noche.
     static let moonlight = fixed(0x5FD4CF)
     static let link = Tones.choice.color

@@ -14,6 +14,7 @@ struct HomeView: View {
 
     @State private var isSearching = false
     @State private var editMode = EditMode.inactive
+    @State private var showsAllRecents = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -48,12 +49,15 @@ struct HomeView: View {
             .searchable(text: $viewModel.searchText, isPresented: $isSearching,
                         placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Busca una parada o un lugar")
+            .toolbar { BrandToolbarItem() }
             .autocorrectionDisabled()
             .onSubmit(of: .search) { Task { await viewModel.performLocalSearch() } }
             .safeAreaInset(edge: .bottom) { toast }
             .animation(.busnapSpring, value: viewModel.undoableTrip)
             .animation(.busnapSpring, value: viewModel.deletedFavoriteName)
+            .animation(.busnapSpring, value: viewModel.starredRecent)
         }
+        .task(id: viewModel.recentDestinations) { await viewModel.loadRecentStops() }
         .onChange(of: viewModel.isEditingFavorites, initial: true) { _, editing in
             withAnimation { editMode = editing ? .active : .inactive }
         }
@@ -184,16 +188,12 @@ struct HomeView: View {
 
     // MARK: - Recientes
 
-    /// Lo que ya está en "Mis lugares" no se repite.
-    private var otherRecents: [Destination] {
-        viewModel.recentDestinations.filter { recent in
-            !viewModel.savedFavorites.contains { $0.isSamePlace(as: recent) }
-        }
-    }
+    /// Los tres más nuevos bastan; el resto, con un toque.
+    private static let shortList = 3
 
     @ViewBuilder
     private var recents: some View {
-        let recent = otherRecents
+        let places = viewModel.recentPlaces
         if isSearching {
             Section {
                 Button {
@@ -205,27 +205,72 @@ struct HomeView: View {
                 .buttonStyle(.plain)
             }
         }
-        if !recent.isEmpty, !viewModel.isEditingFavorites {
-            Section {
-                ForEach(recent, id: \.self) { place in
-                    Button {
-                        isSearching = false
-                        viewModel.updateDestination(place)
-                    } label: {
-                        PlaceRow(icon: "clock", title: place.name ?? "Destino")
-                    }
-                    .buttonStyle(.plain)
-                }
-                .onDelete { offsets in
-                    offsets.map { recent[$0] }.forEach(viewModel.removeRecent)
-                }
-            } header: {
-                ListHeader("Recientes")
-            }
+        if !viewModel.isEditingFavorites {
+            // Al buscar es una sola lista: ahí se viene a repetir, no a organizar.
+            let frequent = isSearching ? [] : Array(places.filter(\.isFrequent)
+                .sorted { $0.visits > $1.visits }.prefix(Self.shortList))
+            let others = places.filter { !frequent.contains($0) }
+            if !frequent.isEmpty { frequentSection(frequent) }
+            if !others.isEmpty { recentSection(others, title: frequent.isEmpty ? "Recientes" : "Otros recientes") }
         }
     }
 
-    /// Lo que cierra la pantalla: el widget, una vez, y lo que ya viajaste tranquilo.
+    private func frequentSection(_ places: [RecentPlace]) -> some View {
+        Section {
+            ForEach(places) { place in
+                HStack(spacing: Space.s) {
+                    placeButton(place, subtitle: place.visitsLine)
+                    if viewModel.canAddFavorite {
+                        Button {
+                            withAnimation(.busnapSpring) { viewModel.starRecent(place.destination) }
+                        } label: {
+                            Image(systemName: "star")
+                                .font(.title3)
+                                .foregroundStyle(Color.link)
+                                .fixedGlyph()
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Guardar \(place.title) en Mis lugares")
+                    }
+                }
+            }
+            .onDelete { offsets in offsets.map { places[$0].destination }.forEach(viewModel.removeRecent) }
+        } header: {
+            ListHeader("Vas seguido")
+        } footer: {
+            if viewModel.canAddFavorite { Text("La estrella lo guarda en Mis lugares.") }
+        }
+    }
+
+    private func recentSection(_ places: [RecentPlace], title: String) -> some View {
+        let showsAll = isSearching || showsAllRecents || places.count <= Self.shortList + 1
+        let shown = showsAll ? places : Array(places.prefix(Self.shortList))
+        return Section {
+            ForEach(shown) { place in placeButton(place, subtitle: place.subtitle) }
+                .onDelete { offsets in offsets.map { shown[$0].destination }.forEach(viewModel.removeRecent) }
+            if !showsAll {
+                Button("Ver todos") { withAnimation(.busnapSpring) { showsAllRecents = true } }
+                    .foregroundStyle(Color.link)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+        } header: {
+            ListHeader(title)
+        }
+    }
+
+    private func placeButton(_ place: RecentPlace, subtitle: String) -> some View {
+        Button {
+            isSearching = false
+            viewModel.updateDestination(place.destination)
+        } label: {
+            PlaceRow(icon: place.icon, title: place.title, subtitle: subtitle)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Lo que cierra la pantalla: el widget, una vez, y tu semana.
     @ViewBuilder
     private var closing: some View {
         if viewModel.showsWidgetTip, !viewModel.isEditingFavorites {
@@ -236,8 +281,14 @@ struct HomeView: View {
                 .listRowInsets(EdgeInsets())
             }
         }
-        if viewModel.settings.calmMinutes > 0, !viewModel.isEditingFavorites {
-            CalmMinutesSection(total: viewModel.settings.calmMinutes)
+        if let week = viewModel.week, !viewModel.isEditingFavorites {
+            Section {
+                TripWeekCard(week: week)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            } header: {
+                ListHeader(week.title)
+            }
         }
     }
 
@@ -312,6 +363,15 @@ struct HomeView: View {
                     try? await Task.sleep(for: .seconds(MapDashboardViewModel.undoWindow))
                     guard !Task.isCancelled else { return }
                     withAnimation(.busnapSpring) { viewModel.dismissDeletedFavorite() }
+                }
+            } else if let starred = viewModel.starredRecent {
+                UndoToast(title: "\(starred.name ?? "El lugar") ya está en Mis lugares") {
+                    withAnimation(.busnapSpring) { viewModel.undoStarRecent() }
+                }
+                .task(id: starred) {
+                    try? await Task.sleep(for: .seconds(MapDashboardViewModel.undoWindow))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.busnapSpring) { viewModel.dismissStarredRecent() }
                 }
             } else if viewModel.undoableTrip != nil {
                 UndoToast(title: "Viaje terminado", message: "La alarma está apagada.") {

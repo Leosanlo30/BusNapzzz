@@ -47,6 +47,11 @@ Reglas:
 - **En Preparar todo se elige con un toque:** cómo viajas, cuándo te aviso y cómo suena van a la vista, en bandas de botones. Nunca en menús. Es parte de lo que distingue a BusNap.
 - **Las rutas van de la más rápida a la más lenta**, con la hora programada, y la primera ya viene elegida. Al cambiar, una ruta se funde con la otra en 0.35 s.
 - **La estrella es tu favorito:** vacía lo guarda; llena abre su nombre, ícono y color.
+- **Un reciente se reconoce solo:** dice qué rutas pasan o qué parada queda cerca. Nunca un código postal suelto ni el mismo lugar dos veces.
+- **"Vas seguido" sale con tres llegadas**, y la estrella lo pasa a Mis lugares, con "Deshacer".
+- **"Tu semana" aparece solo si viajaste.** Cuenta viajes por día; no hay metas, rachas ni regaños. Si te pasaste de parada, no dice "tranquilos".
+- **Compartir no va en Inicio.** Solo al llegar, cuando cruzas un hito.
+- **El logo firma, no adorna:** arriba de Inicio, en "Tu semana" y al llegar, donde la palomita se vuelve el logo. No se toca y no lleva vidrio.
 - **Lo elegido se ve por su contorno y su relleno**, sin palomita.
 - **El viaje va por tramos: camina, espera, duerme, baja.** Una sola cifra grande dice lo de ahora (minutos a pie, minutos según el horario, paradas, metros) y la barra se llena solo cuando avanzas. El mapa se acerca donde toca hacer algo y, dormido, se oscurece y se queda quieto. Nunca se dibuja un camión que no sabemos dónde viene.
 - **El mapa del viaje te sigue hasta que lo mueves.** Entonces aparece el botón para centrarlo, y se va al tocarlo.
@@ -122,8 +127,8 @@ Mobbin pide un plan de paga, así que estas referencias salen de las páginas p�
 |---|---|
 | **Disparador** | A tu hora de siempre, Inicio pregunta "¿Vas a Casa?"; widget y Siri |
 | **Acción** | Un toque |
-| **Recompensa** | Despertar a tiempo y ver cuánto viajaste sin vigilar la parada |
-| **Inversión** | Tus lugares y el aviso que la app aprende de "¿Te desperté a tiempo?" |
+| **Recompensa** | Despertar a tiempo, ver cuánto viajaste tranquilo y "Tu semana" |
+| **Inversión** | Tus lugares, la estrella de "Vas seguido" y el aviso que la app aprende de "¿Te desperté a tiempo?" |
 
 Con qué se sostiene:
 

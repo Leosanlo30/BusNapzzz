@@ -16,7 +16,7 @@ enum WakeFeedback: String, CaseIterable, Identifiable, Sendable {
     var label: String {
         switch self {
         case .tooEarly: "Muy pronto"
-        case .onTime: "Justo a tiempo"
+        case .onTime: "A tiempo"
         case .tooLate: "Muy tarde"
         }
     }

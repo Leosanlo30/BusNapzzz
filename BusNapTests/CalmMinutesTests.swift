@@ -2,7 +2,7 @@
 //  CalmMinutesTests.swift
 //  BusNapTests
 //
-//  B10: minutos de viaje sin vigilar la parada. Un total que solo crece.
+//  B10: minutos de viaje tranquilo. Un total que solo crece.
 //  B20: "Llego 6:51" para avisar a alguien.
 //
 
@@ -13,20 +13,11 @@ import Testing
 @MainActor
 struct CalmMinutesTests {
 
-    @Test("El total se escribe en horas y minutos")
-    func totalLine() {
-        #expect(CalmMinutes.totalLine(252) == "4 h 12 min sin vigilar tu parada")
-        #expect(CalmMinutes.totalLine(45) == "45 min sin vigilar tu parada")
-        #expect(CalmMinutes.totalLine(300) == "5 h sin vigilar tu parada")
-    }
-
-    @Test("El siguiente hito siempre a la vista")
-    func nextLine() {
-        #expect(CalmMinutes.nextLine(252) == "Te faltan 48 min para 5 horas")
-        #expect(CalmMinutes.nextLine(0) == "Te faltan 60 min para 1 hora")
-        #expect(CalmMinutes.nextLine(1_000) == "Te faltan 7 h 20 min para un día entero")
-        // Después de 100 horas, cada 100 horas.
-        #expect(CalmMinutes.nextLine(6_030) == "Te faltan 99 h 30 min para 200 horas")
+    @Test("La duración se escribe en horas y minutos")
+    func duration() {
+        #expect(CalmMinutes.duration(45) == "45 min")
+        #expect(CalmMinutes.duration(252) == "4 h 12 min")
+        #expect(CalmMinutes.duration(300) == "5 h")
     }
 
     @Test("Se detecta el hito que se cruza, solo una vez")
@@ -34,8 +25,8 @@ struct CalmMinutesTests {
         #expect(CalmMinutes.crossed(from: 50, to: 65) == 60)
         #expect(CalmMinutes.crossed(from: 65, to: 80) == nil)
         #expect(CalmMinutes.crossed(from: 1_430, to: 1_450) == 1_440)
-        #expect(CalmMinutes.milestoneLine(1_440) == "Un día entero sin vigilar tu parada.")
-        #expect(CalmMinutes.milestoneLine(300) == "5 horas sin vigilar tu parada.")
+        #expect(CalmMinutes.milestoneLine(1_440) == "Un día entero de viaje tranquilo.")
+        #expect(CalmMinutes.milestoneLine(300) == "5 horas de viaje tranquilo.")
     }
 
     @Test("Cada llegada suma sus minutos y nunca resta")
@@ -54,8 +45,8 @@ struct CalmMinutesTests {
 
     @Test("La tarjeta para compartir no lleva la parada ni la ubicación")
     func shareTextIsPrivate() {
-        #expect(CalmMinutes.shareLine(300) == "5 horas sin vigilar mi parada")
-        #expect(CalmMinutes.shareLine(1_440) == "Un día entero sin vigilar mi parada")
+        #expect(CalmMinutes.shareLine(300) == "5 horas de viaje tranquilo")
+        #expect(CalmMinutes.shareLine(1_440) == "Un día entero de viaje tranquilo")
     }
 
 }

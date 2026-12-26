@@ -13,7 +13,7 @@ Leonardo Ariel San Martin Lopez es responsable de BusNap y de este aviso. Contac
 ## Qué datos usa la app
 
 - **Tu ubicación precisa.** Mientras usas el mapa y durante un viaje, también con la pantalla bloqueada. Al apagar la alarma, BusNap la sigue unos minutos más, por si te pasas de tu parada: como máximo, tu tiempo de aviso más 3 minutos. Después deja de usarla en segundo plano.
-- **Tus lugares y viajes.** Los destinos que guardas, cuándo empezaste tus últimos viajes a cada uno y tus respuestas sobre si el aviso llegó a tiempo. Mientras viajas, también tu destino y los camiones que elegiste, para seguir el viaje si la app se cierra.
+- **Tus lugares y viajes.** Los destinos que guardas, cuándo empezaste tus últimos viajes a cada uno y tus respuestas sobre si el aviso llegó a tiempo. Para "Tu semana", el día y la duración de tus viajes de las últimas dos semanas, sin el lugar. Mientras viajas, también tu destino y los camiones que elegiste, para seguir el viaje si la app se cierra.
 - **Tus búsquedas recientes.** Para mostrarlas sin internet.
 - **Tu configuración.** Tono, modo de alarma, tipo de mapa y minutos de viaje acumulados.
 

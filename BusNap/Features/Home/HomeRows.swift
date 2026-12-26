@@ -51,6 +51,30 @@ struct SuggestedTrip: View {
     }
 }
 
+/// El logo con su nombre, arriba de "¿A dónde vas?". No se toca: sin vidrio detrás.
+struct BrandToolbarItem: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) { mark }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { mark }
+        }
+    }
+
+    private var mark: some View {
+        HStack(spacing: Space.s) {
+            BusNapMark(size: 28)
+            Text("BusNap")
+                .font(.headline)
+                .fixedSize()
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("BusNap")
+    }
+}
+
 /// Título de una sección, como los de Salud o Mapas: se lee, no se adivina.
 struct ListHeader: View {
     let title: String

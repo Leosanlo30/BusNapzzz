@@ -37,6 +37,20 @@ enum DemoLaunch {
     @MainActor
     static func apply(to viewModel: MapDashboardViewModel) async {
         if mode == "home" { seedFavorites(viewModel); return }
+        if mode == "week" {
+            // Inicio con recientes reales y una semana de ejemplo, en memoria.
+            seedFavorites(viewModel)
+            let monday = Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+            let trips = [(0, 27), (0, 24), (1, 31), (2, 26), (2, 28), (4, 24)].map { day, minutes in
+                FinishedTrip(date: monday.addingTimeInterval(Double(day) * 86_400 + 43_200), minutes: minutes)
+            }
+            viewModel.demoWeek(trips, recents: [
+                Destination(name: "Walmart Paseo de Montejo", latitude: 20.985902, longitude: -89.616450, icon: "bus.fill"),
+                Destination(name: "Paseo 60", latitude: 20.984600, longitude: -89.619900, icon: "bus.fill"),
+            ] + viewModel.recentDestinations.filter { !["Walmart Paseo de Montejo", "Paseo 60"].contains($0.name) },
+                               visits: ["Walmart Paseo de Montejo": 6, "Paseo 60": 4])
+            return
+        }
         if mode == "habitual" {
             viewModel.settings.calmMinutes = 312
             // Casa con 3 viajes esta semana: aparece como viaje habitual (B5).
@@ -169,6 +183,7 @@ enum DemoLaunch {
             viewModel.demoTriggerArrival()
             try? await Task.sleep(for: .seconds(2.5))
             viewModel.completeArrival()
+            viewModel.demoTraveled(27)
         }
     }
 

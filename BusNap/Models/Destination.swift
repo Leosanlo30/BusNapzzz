@@ -29,4 +29,13 @@ struct Destination: Equatable, Hashable, Codable {
         CLLocation(latitude: latitude, longitude: longitude)
             .distance(from: CLLocation(latitude: other.latitude, longitude: other.longitude)) < 10
     }
+
+    /// Para recientes: "Walmart" de ida y "Walmart" de vuelta son dos paradas,
+    /// pero en la lista es el mismo lugar.
+    func looksSame(as other: Destination) -> Bool {
+        if isSamePlace(as: other) { return true }
+        guard let name, name == other.name else { return false }
+        return CLLocation(latitude: latitude, longitude: longitude)
+            .distance(from: CLLocation(latitude: other.latitude, longitude: other.longitude)) < 100
+    }
 }

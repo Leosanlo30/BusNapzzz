@@ -252,6 +252,34 @@ final class BusNapFlowUITests: XCTestCase {
         finish.tap()
     }
 
+    /// Inicio con "Vas seguido" y "Tu semana": la estrella guarda y se puede deshacer.
+    @MainActor
+    func testFrequentPlaceIsStarredAndWeekShows() {
+        app.launchArguments += ["-demo", "week"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+        XCTAssertTrue(app.staticTexts["¿A dónde vas?"].waitForExistence(timeout: 10))
+        attachScreenshot("Inicio, arriba")
+
+        let star = app.buttons["Guardar Paseo 60 en Mis lugares"]
+        for _ in 0..<4 where !star.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(star.isHittable, "Lo que repites se guarda con la estrella")
+        attachScreenshot("Vas seguido")
+        star.tap()
+        let undo = app.buttons["Deshacer"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 4))
+        attachScreenshot("Guardado con la estrella")
+        undo.tap()
+        XCTAssertTrue(star.waitForExistence(timeout: 4), "Deshacer lo regresa a Vas seguido")
+
+        let week = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "6 viajes tranquilos")).firstMatch
+        for _ in 0..<4 where !week.isHittable { app.swipeUp() }
+        XCTAssertTrue(week.isHittable, "Tu semana cierra Inicio")
+        attachScreenshot("Tu semana")
+        XCTAssertFalse(app.buttons["Compartir"].exists)
+    }
+
     /// Cambiar de ruta es un toque, y la estrella abre el favorito para editarlo.
     @MainActor
     func testSwitchRouteAndOpenFavorite() {

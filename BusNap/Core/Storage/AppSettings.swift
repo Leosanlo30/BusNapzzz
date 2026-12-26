@@ -106,7 +106,7 @@ final class AppSettings {
     var favoriteSetupDone: Bool { didSet { defaults.set(favoriteSetupDone, forKey: Keys.favoriteSetup) } }
     /// B21: ya se mostró (y se cerró) cómo poner el widget.
     var widgetTipDone: Bool { didSet { defaults.set(widgetTipDone, forKey: Keys.widgetTip) } }
-    /// B10: minutos de viaje sin vigilar la parada. Solo crece.
+    /// B10: minutos de viaje tranquilo. Solo crece.
     var calmMinutes: Int { didSet { defaults.set(calmMinutes, forKey: Keys.calmMinutes) } }
     /// B7: llegadas marcadas "Justo a tiempo".
     var onTimeArrivals: Int { didSet { defaults.set(onTimeArrivals, forKey: Keys.onTimeArrivals) } }

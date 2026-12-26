@@ -105,13 +105,20 @@ struct WakeHero: View {
     private var medal: some View {
         ZStack {
             Circle()
-                .fill(stage.medalGreen ? Color.safe : wake.sunIsCream ? Color.moonCream : Color.sunrise)
+                .fill(stage.logoIn ? Color.brand : stage.medalGreen ? Color.safe : wake.sunIsCream ? Color.moonCream : Color.sunrise)
             RingingBell(isStill: reduceMotion)
                 .scaleEffect(wake.bellIn ? (stage.bellGone && !reduceMotion ? 0.5 : 1) : 0.01)
                 .opacity(stage.bellGone || !wake.bellIn ? 0 : 1)
             CheckShape()
                 .trim(from: 0, to: stage.checkDrawn ? 1 : 0)
                 .stroke(Color.night, style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
+                .opacity(stage.logoIn ? 0 : 1)
+            // La palomita se vuelve el logo: quien te cuidó firma la llegada.
+            Image(.busNapFront)
+                .resizable()
+                .frame(width: Self.medalSize * 0.76, height: Self.medalSize * 0.76)
+                .scaleEffect(stage.logoIn || reduceMotion ? 1 : 0.8)
+                .opacity(stage.logoIn ? 1 : 0)
         }
         .frame(width: Self.medalSize, height: Self.medalSize)
         .keyframeAnimator(initialValue: 1.0, trigger: stage.popped) { content, scale in
@@ -200,13 +207,7 @@ struct WakeHero: View {
     /// Un dato real del viaje, no un elogio. Menos de un minuto no dice nada.
     static func traveledLine(minutes: Int) -> String? {
         guard minutes >= 1 else { return nil }
-        let hours = minutes / 60, rest = minutes % 60
-        let span = switch (hours, rest) {
-        case (0, _): "\(minutes) min"
-        case (_, 0): "\(hours) h"
-        default: "\(hours) h \(rest) min"
-        }
-        return "Viajaste \(span) sin vigilar tu parada."
+        return "Viajaste \(CalmMinutes.duration(minutes)) tranquilo."
     }
 
     // MARK: - Abajo: deslizar → hoja con "Listo"
@@ -307,6 +308,7 @@ struct WakeHero: View {
             .init(at: 0.22, .easeOut(duration: 0.25)) { stage.titleIn = true },
             .init(at: 0.30, .easeOut(duration: 0.25)) { stage.detailIn = true },
             .init(at: 0.32, .linear(duration: 0)) { stage.popped = true },
+            .init(at: 1.40, .easeInOut(duration: 0.3)) { stage.logoIn = true },
         ])
     }
 
@@ -348,6 +350,7 @@ private struct ArrivalStage {
     var bellGone = false
     var medalGreen = false
     var checkDrawn = false
+    var logoIn = false
     var popped = false
     var oldTitleGone = false
     var titleIn = false
@@ -355,7 +358,7 @@ private struct ArrivalStage {
     var streetRaised = false
     var sheetIn = false
 
-    static let finished = ArrivalStage(sliderGone: true, bellGone: true, medalGreen: true, checkDrawn: true,
+    static let finished = ArrivalStage(sliderGone: true, bellGone: true, medalGreen: true, checkDrawn: true, logoIn: true,
                                        oldTitleGone: true, titleIn: true, detailIn: true, streetRaised: true,
                                        sheetIn: true)
 }
@@ -511,16 +514,15 @@ private struct FeedbackBand: View {
             .sensoryFeedback(.selection, trigger: arrival.feedback)
             .animation(.busnapSnap, value: arrival.feedback)
 
-            // Lugar fijo para la respuesta: que aparezca no mueve nada.
-            Text(reply ?? " ")
+            // Primero, para qué sirve contestar; después, qué cambió. En el mismo lugar.
+            Text(reply ?? "Así ajusto tu próxima alarma.")
                 .font(.subheadline)
                 .foregroundStyle(Color.night.opacity(0.8))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .frame(minHeight: 40, alignment: .top)
-                .opacity(reply == nil ? 0 : 1)
+                .contentTransition(.opacity)
                 .animation(.easeOut(duration: 0.2), value: reply)
-                .accessibilityHidden(reply == nil)
         }
     }
 

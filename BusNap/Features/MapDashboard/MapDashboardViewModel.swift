@@ -711,6 +711,7 @@ final class MapDashboardViewModel {
     @ObservationIgnored private let preferencesStore: UserPreferencesStoring
     @ObservationIgnored private let arrivalFeedback: ArrivalFeedbackStoring
     @ObservationIgnored private let tripHistory: TripHistoryStoring
+    @ObservationIgnored private let tripLog: TripLogStoring
     @ObservationIgnored private let networkMonitor: NetworkMonitoring
     @ObservationIgnored private let locationManager: LocationManaging
     @ObservationIgnored private let tripEngine: TripEngine
@@ -745,6 +746,7 @@ final class MapDashboardViewModel {
         settings: AppSettings? = nil,
         arrivalFeedback: ArrivalFeedbackStoring? = nil,
         tripHistory: TripHistoryStoring? = nil,
+        tripLog: TripLogStoring? = nil,
         gpsLostTimeout: Duration = MapDashboardViewModel.gpsLostTimeout,
         overshootWindow: Duration = MapDashboardViewModel.overshootWindow,
         transitPlanner: TransitPlanning? = nil
@@ -752,6 +754,7 @@ final class MapDashboardViewModel {
         self.overshootWindow = overshootWindow
         self.arrivalFeedback = arrivalFeedback ?? UserDefaultsArrivalFeedbackStore()
         self.tripHistory = tripHistory ?? UserDefaultsTripHistory()
+        self.tripLog = tripLog ?? UserDefaultsTripLog()
         self.gpsLostTimeout = gpsLostTimeout
         self.routeEstimator = routeEstimator ?? MapKitRouteEstimator()
         self.preferencesStore = preferencesStore ?? UserDefaultsPreferencesStore()
@@ -770,7 +773,10 @@ final class MapDashboardViewModel {
 
         leadTime = self.preferencesStore.loadLeadTime()
         savedFavorites = self.preferencesStore.loadFavorites()
-        recentDestinations = self.preferencesStore.loadRecents()
+        recentDestinations = self.preferencesStore.loadRecents().reduce(into: []) { kept, recent in
+            if !kept.contains(where: { $0.looksSame(as: recent) }) { kept.append(recent) }
+        }
+        finishedTrips = self.tripLog.load()
 
         self.networkMonitor.setStatusHandler { [weak self] offline in
             Task { @MainActor [weak self] in self?.isOffline = offline }
@@ -1252,7 +1258,7 @@ final class MapDashboardViewModel {
     }
 
     func removeRecent(_ recent: Destination) {
-        recentDestinations.removeAll { $0.isSamePlace(as: recent) }
+        recentDestinations.removeAll { $0.looksSame(as: recent) }
         preferencesStore.saveRecents(recentDestinations)
     }
 
@@ -1262,11 +1268,94 @@ final class MapDashboardViewModel {
     }
 
     private func addRecent(_ destination: Destination) {
-        var recents = recentDestinations.filter { !$0.isSamePlace(as: destination) }
+        var recents = recentDestinations.filter { !$0.looksSame(as: destination) }
         recents.insert(destination, at: 0)
         recentDestinations = Array(recents.prefix(maxRecents))
         preferencesStore.saveRecents(recentDestinations)
     }
+
+    // MARK: - Recientes con contexto
+
+    /// La parada más cercana a cada reciente, para decir dónde queda.
+    private var recentStops: [String: BusStop] = [:]
+
+    /// Los que no están en "Mis lugares".
+    var recentPlaces: [RecentPlace] {
+        recentDestinations
+            .filter { recent in !savedFavorites.contains { $0.looksSame(as: recent) } }
+            .map { RecentPlace($0, stop: recentStops[PlaceFeedback.key(for: $0)], visits: visits(to: $0)) }
+    }
+
+    func loadRecentStops() async {
+        for recent in recentDestinations {
+            let key = PlaceFeedback.key(for: recent)
+            guard recentStops[key] == nil else { continue }
+            let stop = await stopDirectory.nearestStop(toLatitude: recent.latitude, longitude: recent.longitude,
+                                                       within: RecentPlace.searchRadius)
+            guard !Task.isCancelled else { return }
+            if let stop { recentStops[key] = stop }
+        }
+    }
+
+    private func visits(to destination: Destination) -> Int {
+        #if DEBUG
+        if let demo = demoVisits[destination.name ?? ""] { return demo }
+        #endif
+        return arrivalFeedback.record(for: destination).trips
+    }
+
+    var canAddFavorite: Bool { savedFavorites.count < Self.maxFavorites }
+
+    /// El reciente que se acaba de guardar con la estrella: mientras exista, se ofrece "Deshacer".
+    private(set) var starredRecent: Destination?
+
+    /// La estrella de "Vas seguido": un toque y ya es de "Mis lugares".
+    func starRecent(_ recent: Destination) {
+        guard canAddFavorite, !savedFavorites.contains(where: { $0.isSamePlace(as: recent) }) else { return }
+        var saved = recent
+        saved.icon = "star.fill"
+        savedFavorites.append(saved)
+        preferencesStore.saveFavorites(savedFavorites)
+        starredRecent = saved
+    }
+
+    func undoStarRecent() {
+        guard let starred = starredRecent else { return }
+        starredRecent = nil
+        removeFavorite(starred)
+    }
+
+    func dismissStarredRecent() { starredRecent = nil }
+
+    // MARK: - Tu semana
+
+    /// Los viajes que llegaron a su alarma, de esta semana y la pasada.
+    private(set) var finishedTrips: [FinishedTrip] = []
+
+    var week: TripWeek? { TripWeek(finishedTrips) }
+
+    private func logTrip(minutes: Int) {
+        finishedTrips.append(FinishedTrip(date: .now, minutes: minutes))
+        tripLog.save(finishedTrips)
+    }
+
+    /// El camión siguió de largo: ese viaje no se cuenta como tranquilo.
+    private func markLastTripMissed() {
+        guard let last = finishedTrips.indices.last else { return }
+        finishedTrips[last].missed = true
+        tripLog.save(finishedTrips)
+    }
+
+    #if DEBUG
+    @ObservationIgnored private var demoVisits: [String: Int] = [:]
+
+    /// Solo para `-demo week`: en memoria, sin tocar lo guardado.
+    func demoWeek(_ trips: [FinishedTrip], recents: [Destination], visits: [String: Int]) {
+        demoVisits = visits
+        recentDestinations = recents
+        finishedTrips = trips
+    }
+    #endif
 
     // MARK: - Trip Lifecycle
 
@@ -1365,6 +1454,13 @@ final class MapDashboardViewModel {
         tripEngine.triggerArrival()
     }
 
+    /// Solo para `-demo arrival`: como si el viaje hubiera durado eso.
+    func demoTraveled(_ minutes: Int) {
+        guard let current = arrival else { return }
+        arrival = Arrival(destination: current.destination, minutesTraveled: minutes,
+                          leadTimeMinutes: current.leadTimeMinutes, asksFeedback: current.asksFeedback)
+    }
+
     /// Solo para `-demo milestone`: la llegada cruza un hito.
     func demoMilestone(_ minutes: Int) {
         arrival?.milestone = minutes
@@ -1406,6 +1502,7 @@ final class MapDashboardViewModel {
         let minutes = max(0, Int(Date.now.timeIntervalSince(trip.startedAt) / 60))
         let calmBefore = settings.calmMinutes
         settings.calmMinutes += minutes
+        logTrip(minutes: minutes)
 
         // Primero la llegada y después el reinicio: `cancelTrip()` publica sus
         // cambios por separado y, en el orden inverso, la pantalla del amanecer
@@ -1456,6 +1553,7 @@ final class MapDashboardViewModel {
             stopOvershootWatch()
             arrival = nil
             missedStop = trip.destination
+            markLastTripMissed()
             tripEngine.ringMissedStop(trip)
         }
         return true
@@ -1506,6 +1604,9 @@ final class MapDashboardViewModel {
         if ringingTransfer != nil {
             continueAfterTransfer()
         } else {
+            if let trip = tripEngine.alarmedTrip {
+                logTrip(minutes: max(0, Int(Date.now.timeIntervalSince(trip.startedAt) / 60)))
+            }
             dismissFinished()
         }
     }
