@@ -7,6 +7,7 @@
 //  de la app y la prueba falla por tiempo de espera.
 //
 
+import CoreLocation
 import XCTest
 
 final class BusNapFlowUITests: XCTestCase {
@@ -185,7 +186,8 @@ final class BusNapFlowUITests: XCTestCase {
     /// el punto normal de tu ubicación, sin quedarse el vehículo.
     @MainActor
     func testSimulatedRideMarkerGoesAwayAfterTrip() {
-        app.launchArguments += ["-demo", "ride"]
+        // En camión siempre: el dibujo cambia con el modo que haya quedado guardado.
+        app.launchArguments += ["-demo", "ride", "-busnap.route.travelMode", "transit"]
         app.launch()
         tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
         tapSystemAlert(["Cambiar a Permitir siempre", "Change to Always Allow", "Permitir siempre", "Always Allow"], timeout: 4)
@@ -248,6 +250,31 @@ final class BusNapFlowUITests: XCTestCase {
         sleep(3)
         attachScreenshot("3 mapa vivo con la ruta en su color")
         finish.tap()
+    }
+
+    /// Cambiar de ruta es un toque, y la estrella abre el favorito para editarlo.
+    @MainActor
+    func testSwitchRouteAndOpenFavorite() {
+        // La prueba pone su ubicación: sin ella la hoja se queda, con razón, buscándote.
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 20.9674, longitude: -89.6237))
+        app.launchArguments += ["-demo", "prepare", "-busnap.route.travelMode", "transit"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"])
+
+        let routes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomar "))
+        XCTAssertTrue(routes.firstMatch.waitForExistence(timeout: 20), "Debe haber rutas para elegir")
+        XCTAssertGreaterThan(routes.count, 1)
+        XCTAssertTrue(routes.element(boundBy: 0).isSelected, "La primera, la más rápida, ya viene elegida")
+        sleep(3)
+        for index in [1, 0, routes.count - 1] {
+            routes.element(boundBy: index).tap()
+            XCTAssertTrue(routes.element(boundBy: index).isSelected)
+            sleep(1)
+        }
+        attachScreenshot("rutas de la más rápida a la más lenta")
+
+        app.buttons["Editar favorito"].tap()
+        XCTAssertTrue(app.navigationBars["Editar lugar"].waitForExistence(timeout: 5))
     }
 
     private func attachScreenshot(_ name: String) {

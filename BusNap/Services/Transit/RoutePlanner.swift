@@ -340,20 +340,41 @@ nonisolated enum RoutePlanner {
         var result = RouteSearch(nearby: near.sorted().map {
             RouteCoordinate(latitude: network.stops[$0].latitude, longitude: network.stops[$0].longitude)
         })
-        let direct = allOptions(from: origin, to: destination, in: network, limit: limit, timetable: timetable)
+        // Unas de más: la más rápida puede no estar entre las más cómodas.
+        let wide = date == nil ? limit : limit + spareOptions
+        let direct = allOptions(from: origin, to: destination, in: network, limit: wide, timetable: timetable)
         let directJourneys = direct.map { Journey(legs: [$0]) }
         func runs(_ journey: Journey) -> Bool {
             guard let date else { return true }
             return zip(journey.legs, journey.plan(leavingAt: date)).allSatisfy { $0.times == nil || $1.pass != nil }
         }
         if directJourneys.contains(where: runs) {
-            result.journeys = directJourneys
+            result.journeys = fastestFirst(directJourneys, limit: limit, at: date)
             return result
         }
-        let changing = transfers(from: origin, to: destination, in: network, limit: limit, timetable: timetable)
+        let changing = transfers(from: origin, to: destination, in: network, limit: wide, timetable: timetable)
         let running = changing.filter(runs)
-        result.journeys = !running.isEmpty ? running : directJourneys.isEmpty ? changing : directJourneys
+        result.journeys = fastestFirst(!running.isEmpty ? running : directJourneys.isEmpty ? changing : directJourneys,
+                                       limit: limit, at: date)
         return result
+    }
+
+    private static let spareOptions = 5
+
+    /// Las que menos cuestan, de la que llega primero a la que llega al último. La más
+    /// rápida siempre está. Sin horarios no se sabe: quedan como venían.
+    static func fastestFirst(_ journeys: [Journey], limit: Int, at date: Date?) -> [Journey] {
+        guard let date else { return Array(journeys.prefix(limit)) }
+        let arrivals = journeys.map { $0.arrival(leavingAt: date) ?? .distantFuture }
+        let order = journeys.indices.sorted {
+            (arrivals[$0], journeys[$0].walkMinutes, $0) < (arrivals[$1], journeys[$1].walkMinutes, $1)
+        }
+        var kept = Set(journeys.indices.prefix(limit))
+        if let fastest = order.first, !kept.contains(fastest) {
+            kept.remove(limit - 1)
+            kept.insert(fastest)
+        }
+        return order.filter(kept.contains).map { journeys[$0] }
     }
 
     private struct Ride { let cost: Double; let pattern: Int; let board: Int; let alight: Int; let walk: Double }

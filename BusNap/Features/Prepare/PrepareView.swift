@@ -39,8 +39,12 @@ struct PrepareView: View {
                     Button("Cancelar") { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(isSaved ? "Editar" : "Guardar") { isSaving = true }
-                        .accessibilityLabel(isSaved ? "Editar lugar" : "Guardar lugar")
+                    // Llena si ya es tu favorito: ahí mismo se cambian su nombre, ícono y color.
+                    Button { isSaving = true } label: {
+                        Image(systemName: isSaved ? "star.fill" : "star")
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .accessibilityLabel(isSaved ? "Editar favorito" : "Guardar en favoritos")
                 }
             }
             .navigationDestination(isPresented: $isSaving) {

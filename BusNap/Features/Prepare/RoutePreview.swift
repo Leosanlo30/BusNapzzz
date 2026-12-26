@@ -35,6 +35,20 @@ struct RoutePreview: View {
     @State private var hidesRoute = false
     @State private var camera = CameraMotion()
     @State private var size = CGSize.zero
+    /// La ruta que se va mientras entra la nueva, y cuánto lleva el cambio.
+    @State private var outgoing: Drawn?
+    @State private var blend = 1.0
+    private static let change = 0.35
+    /// La nueva entra antes de que se vaya la anterior: a medio camino nada se oscurece.
+    private var entering: Double { min(blend / 0.6, 1) }
+    private var leaving: Double { min((1 - blend) / 0.6, 1) }
+
+    /// Lo que cambia al elegir otra ruta u otro aviso.
+    private struct Drawn: Equatable {
+        let journey: Journey?
+        let bells: [RouteCoordinate]
+    }
+    private var drawn: Drawn { Drawn(journey: journey, bells: wakePoints) }
 
     /// Cuándo se movió el mapa por última vez, sin volver a dibujar la vista.
     private final class CameraMotion {
@@ -79,22 +93,18 @@ struct RoutePreview: View {
             if hidesRoute || status != nil {
                 // La capa de encima las está dibujando, o todavía no se sabe cuál es.
             } else if let journey {
-                ForEach(journey.legs) { leg in
-                    MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
-                        .stroke(Color(routeHex: leg.route.color),
-                                style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                // Con identidad propia: la que se va es la misma que estaba, no una copia que parpadea.
+                ForEach(shownRoutes(journey), id: \.id) { shown in
+                    route(shown, opacity: opacity(of: shown))
                 }
-                Annotation("", coordinate: journey.first.board.coordinate, anchor: .bottom) {
-                    BoardingBadge(route: journey.first.route).fixedGlyph()
-                }
-                .annotationTitles(.hidden)
             } else if routePath.count > 1 {
                 MapPolyline(coordinates: routePath.map(\.coordinate))
                     .stroke(Color.mapAccent(colorScheme),
                             style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
-            ForEach(wakePoints, id: \.self) { point in
-                Annotation("", coordinate: point.coordinate) { bell }.annotationTitles(.hidden)
+            ForEach(shownBells, id: \.self) { point in
+                Annotation("", coordinate: point.coordinate) { bell.opacity(opacity(of: point)) }
+                    .annotationTitles(.hidden)
             }
             if let destination {
                 Annotation("", coordinate: destination.coordinate) { flag }
@@ -102,10 +112,70 @@ struct RoutePreview: View {
             }
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-        .onChange(of: routePath, initial: true) { frame() }
+        .onChange(of: routePath, initial: true) { old, new in
+            // Entre una ruta y otra el mapa se desliza; la primera vez ya aparece en su sitio.
+            let slides = !reduceMotion && old != new && old.count > 1 && new.count > 1
+            withAnimation(slides ? .easeInOut(duration: Self.change + 0.1) : nil) { frame() }
+        }
+        .onChange(of: drawn) { old, new in
+            let fades = !reduceMotion && old.journey != nil && new.journey != nil && reveal == nil && !hidesRoute
+            outgoing = fades ? old : nil
+            blend = fades ? 0 : 1
+        }
+        .task(id: drawn) { await crossfade() }
         .onChange(of: destination) { frame() }
         // Los pasos llegan después y le quitan alto: la ruta se vuelve a ver entera.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0; frame() }
+    }
+
+    @MapContentBuilder
+    private func route(_ journey: Journey, opacity: Double) -> some MapContent {
+        ForEach(journey.legs) { leg in
+            MapPolyline(coordinates: leg.ridePath.map(\.coordinate))
+                .stroke(Color(routeHex: leg.route.color).opacity(opacity),
+                        style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+        }
+        Annotation("", coordinate: journey.first.board.coordinate, anchor: .bottom) {
+            BoardingBadge(route: journey.first.route).fixedGlyph().opacity(opacity)
+        }
+        .annotationTitles(.hidden)
+    }
+
+    private func shownRoutes(_ journey: Journey) -> [Journey] {
+        guard let old = outgoing?.journey, old.id != journey.id else { return [journey] }
+        return [old, journey]
+    }
+
+    private func opacity(of shown: Journey) -> Double {
+        guard let old = outgoing?.journey, let journey, old.id != journey.id else { return 1 }
+        return shown.id == old.id ? leaving : entering
+    }
+
+    private var shownBells: [RouteCoordinate] {
+        (outgoing?.bells ?? []).filter { !wakePoints.contains($0) } + wakePoints
+    }
+
+    /// La que está en las dos rutas se queda quieta.
+    private func opacity(of bell: RouteCoordinate) -> Double {
+        guard let outgoing else { return 1 }
+        if !wakePoints.contains(bell) { return leaving }
+        return outgoing.bells.contains(bell) ? 1 : entering
+    }
+
+    /// Las líneas del mapa no se animan solas: se les va cambiando la opacidad.
+    private func crossfade() async {
+        guard outgoing != nil else { return }
+        var elapsed = 0.0, last = ContinuousClock.now
+        while !Task.isCancelled, blend < 1 {
+            try? await Task.sleep(for: .milliseconds(16))
+            let now = ContinuousClock.now
+            // Si el teléfono se atora un instante, el fundido sigue donde iba en vez de saltar.
+            elapsed += min((now - last) / .seconds(1), 0.034)
+            last = now
+            let t = min(elapsed / Self.change, 1)
+            blend = t * t * (3 - 2 * t)
+        }
+        if !Task.isCancelled { outgoing = nil }
     }
 
     /// Paradas cercanas, otras rutas y la tuya, cuando el mapa ya está quieto. No

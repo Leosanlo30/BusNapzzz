@@ -332,6 +332,30 @@ struct TripStepTests {
     }
 }
 
+struct FastestFirstTests {
+    @Test("Las rutas van de la que llega primero a la que llega al último, y la más rápida nunca falta")
+    func order() throws {
+        let now = merida(2, 12)
+        func journey(_ id: String, arriving minutes: Double?) throws -> Journey {
+            let leg = try #require(RoutePlanner.journeys(from: TransitFixture.coordinate(0), to: TransitFixture.coordinate(4),
+                                                         in: TransitFixture.network).first).first
+            let times = minutes.map { arrival in
+                StopTimes(passes: [.init(board: now.addingTimeInterval(120), alight: now.addingTimeInterval(arrival * 60))],
+                          firstTomorrow: nil)
+            }
+            return Journey(legs: [RouteOption(id: id, route: leg.route, headsign: leg.headsign, board: leg.board,
+                                              alight: leg.alight, walkToBoard: 0, walkFromAlight: leg.walkFromAlight,
+                                              stopCount: leg.stopCount, ridePath: leg.ridePath, rideStops: leg.rideStops,
+                                              rideStopAlongs: leg.rideStopAlongs, rideAlongs: leg.rideAlongs, times: times)])
+        }
+        let all = try [journey("a", arriving: 40), journey("b", arriving: nil), journey("c", arriving: 30),
+                       journey("d", arriving: 20)]
+        #expect(RoutePlanner.fastestFirst(all, limit: 4, at: now).map(\.id) == ["d", "c", "a", "b"])
+        #expect(RoutePlanner.fastestFirst(all, limit: 2, at: now).map(\.id) == ["d", "a"])
+        #expect(RoutePlanner.fastestFirst(all, limit: 2, at: nil).map(\.id) == ["a", "b"])
+    }
+}
+
 struct RouteRevealTests {
     @Test("La ruta termina de dibujarse antes de que la capa se desvanezca")
     func timing() {

@@ -45,6 +45,8 @@ Reglas:
 - **El viaje se lee como un horario:** la hora a la izquierda, una línea del color de la ruta y lo que toca hacer. Si hay muchos pasos se deslizan solo ellos; el mapa, las rutas e "Iniciar viaje" no se mueven.
 - **Mientras se busca, el hueco ya tiene la forma de lo que viene** y los datos caen en su lugar, sin ruedita. El mapa dibuja solo rutas que de verdad se revisaron, y se dice qué falta: "Buscando tu ubicación…".
 - **En Preparar todo se elige con un toque:** cómo viajas, cuándo te aviso y cómo suena van a la vista, en bandas de botones. Nunca en menús. Es parte de lo que distingue a BusNap.
+- **Las rutas van de la más rápida a la más lenta**, con la hora programada, y la primera ya viene elegida. Al cambiar, una ruta se funde con la otra en 0.35 s.
+- **La estrella es tu favorito:** vacía lo guarda; llena abre su nombre, ícono y color.
 - **Lo elegido se ve por su contorno y su relleno**, sin palomita.
 - **El viaje va por tramos: camina, espera, duerme, baja.** Una sola cifra grande dice lo de ahora (minutos a pie, minutos según el horario, paradas, metros) y la barra se llena solo cuando avanzas. El mapa se acerca donde toca hacer algo y, dormido, se oscurece y se queda quieto. Nunca se dibuja un camión que no sabemos dónde viene.
 - **El mapa del viaje te sigue hasta que lo mueves.** Entonces aparece el botón para centrarlo, y se va al tocarlo.
