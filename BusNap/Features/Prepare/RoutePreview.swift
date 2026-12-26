@@ -21,6 +21,8 @@ struct RoutePreview: View {
     let alarmRadius: CLLocationDistance
     let vehicle: VehicleKind
     let usesOfflineMap: Bool
+    /// Lo que se está buscando, dicho sobre el mapa; `nil` cuando ya hay ruta.
+    var status: String?
     /// La ruta empieza a dibujarse: lo demás puede seguirle el paso.
     var onReveal: () -> Void = {}
 
@@ -43,6 +45,19 @@ struct RoutePreview: View {
         Group {
             if usesOfflineMap { offline } else { apple }
         }
+        .overlay(alignment: .topLeading) {
+            if let status {
+                Text(status)
+                    .font(.subheadline.weight(.semibold))
+                    .contentTransition(.opacity)
+                    .padding(.horizontal, Space.m)
+                    .padding(.vertical, 6)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                    .padding(Space.m)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: status)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Mapa de tu viaje")
     }
@@ -60,8 +75,8 @@ struct RoutePreview: View {
     private var map: some View {
         // Sin gestos, pero el logo y el enlace "Legal" de Apple siguen ahí.
         Map(position: $position, interactionModes: []) {
-            if hidesRoute {
-                // La capa de encima las está dibujando.
+            if hidesRoute || status != nil {
+                // La capa de encima las está dibujando, o todavía no se sabe cuál es.
             } else if let journey {
                 ForEach(journey.legs) { leg in
                     MapPolyline(coordinates: leg.ridePath.map(\.coordinate))

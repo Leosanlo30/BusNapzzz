@@ -52,6 +52,22 @@ struct JourneyTests {
         #expect(viewModel.routePath == viewModel.selectedJourney?.first.ridePath)
     }
 
+    @Test("Mientras busca dice qué hace: primero dónde estás, luego tu camión")
+    func searchStatus() async {
+        let env = TestEnvironment()
+        let viewModel = makeViewModel(env)
+        env.location.lastKnownCoordinate = nil
+        viewModel.updateDestination(destinationE)
+        #expect(viewModel.searchStatus == "Buscando tu ubicación…")
+
+        env.location.lastKnownCoordinate = nearA
+        await waitUntil { viewModel.selectedJourney != nil }
+        #expect(viewModel.searchStatus == nil, "Con camión no se espera el cálculo en coche")
+
+        viewModel.updateDestination(destinationE)
+        #expect(viewModel.searchStatus == "Buscando tu camión…")
+    }
+
     @Test("Tocar otra ruta la elige y cambia el trazo")
     func choosesAnother() async throws {
         let env = TestEnvironment()

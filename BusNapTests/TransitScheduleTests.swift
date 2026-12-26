@@ -166,6 +166,9 @@ struct TransitScheduleTests {
         #expect(steps.map(\.title) == ["Sal", "Toma la \(direct.first.route.name)", "Te despierto", "Bajas"])
         #expect(steps.allSatisfy { $0.time != nil })
         #expect(steps.map(\.isScheduled) == [false, true, false, false])
+        let leave = try #require(direct.departure(from: now))
+        #expect(steps[0].countdown == Int((leave.timeIntervalSince(now) / 60).rounded()))
+        #expect(steps.dropFirst().allSatisfy { $0.countdown == nil })
 
         let far = CLLocationCoordinate2D(latitude: 21.0125, longitude: TransitFixture.lon(5))
         let transfer = try #require(RoutePlanner.journeys(from: origin, to: far, in: network, at: now).first)
@@ -179,6 +182,7 @@ struct TransitScheduleTests {
         let plain = JourneyStep.steps(for: RoutePlanner.journeys(from: origin, to: destination, in: network)[0],
                                       leavingAt: now, alarm: nil, arrival: nil, verb: "Te despierto", lead: "")
         #expect(plain[0].title == "Camina" && plain.allSatisfy { $0.time == nil })
+        #expect(plain[0].countdown == nil)
     }
 
     @Test("La campana cae sobre la ruta, a los metros que faltan")
@@ -306,6 +310,8 @@ struct RouteRevealTests {
     func timing() {
         #expect(RouteReveal(at: 0).drawn == 0)
         #expect(RouteReveal(at: 0.35).others == 1)
+        #expect(RouteReveal(at: 0.35).checked < 1)
+        #expect(RouteReveal(at: 1).checked == 1)
         #expect(RouteReveal(at: RouteReveal.complete).others == 0)
         #expect(RouteReveal(at: RouteReveal.complete).stops == 0)
         #expect(RouteReveal(at: RouteReveal.complete).drawn == 1)

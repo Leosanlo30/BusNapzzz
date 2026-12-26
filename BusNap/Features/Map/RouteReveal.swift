@@ -17,25 +17,28 @@ import SwiftUI
 nonisolated struct RouteReveal: Equatable {
     let stops: Double
     let others: Double
+    /// Cuánto de las otras rutas ya se dibujó: una después de otra.
+    let checked: Double
     /// Cuánto de la ruta elegida ya se dibujó.
     let drawn: Double
     /// Al final toda la capa se desvanece: debajo ya está la línea del mapa.
     let opacity: Double
 
     /// La ruta ya está completa: el mapa puede poner la suya debajo.
-    static let complete = 0.9
-    static let duration = 1.2
+    static let complete = 1.7
+    static let duration = 2.0
 
-    /// Paradas (0–0.6 s), las otras rutas (0.1–0.9 s), la elegida (0.25–0.9 s) y el
-    /// fundido (0.95–1.2 s). Lo revisado se apaga mientras avanza la elegida: al
+    /// Paradas (0–0.6 s), las otras rutas (0.1–1 s), la elegida (0.8–1.7 s) y el
+    /// fundido (1.75–2 s). Lo revisado se apaga mientras avanza la elegida: al
     /// final solo queda una cosa que mirar.
     init(at time: Double) {
         func ramp(_ start: Double, _ end: Double) -> Double { min(max((time - start) / (end - start), 0), 1) }
         stops = ramp(0, 0.2) * (1 - ramp(0.4, 0.6))
-        others = ramp(0.1, 0.35) * (1 - ramp(0.6, Self.complete))
-        let t = ramp(0.25, Self.complete)
+        others = ramp(0, 0.1) * (1 - ramp(1.1, Self.complete))
+        checked = ramp(0.1, 1)
+        let t = ramp(0.8, Self.complete)
         drawn = t * t * (3 - 2 * t)
-        opacity = 1 - ramp(0.95, Self.duration)
+        opacity = 1 - ramp(1.75, Self.duration)
     }
 
     /// Qué parte de cada tramo va dibujada: el segundo empieza al terminar el primero.
@@ -96,8 +99,9 @@ struct RouteRevealLayer: View {
             ZStack {
                 Canvas { context, _ in
                     context.opacity = reveal.others
-                    for line in scene.others {
-                        context.stroke(line.path, with: .color(line.color.opacity(0.5)), style: Self.stroke(4))
+                    let checked = RouteReveal.fractions(of: scene.others.map { _ in 1 }, drawn: reveal.checked)
+                    for (line, fraction) in zip(scene.others, checked) where fraction > 0 {
+                        context.stroke(line.path.trimmedPath(from: 0, to: fraction), with: .color(line.color.opacity(0.5)), style: Self.stroke(4))
                     }
                     context.opacity = reveal.stops
                     for stop in scene.stops {

@@ -26,6 +26,8 @@ nonisolated struct JourneyStep: Equatable, Identifiable {
     var subtitle: String?
     /// La hora es la programada, no dónde viene el camión.
     var isScheduled = false
+    /// Minutos que faltan para salir; `nil` si no se sabe o falta mucho.
+    var countdown: Int?
 }
 
 extension JourneyStep {
@@ -34,8 +36,10 @@ extension JourneyStep {
                       verb: String, lead: String) -> [JourneyStep] {
         let plan = journey.plan(leavingAt: date), notes = journey.notes(leavingAt: date)
         let leave = journey.departure(from: date)
+        let wait = leave.map { Int(($0.timeIntervalSince(date) / 60).rounded()) }
         var steps = [JourneyStep(id: 0, kind: .walk, time: leave, title: leave == nil ? "Camina" : "Sal",
-                                 subtitle: "\(journey.first.walkMinutesToBoard) min a pie")]
+                                 subtitle: "\(journey.first.walkMinutesToBoard) min a pie",
+                                 countdown: wait.flatMap { $0 < 60 ? $0 : nil })]
         for (index, leg) in journey.legs.enumerated() {
             var place = leg.board.displayName
             if index > 0, leg.walkToBoard >= 40 { place += " · \(leg.walkMinutesToBoard) min a pie" }
@@ -55,11 +59,20 @@ extension JourneyStep {
                            subtitle: journey.last.alight.displayName))
         return steps
     }
+
+    /// La forma de lo que viene, mientras se busca: al llegar los datos nada cambia de lugar.
+    static let searching: [JourneyStep] = [
+        .init(id: 0, kind: .walk, title: "Camina", subtitle: "4 min a pie"),
+        .init(id: 1, kind: .ride(.bus), title: "Toma la R100", subtitle: "Parada de subida\nCada 15 min"),
+        .init(id: 2, kind: .alarm, title: "Te despierto", subtitle: "1 parada antes"),
+        .init(id: 3, kind: .arrive, title: "Bajas", subtitle: "Tu parada"),
+    ]
 }
 
 struct JourneyTimeline: View {
     let steps: [JourneyStep]
-    var isLoading = false
+    /// Cuántos pasos ya se saben; los demás son solo su hueco.
+    var filled = Int.max
     /// El último paso encendido; `nil` cuando ya están todos.
     var lit: Int?
 
@@ -73,9 +86,20 @@ struct JourneyTimeline: View {
         }
         .animation(.busnapSnap, value: steps)
         .animation(.busnapSpring, value: lit)
+        .animation(.easeOut(duration: 0.2), value: filled)
     }
 
     private func row(_ step: JourneyStep) -> some View {
+        let isKnown = step.id < filled
+        return row(step, isKnown: isKnown)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken(step))
+            .accessibilityAddTraits(.isStaticText)
+            // Un hueco no se lee: lo que se busca ya lo dice el mapa.
+            .accessibilityHidden(!isKnown)
+    }
+
+    private func row(_ step: JourneyStep, isKnown: Bool) -> some View {
         // Con letra muy grande la hora va arriba del título: al lado no cabe.
         let large = typeSize.isAccessibilitySize
         return HStack(spacing: Space.m) {
@@ -83,8 +107,9 @@ struct JourneyTimeline: View {
                 // Sin hora, el lugar se queda: todo sigue sobre la misma línea.
                 ZStack(alignment: .trailing) { Color.clear.frame(height: 0); time(step, alignment: .trailing) }
                     .frame(width: timeWidth)
+                    .opacity(isKnown ? 1 : 0)
             }
-            node(step)
+            node(step, isKnown: isKnown)
             VStack(alignment: .leading, spacing: 2) {
                 if large { time(step, alignment: .leading) }
                 Text(step.title).font(.body.weight(.semibold))
@@ -96,8 +121,9 @@ struct JourneyTimeline: View {
                         .contentTransition(.numericText())
                 }
             }
+            .redacted(reason: isKnown ? [] : .placeholder)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isLoading, step.id == 0 { ProgressView() }
+            if isKnown, let minutes = step.countdown { countdown(minutes) }
         }
         .padding(.vertical, 5)
         .frame(minHeight: 50)
@@ -109,12 +135,24 @@ struct JourneyTimeline: View {
             .frame(width: Self.node)
             .padding(.leading, large ? 0 : timeWidth + Space.m)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken(step))
-        .accessibilityAddTraits(.isStaticText)
     }
 
-    private func isLit(_ index: Int) -> Bool { lit.map { index <= $0 } ?? true }
+    private func isLit(_ index: Int) -> Bool { index < filled && lit.map { index <= $0 } ?? true }
+
+    /// En cuánto sales: el dato que se busca primero.
+    private func countdown(_ minutes: Int) -> some View {
+        VStack(spacing: -2) {
+            Text(minutes > 0 ? "\(minutes)" : "Ya")
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+            if minutes > 0 { Text("min").font(.caption2.weight(.semibold)) }
+        }
+        .padding(.horizontal, Space.m)
+        .padding(.vertical, Space.xs)
+        .frame(minWidth: 48)
+        .background(Color.card, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+    }
 
     // MARK: Hora
 
@@ -167,8 +205,8 @@ struct JourneyTimeline: View {
 
     // MARK: Ícono
 
-    private func node(_ step: JourneyStep) -> some View {
-        let look = look(step.kind)
+    private func node(_ step: JourneyStep, isKnown: Bool) -> some View {
+        let look = isKnown ? look(step.kind) : (symbol: look(step.kind).symbol, fill: Color.card, ink: Color.muted)
         return Image(systemName: look.symbol)
             .font(.footnote.weight(.bold))
             .foregroundStyle(look.ink)
@@ -191,7 +229,8 @@ struct JourneyTimeline: View {
     }
 
     private func spoken(_ step: JourneyStep) -> String {
-        let time = step.time.map { ", \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
+        var time = step.time.map { ", \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
+        if let minutes = step.countdown, minutes > 0 { time += ", en \(minutes) min" }
         return step.title + time + (step.subtitle.map { ", " + $0.replacing("\n", with: ", ") } ?? "")
     }
 }

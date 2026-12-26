@@ -346,6 +346,15 @@ final class MapDashboardViewModel {
     /// Ya se buscó ruta para este destino (aunque no haya ninguna).
     private(set) var hasSearchedJourneys = false
     private(set) var isSearchingJourneys = false
+    /// La búsqueda aún no empieza: falta saber dónde estás.
+    private(set) var isLocating = false
+
+    /// Lo que se está haciendo mientras no hay viaje que enseñar; `nil` si ya hay.
+    var searchStatus: String? {
+        if isSearchingJourneys { return isLocating ? "Buscando tu ubicación…" : "Buscando tu camión…" }
+        // Con camión ya elegido no se espera el cálculo en coche.
+        return isLoadingETA && (settings.travelMode != .transit || selectedJourney == nil) ? "Calculando ruta…" : nil
+    }
     /// Lo que se revisó para sugerir la ruta; al llegar, el mapa lo enseña.
     private(set) var routeSearch: RouteSearch?
     @ObservationIgnored private var journeysTask: Task<Void, Never>?
@@ -362,11 +371,13 @@ final class MapDashboardViewModel {
         guard settings.travelMode == .transit else { return }
         let planner = transitPlanner, duringTrip = isTripActive
         isSearchingJourneys = true
+        isLocating = locationManager.lastKnownCoordinate == nil
         journeysTask = Task { [weak self] in
             guard let origin = await self?.firstCoordinate() else {
                 if !Task.isCancelled { self?.isSearchingJourneys = false }
                 return
             }
+            if !Task.isCancelled { self?.isLocating = false }
             let search = await planner.search(from: origin, to: destination.coordinate)
             guard !Task.isCancelled, let self else { return }
             // El viaje empezó sin esperar la ruta: su alarma ya va por minutos.

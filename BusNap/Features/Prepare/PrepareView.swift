@@ -21,6 +21,8 @@ struct PrepareView: View {
     @State private var reveals = 0
     /// El paso que se está encendiendo; `nil` casi siempre.
     @State private var lit: Int?
+    /// Cuántos pasos ya se llenaron con los datos del viaje.
+    @State private var filled = Int.max
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -139,7 +141,8 @@ struct PrepareView: View {
                      wakePoints: viewModel.wakePoints,
                      alarmRadius: viewModel.alarmRadius,
                      vehicle: VehicleKind(viewModel.settings.travelMode),
-                     usesOfflineMap: usesOfflineMap) { reveals += 1 }
+                     usesOfflineMap: usesOfflineMap,
+                     status: viewModel.searchStatus) { reveals += 1 }
     }
 
     private var title: String {
@@ -164,7 +167,18 @@ struct PrepareView: View {
     /// Cada minuto: el próximo camión programado y la hora de llegada cambian.
     private var steps: some View {
         TimelineView(.everyMinute) { now in
-            JourneyTimeline(steps: steps(at: now.date), isLoading: isLoading, lit: lit)
+            JourneyTimeline(steps: steps(at: now.date), filled: isSearching ? 0 : filled, lit: lit)
+        }
+        // Los datos caen en su hueco, uno por uno.
+        .task(id: isSearching) {
+            if isSearching { filled = reduceMotion ? .max : 0; return }
+            guard filled != .max else { return }
+            for index in 1...5 {
+                filled = index
+                try? await Task.sleep(for: .milliseconds(110))
+                if Task.isCancelled { return }
+            }
+            filled = .max
         }
         // Al paso del camión que dibuja la ruta en el mapa.
         .task(id: reveals) {
@@ -179,7 +193,7 @@ struct PrepareView: View {
         }
     }
 
-    private var isLoading: Bool { viewModel.isLoadingETA || viewModel.isSearchingJourneys }
+    private var isSearching: Bool { viewModel.searchStatus != nil }
 
     private func steps(at date: Date) -> [JourneyStep] {
         if let journey {
@@ -187,15 +201,16 @@ struct PrepareView: View {
                                      arrival: viewModel.estimatedArrival, verb: viewModel.wakeVerb,
                                      lead: viewModel.alarmLeadShort)
         }
+        if viewModel.isSearchingJourneys { return JourneyStep.searching }
         // Sin ruta del Va y Ven el tiempo sale de la distancia: "unos" lo dice.
         let ride = viewModel.simulatedETA.map {
             "\(viewModel.isOnFoot ? "Caminas" : "Viajas") \(viewModel.isETAApproximate ? "unos " : "")\(minutes($0))"
         }
-        let waiting = viewModel.isSearchingJourneys ? "Buscando camión…" : isLoading ? "Calculando ruta…" : "Sin ruta todavía"
         return [
             .init(id: 0, kind: viewModel.isOnFoot ? .walk : .ride(VehicleKind(viewModel.settings.travelMode)),
-                  title: ride ?? waiting,
-                  subtitle: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) }),
+                  title: ride ?? "Sin ruta todavía",
+                  subtitle: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) }
+                      ?? (isSearching ? "10 km" : nil)),
             .init(id: 1, kind: .alarm, time: viewModel.estimatedAlarm, title: viewModel.wakeVerb,
                   subtitle: viewModel.alarmLeadShort),
             .init(id: 2, kind: .arrive, time: viewModel.estimatedArrival, title: "Llegas", subtitle: title),
@@ -210,7 +225,15 @@ struct PrepareView: View {
     /// Las rutas posibles, para cambiar con un toque; o por qué no hay ninguna.
     @ViewBuilder
     private var routeChoices: some View {
-        if viewModel.journeys.count > 1 {
+        if viewModel.isSearchingJourneys {
+            HStack(spacing: Space.s) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Capsule().strokeBorder(Color.muted.opacity(0.4)).frame(width: 72, height: 44)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityHidden(true)
+        } else if viewModel.journeys.count > 1 {
             HStack(spacing: Space.m) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Space.s) {
