@@ -46,26 +46,46 @@ Capturas: fichas de la App Store de cada app. Paletas de marca: [Mobbin Colors](
 En contra: Apple [prefiere los fondos del sistema](https://developer.apple.com/design/human-interface-guidelines/dark-mode) porque distinguen lo que está al frente. Si se usan propios, cada nivel debe ser más claro que el anterior.
 Y Google Maps enseña el riesgo: Elizabeth Laraki, que diseñó el Maps de 2007, sintió el cambio de 2023 [más frío y menos humano](https://tech.yahoo.com/apps/articles/ex-google-maps-designer-doesnt-203507588.html). Por eso el claro de BusNap es cálido.
 
-## 4. Reglas
+## 4. Lo que se probó y no gustó
 
-- Toda la app usa la misma luz: **de noche, el cenote; de día, la mañana de la llegada.**
-- Agua en tres tonos: vivo (lo que se toca y tu camino), medio (lo elegido) y profundo (fondos).
-- Un solo relleno fuerte por pantalla: el sol, y solo para la alarma.
-- El color oficial de la ruta va en su número, no en la línea ni en los pasos.
+- Fondos teñidos, tres paletas nuevas, y llevar el cenote y la crema a todos los fondos. La razón de la última: no todo tiene que ser del mismo color, solo algunas partes.
+
+Referencias que marcaron la dirección, medidas igual que las demás:
+
+| Pantalla | Blanco o gris | Color |
+|---|---|---|
+| Grab, elegir viaje | 88 % | 7 % verde: el botón, el borde de lo elegido y la ruta |
+| Bolt, elegir viaje (sin el mapa) | 89 % | 9 % verde: el botón y el borde de lo elegido |
+| Careem, inicio | 70 % | Encabezado y un anuncio en verde; lo demás, dibujos |
+| BusNap, Preparar, antes | 68 % oscuro, 83 % claro | Tres rellenos de agua pesaban más que el botón |
+| BusNap, Preparar, nueva | 88 % en los dos | 7 % sol, 2 % agua |
+
+## 5. Reglas
+
+- **Domina el blanco o el negro**, según el modo. Los grises son neutros, sin morado.
+- **Un solo bloque de color por pantalla.** En Inicio es la tarjeta de tu viaje.
+- **Un solo relleno fuerte:** el sol, y solo para la alarma.
+- **Lo elegido lleva borde de agua**, no relleno.
+- **El color pequeño informa.** Si se quita y no se pierde un dato, sobra:
+  - sol: a qué hora despiertas;
+  - agua: tu camino, los días que viajaste, la ventaja de la ruta;
+  - rojo: "Hoy ya no pasa", falta un permiso;
+  - color oficial: solo en el número de la ruta.
 - Un color nuevo se acerca 10° al agua y lleva la misma luz y fuerza que los demás.
-- Nada de gris del sistema junto a la noche.
+- La información nunca va solo en el color: siempre hay texto o ícono.
 
-## 5. Tonos en prueba (`-paleta 2`)
+## 6. Tonos en prueba (`-paleta 1`)
 
 | | Oscuro | Claro |
 |---|---|---|
-| Fondo | `#031B20` | `#FCF7EB` |
-| Tarjeta | `#0B292E` | `#FEFDF8` |
-| Banda y botones de apoyo | `#1A3A3D` | `#E6EFEC` |
-| Elegido / su texto | `#0A6B6E` / `#E6FBFA` | `#AEE4E0` / `#004749` |
-| Texto de apoyo | `#A4BDC0` | `#435C5F` |
+| Fondo | `#000000` | `#FFFFFF` |
+| Tarjeta | `#171A1A` | `#F3F6F6` |
+| Banda y botones de apoyo | `#232728` | `#EAEEEE` |
+| Borde de lo elegido | `#5FD4CF` | `#0A6B6E` |
+| Texto de apoyo | `#A8AFB0` | `#555E60` |
+| Tarjeta de tu viaje | `#145257` a `#0D3A40` | igual |
 | Tus lugares | coral `#BD684F`, ámbar `#AE7627`, verde `#479760`, turquesa `#079697`, azul `#398BC2`, ciruela `#AB68A1` | iguales |
 
-Agua, sol, coral de error e ícono no cambian. El contraste de texto más bajo es 5.4:1; el blanco sobre los íconos de tus lugares, 3.6:1 (el mínimo para íconos es 3:1).
+Agua, sol, rojo de error e ícono no cambian. El contraste de texto más bajo es 5.4:1; el blanco sobre los íconos de tus lugares, 3.6:1 (el mínimo para íconos es 3:1).
 
-`-paleta 1` conserva los fondos del sistema y armoniza lo demás. `-paleta 3` es la 2 con cielo arriba en Inicio; le falta subir el contraste del texto del buscador.
+Pendiente: el mapa grande conserva el azul marino de Apple de noche; con los edificios 3D, un velo encima lo mancha.

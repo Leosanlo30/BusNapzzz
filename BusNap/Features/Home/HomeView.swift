@@ -48,7 +48,7 @@ struct HomeView: View {
                 .listRowBackground(Color.surface)
             }
             .scrollContentBackground(.hidden)
-            .background { Sky() }
+            .background(Color.ground)
             .listStyle(.insetGrouped)
             .listSectionSpacing(Space.xl)
             .environment(\.editMode, $editMode)

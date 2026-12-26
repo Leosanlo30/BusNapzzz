@@ -20,7 +20,7 @@ struct TripWeekCard: View {
                     if let detail = week.detail {
                         Text(detail)
                             .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.8))
+                            .foregroundStyle(Look.isNew ? Color.muted : .white.opacity(0.8))
                     }
                 }
                 Spacer(minLength: 0)
@@ -31,14 +31,21 @@ struct TripWeekCard: View {
                 }
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Look.isNew ? Color.primary : .white)
         .padding(Space.l)
-        .background(LinearGradient(colors: [.nightMid, .night], startPoint: .top, endPoint: .bottom),
+        .background(LinearGradient(colors: Look.isNew ? [.surface] : [.nightMid, .night], startPoint: .top, endPoint: .bottom),
                     in: RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
-        .environment(\.colorScheme, .dark)
+        .modifier(DarkCard(isOn: !Look.isNew))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([week.headline, week.detail, week.spokenDays].compactMap(\.self).joined(separator: ". "))
     }
+}
+
+private struct DarkCard: ViewModifier {
+    let isOn: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View { content.environment(\.colorScheme, isOn ? .dark : scheme) }
 }
 
 /// Un día: luna llena con sus viajes, o apagada si no hubo.
@@ -48,19 +55,19 @@ private struct DayMoon: View {
     var body: some View {
         VStack(spacing: 6) {
             Circle()
-                .fill(day.trips > 0 ? Color.moonCream : Color.white.opacity(0.1))
+                .fill(day.trips > 0 ? Look.isNew ? Color.choice : .moonCream : Look.isNew ? Color.card : .white.opacity(0.1))
                 .frame(width: 32, height: 32)
                 .overlay {
                     if day.trips > 0 {
                         Text("\(day.trips)")
                             .font(.callout.weight(.bold))
                             .monospacedDigit()
-                            .foregroundStyle(Color.night)
+                            .foregroundStyle(Look.isNew ? Color.onChoice : .night)
                     }
                 }
             Text(day.letter)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(Look.isNew ? Color.muted : .white.opacity(0.8))
         }
         .fixedGlyph()
     }

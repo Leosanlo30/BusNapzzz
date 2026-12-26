@@ -266,9 +266,9 @@ struct PrepareView: View {
         TimelineView(.everyMinute) { now in
             if let advantage = viewModel.advantage(at: now.date) {
                 Text(advantage)
-                    .font(.subheadline)
+                    .font(Look.isNew ? .footnote.weight(.semibold) : .subheadline)
                     .fixedSize()
-                    .foregroundStyle(Color.muted)
+                    .foregroundStyle(Look.isNew ? Color.link : .muted)
             }
         }
     }
@@ -284,7 +284,7 @@ struct PrepareView: View {
             .padding(.horizontal, Space.m)
             .frame(minHeight: 44)
             .background {
-                Capsule().fill(isSelected ? Color.choice.opacity(0.18) : .clear)
+                Capsule().fill(isSelected ? (Look.isNew ? Color.ground : Color.choice.opacity(0.18)) : .clear)
                 Capsule().strokeBorder(isSelected ? Color.choice : Color.muted.opacity(0.4),
                                        lineWidth: isSelected ? 2 : 1)
             }

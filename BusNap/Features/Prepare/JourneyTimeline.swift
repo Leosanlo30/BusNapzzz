@@ -110,7 +110,7 @@ struct JourneyTimeline: View {
                 if large { time(step, alignment: .leading) }
                 Text(step.title).font(.body.weight(.semibold))
                 if let subtitle = step.subtitle {
-                    Text(subtitle)
+                    Text(noted(subtitle))
                         .font(.subheadline)
                         .monospacedDigit()
                         .foregroundStyle(Color.muted)
@@ -132,6 +132,15 @@ struct JourneyTimeline: View {
         }
     }
 
+    /// Que el camión ya no pase es lo que más importa del renglón: se ve antes de leerlo.
+    private func noted(_ subtitle: String) -> AttributedString {
+        var text = AttributedString(subtitle)
+        if Look.isNew, let range = text.range(of: "ya no pasa") {
+            text[text.range(of: "Hoy ya no pasa") ?? text.range(of: "A esa hora ya no pasa") ?? range].foregroundColor = .danger
+        }
+        return text
+    }
+
     private func isLit(_ index: Int) -> Bool { index < filled && lit.map { index <= $0 } ?? true }
 
     // MARK: Hora
@@ -143,6 +152,7 @@ struct JourneyTimeline: View {
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
                     .contentTransition(.numericText())
+                    .foregroundStyle(Look.isNew && step.kind == .alarm ? Color.wake : .primary)
                 if step.isScheduled {
                     Text("horario").font(.caption2).foregroundStyle(Color.muted)
                 }

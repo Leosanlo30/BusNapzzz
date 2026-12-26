@@ -182,7 +182,7 @@ extension Color {
     static func mapWalk(_ scheme: ColorScheme) -> Color { scheme == .dark ? .white : .night }
 }
 
-/// La noche del viaje sobre el mapa de Apple, debajo de la ruta: el azul marino pasa a cenote.
+/// Quita el azul marino del mapa oscuro de Apple, debajo de la ruta: lo que resalta es tu camino.
 /// Solo en mapas planos: los edificios 3D quedan fuera del color y se ven manchados.
 struct MapNight: MapContent {
     let scheme: ColorScheme
@@ -191,7 +191,7 @@ struct MapNight: MapContent {
         if Look.isNew, scheme == .dark {
             MapPolygon(coordinates: [.init(latitude: 24, longitude: -94), .init(latitude: 24, longitude: -85),
                                      .init(latitude: 17, longitude: -85), .init(latitude: 17, longitude: -94)])
-                .foregroundStyle(Color.nightMid.opacity(0.65))
+                .foregroundStyle(Color(uiColor: UIColor(hex: 0x171A1A)).opacity(0.6))
                 .mapOverlayLevel(level: .aboveRoads)
         }
     }

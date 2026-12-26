@@ -13,11 +13,17 @@ extension View {
         fontWeight(isSelected ? .semibold : .medium)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .foregroundStyle(isSelected ? Color.onSelected : Color.primary)
+            .foregroundStyle(isSelected ? Look.isNew ? Color.primary : Color.onChoice : Color.primary)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Color.selected)
+                    let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                    if Look.isNew {
+                        // El borde dice cuál es; el relleno fuerte queda para "Iniciar viaje".
+                        shape.fill(Color.ground).strokeBorder(Color.choice, lineWidth: 2)
+                    } else {
+                        shape.fill(Color.choice)
+                    }
                 }
             }
             .contentShape(Rectangle())
