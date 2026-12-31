@@ -7,9 +7,9 @@ struct Ringtone: Identifiable, Hashable {
 }
 
 let ringtones: [Ringtone] = [
-    Ringtone(name: "Clásica", filename: "alarm"),
-    Ringtone(name: "Pulso", filename: "alarm2"),
-    Ringtone(name: "Amanecer", filename: "alarm3"),
+    Ringtone(name: String(localized: "Clásica"), filename: "alarm"),
+    Ringtone(name: String(localized: "Pulso"), filename: "alarm2"),
+    Ringtone(name: String(localized: "Amanecer"), filename: "alarm3"),
 ]
 
 /// Ajustes responde una pregunta: ¿está todo listo para despertarme? Lo que
@@ -79,8 +79,8 @@ private struct ReadinessSection: View {
             .padding(.vertical, Space.s)
             .accessibilityElement(children: .combine)
 
-            permission("Ubicación", isOK: hasLocation, value: locationText)
-            permission("Notificaciones", isOK: hasNotifications, value: notificationText)
+            permission(String(localized: "Ubicación"), isOK: hasLocation, value: locationText)
+            permission(String(localized: "Notificaciones"), isOK: hasNotifications, value: notificationText)
 
             if !isReady, let url = URL(string: UIApplication.openSettingsURLString) {
                 Button("Abrir Ajustes del iPhone") { openURL(url) }
@@ -100,19 +100,19 @@ private struct ReadinessSection: View {
 
     private var locationText: String {
         switch viewModel.permissionState {
-        case .authorizedAlways: "Siempre"
-        case .authorizedWhenInUse: "Solo al usar la app"
-        case .denied: "Desactivada"
-        case .restricted: "Restringida"
-        case .notDetermined: "Se pide al iniciar"
+        case .authorizedAlways: String(localized: "Siempre")
+        case .authorizedWhenInUse: String(localized: "Solo al usar la app")
+        case .denied: String(localized: "Desactivada")
+        case .restricted: String(localized: "Restringida")
+        case .notDetermined: String(localized: "Se pide al iniciar")
         }
     }
 
     private var notificationText: String {
         switch viewModel.notificationPermission {
-        case .authorized: "Activadas"
-        case .denied: "Desactivadas"
-        case .notDetermined: "Se pide al iniciar"
+        case .authorized: String(localized: "Activadas")
+        case .denied: String(localized: "Desactivadas")
+        case .notDetermined: String(localized: "Se pide al iniciar")
         }
     }
 }
@@ -168,7 +168,8 @@ private struct AlarmSettingsSection: View {
         } header: {
             Text("Alarma")
         } footer: {
-            Text((isSilent ? "" : "Suena aun en silencio. Sube el volumen.\n") + "Sin ruta de camión, siempre en minutos.")
+            Text((isSilent ? "" : String(localized: "Suena aun en silencio. Sube el volumen.") + "\n")
+                 + String(localized: "Sin ruta de camión, siempre en minutos."))
         }
         .animation(.busnapSnap, value: isSilent)
     }
@@ -223,7 +224,7 @@ private struct HelpView: View {
                 Section {
                     Button("Ver cómo funciona") { showsGuide = true }
                         .fullScreenCover(isPresented: $showsGuide) {
-                            StartGuideView(settings: settings, button: "Listo") { showsGuide = false }
+                            StartGuideView(settings: settings, button: String(localized: "Listo")) { showsGuide = false }
                         }
                 }
                 Section {

@@ -3,7 +3,7 @@
 //  BusNap
 //
 //  Aviso de privacidad y términos, dentro de la app y sin internet. El texto vive
-//  en `Resources/Legal/*.md`; `Data/build_legal.py` hace con él la página web.
+//  en `Resources/Legal/*.md` (en inglés, `*.en.md`); `Data/build_legal.py` hace con él la página web.
 //
 
 import SwiftUI
@@ -50,8 +50,10 @@ struct LegalDocument: Identifiable, Equatable {
         self.sections = sections.filter { !$0.blocks.isEmpty }
     }
 
-    static func load(_ kind: Kind) -> LegalDocument? {
-        Bundle.main.url(forResource: kind.rawValue, withExtension: "md")
+    /// En el idioma de la app. El que vale es el español; el inglés lo dice al inicio.
+    static func load(_ kind: Kind, language: String? = Bundle.main.preferredLocalizations.first) -> LegalDocument? {
+        let file = language == "en" ? "\(kind.rawValue).en" : kind.rawValue
+        return Bundle.main.url(forResource: file, withExtension: "md")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
             .map { LegalDocument(kind: kind, markdown: $0) }
     }

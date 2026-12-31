@@ -17,6 +17,9 @@ final class GuideVideoRecorder: XCTestCase {
         print("GUIA \(name) \(Date.now.timeIntervalSince1970) \(frame.minX + frame.width * x) \(frame.midY)")
     }
 
+    /// El video se graba una vez por idioma: `BUSNAP_IDIOMA` dice cuál.
+    private let inEnglish = ProcessInfo.processInfo.environment["BUSNAP_IDIOMA"] == "en"
+
     @MainActor
     func testRecord() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["BUSNAP_GRABAR"] == "1", "Solo al grabar el video")
@@ -46,10 +49,10 @@ final class GuideVideoRecorder: XCTestCase {
         mark("elegir", result, x: 0.35)
         result.tap()
 
-        let start = app.buttons["Iniciar viaje"]
+        let start = app.buttons[inEnglish ? "Start trip" : "Iniciar viaje"]
         XCTAssertTrue(start.waitForExistence(timeout: 8))
         sleep(2)
-        let one = app.buttons["1 parada antes de bajarte"]
+        let one = app.buttons[inEnglish ? "1 stop before you get off" : "1 parada antes de bajarte"]
         XCTAssertTrue(one.waitForExistence(timeout: 8))
         mark("avisar", one)
         one.tap()
@@ -57,9 +60,9 @@ final class GuideVideoRecorder: XCTestCase {
         mark("iniciar", start)
         start.tap()
 
-        XCTAssertTrue(app.staticTexts["Ya puedes dormir"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts[inEnglish ? "You can sleep now" : "Ya puedes dormir"].waitForExistence(timeout: 30))
         mark("dormir")
-        let slider = app.buttons["Detener alarma: ya desperté"]
+        let slider = app.buttons[inEnglish ? "Stop alarm: I'm awake" : "Detener alarma: ya desperté"]
         XCTAssertTrue(slider.waitForExistence(timeout: 240))
         mark("suena", slider)
         sleep(3)
@@ -68,7 +71,8 @@ final class GuideVideoRecorder: XCTestCase {
             .press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)),
                    withVelocity: 420, thenHoldForDuration: 0.1)
         mark("despierto")
-        sleep(5)
+        // Frena el camión, sube la hoja y se imprime el boleto.
+        sleep(7)
         mark("fin")
     }
 }

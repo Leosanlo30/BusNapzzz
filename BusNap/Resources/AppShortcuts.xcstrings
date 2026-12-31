@@ -1,0 +1,30 @@
+{
+  "sourceLanguage" : "es",
+  "strings" : {
+    "Despiértame en ${favorite} con ${applicationName}" : {
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Wake me at ${favorite} with ${applicationName}",
+              "Alert me at ${favorite} with ${applicationName}",
+              "Start my trip to ${favorite} in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Despiértame en ${favorite} con ${applicationName}",
+              "Avísame en ${favorite} con ${applicationName}",
+              "Inicia mi viaje a ${favorite} en ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

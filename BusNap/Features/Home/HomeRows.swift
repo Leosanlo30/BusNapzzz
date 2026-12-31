@@ -20,7 +20,7 @@ struct SuggestedTrip: View {
             Button(action: open) {
                 HStack(alignment: .center, spacing: Space.m) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(asksNow ? "¿Vas a \(name)?" : name)
+                        Text(asksNow ? String(localized: "¿Vas a \(name)?") : name)
                             .font(.title.weight(.bold))
                             .lineLimit(2)
                         Text(plan)
@@ -40,7 +40,7 @@ struct SuggestedTrip: View {
             .buttonStyle(.hapticWide)
             .accessibilityHint("Ver la ruta y cambiar el aviso")
 
-            PrimaryButton(title: "Iniciar viaje", icon: "bell.fill", action: start)
+            PrimaryButton(title: String(localized: "Iniciar viaje"), icon: "bell.fill", action: start)
                 .accessibilityLabel("Iniciar viaje a \(name)")
         }
         .foregroundStyle(.white)

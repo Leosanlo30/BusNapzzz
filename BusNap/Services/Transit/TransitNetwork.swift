@@ -23,8 +23,8 @@ nonisolated struct TransitNetwork: Sendable {
 
         /// "la R50", "la Ruta 12"; un nombre que tú pusiste va solo: "Centro".
         var called: String {
-            if name == LearnedRoute.unnamed { return "tu camión" }
-            return name.hasPrefix("R") ? "la \(name)" : name
+            if name == LearnedRoute.unnamed { return String(localized: "tu camión") }
+            return name.hasPrefix("R") ? String(localized: "la \(name)") : name
         }
     }
 

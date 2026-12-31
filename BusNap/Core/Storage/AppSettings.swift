@@ -28,11 +28,11 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .standard: "Explorar"
-        case .transit: "Transporte"
-        case .hybrid: "Híbrido"
-        case .satellite: "Satélite"
-        case .cartoon: "Caricatura"
+        case .standard: String(localized: "Explorar")
+        case .transit: String(localized: "Transporte")
+        case .hybrid: String(localized: "Híbrido")
+        case .satellite: String(localized: "Satélite")
+        case .cartoon: String(localized: "Caricatura")
         }
     }
 
@@ -57,9 +57,9 @@ enum DistanceUnit: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .automatic: "Automático"
-        case .kilometers: "Kilómetros"
-        case .miles: "Millas"
+        case .automatic: String(localized: "Automático")
+        case .kilometers: String(localized: "Kilómetros")
+        case .miles: String(localized: "Millas")
         }
     }
 }
@@ -69,7 +69,7 @@ enum WakeUnit: String, CaseIterable, Identifiable {
     case stops, minutes
 
     var id: String { rawValue }
-    var label: String { self == .stops ? "Paradas" : "Minutos" }
+    var label: String { self == .stops ? String(localized: "Paradas") : String(localized: "Minutos") }
 }
 
 // MARK: - AppSettings

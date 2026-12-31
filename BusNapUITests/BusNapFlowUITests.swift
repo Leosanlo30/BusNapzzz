@@ -355,6 +355,25 @@ final class BusNapFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Compartir"].exists)
     }
 
+    /// "Tu semana" abre tus boletos.
+    @MainActor
+    func testTicketsFromWeek() {
+        app.launchArguments += ["-demo", "week"]
+        app.launch()
+        let week = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "6 viajes tranquilos")).firstMatch
+        XCTAssertTrue(app.staticTexts["¿A dónde vas?"].waitForExistence(timeout: 10))
+        // Está al final de Inicio: no existe hasta que se acerca a la pantalla.
+        for _ in 0..<4 where !week.isHittable { app.swipeUp() }
+        tapWhenStill(week)
+        XCTAssertTrue(app.navigationBars["Tus boletos"].waitForExistence(timeout: 4))
+        let ticket = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Ruta R", "de viaje tranquilo")).firstMatch
+        XCTAssertTrue(ticket.waitForExistence(timeout: 4), "Cada boleto dice su ruta y cuánto viajaste")
+        attachScreenshot("Tus boletos")
+        app.buttons["Listo"].tap()
+        XCTAssertTrue(app.navigationBars["Tus boletos"].waitForNonExistence(timeout: 4))
+    }
+
     /// Cambiar de ruta es un toque, y la estrella abre el favorito para editarlo.
     @MainActor
     func testSwitchRouteAndOpenFavorite() {
@@ -444,6 +463,22 @@ final class BusNapFlowUITests: XCTestCase {
 
         app.buttons["Reducir mapa"].tap()
         XCTAssertTrue(step.waitForExistence(timeout: 4), "Los pasos regresan")
+    }
+
+    /// Cuándo avisa y cómo suena se eligen con un toque, y se ve cuál quedó.
+    @MainActor
+    func testOptionsAreOneTap() {
+        app.launchArguments += ["-demo", "prepare", "-busnap.route.travelMode", "walking"]
+        app.launch()
+        tapSystemAlert(["Permitir al usar la app", "Allow While Using App"], timeout: 2)
+        let three = app.buttons["3 minutos antes"], five = app.buttons["5 minutos antes"]
+        let silent = app.buttons["Alarma silenciosa"], normal = app.buttons["Alarma normal"]
+        assertResponsive(three, "El aviso en minutos")
+        for (tapped, other) in [(three, five), (five, three), (silent, normal), (normal, silent)] {
+            tapped.tap()
+            XCTAssertTrue(tapped.isSelected, "Queda elegida: \(tapped.label)")
+            XCTAssertFalse(other.isSelected, "Solo una a la vez: \(other.label)")
+        }
     }
 
     /// Cancelar la hoja del viaje quita el destino, sin iniciar nada.

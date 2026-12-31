@@ -29,7 +29,7 @@ struct LearnedRoutesSection: View {
                     }
                 }
             } header: {
-                ListHeader("Tus rutas")
+                ListHeader(String(localized: "Tus rutas"))
             } footer: {
                 Text("Solo están en tu iPhone.")
             }
@@ -40,8 +40,8 @@ struct LearnedRoutesSection: View {
 extension LearnedRoute {
     /// Cómo va: lo que falta por aprender o cómo te avisa.
     var status: String {
-        if isLearning { return "Lleva \(rides.count) de \(Self.ridesToLearnStops) viajes" }
-        return usesStops ? "Te avisa por paradas" : "Te avisa por minutos"
+        if isLearning { return String(localized: "Lleva \(rides.count) de \(Self.ridesToLearnStops) viajes") }
+        return usesStops ? String(localized: "Te avisa por paradas") : String(localized: "Te avisa por minutos")
     }
 }
 
@@ -67,7 +67,7 @@ struct LearnedRouteView: View {
                     }
                     Section { LearnedRouteFields(name: $name, color: $color).padding(.vertical, Space.s) }
                     Section {
-                        LabeledContent("Tarda", value: "unos \(route.minutes) min")
+                        LabeledContent("Tarda", value: String(localized: "unos \(route.minutes) min"))
                         if route.isLearning {
                             LearningProgress(route: route)
                         } else if !route.stopAlongs.isEmpty {

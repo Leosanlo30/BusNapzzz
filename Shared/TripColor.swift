@@ -13,12 +13,12 @@ nonisolated enum TripColor: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .coral: "Coral"
-        case .ambar: "Ámbar"
-        case .verde: "Verde"
-        case .turquesa: "Turquesa"
-        case .azul: "Azul"
-        case .ciruela: "Ciruela"
+        case .coral: String(localized: "Coral")
+        case .ambar: String(localized: "Ámbar")
+        case .verde: String(localized: "Verde")
+        case .turquesa: String(localized: "Turquesa")
+        case .azul: String(localized: "Azul")
+        case .ciruela: String(localized: "Ciruela")
         }
     }
 

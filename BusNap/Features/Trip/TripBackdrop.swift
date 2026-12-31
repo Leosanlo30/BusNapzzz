@@ -16,6 +16,8 @@ struct TripBackdrop: View {
     let routePath: [RouteCoordinate]
     /// Por dónde caminas: punteado, por las calles.
     var walks: [[RouteCoordinate]] = []
+    /// Todo el viaje es caminando: el camino entero va punteado.
+    var isOnFoot = false
     let userCoordinate: CLLocationCoordinate2D?
     let style: MapStyleOption
     /// Lo que BusNap lleva aprendido de tu ruta en este viaje.
@@ -199,7 +201,7 @@ struct TripBackdrop: View {
             return
         }
         let image = Self.draw(path: path, walks: walks, end: end, on: isCartoon ? Self.vivid(snapshot.image) : snapshot.image,
-                              point: snapshot.point(for:), isCartoon: isCartoon, focus: focus)
+                              point: snapshot.point(for:), isCartoon: isCartoon, isOnFoot: isOnFoot, focus: focus)
         withAnimation(.easeOut(duration: 0.5)) { rendered = Rendered(image: image, point: snapshot.point(for:), pitch: 40, focus: focus) }
     }
 
@@ -215,7 +217,7 @@ struct TripBackdrop: View {
             heading: camera.heading * .pi / 180, size: size)
         let palette: OfflineMapPalette = isCartoon ? .light : .dark
         guard let map = await Self.offlineImage(projection, palette: palette), !Task.isCancelled else { return }
-        let image = Self.draw(path: path, walks: walks, end: end, on: map, point: projection.point(for:), isCartoon: isCartoon, focus: focus)
+        let image = Self.draw(path: path, walks: walks, end: end, on: map, point: projection.point(for:), isCartoon: isCartoon, isOnFoot: isOnFoot, focus: focus)
         withAnimation(.easeOut(duration: 0.5)) { rendered = Rendered(image: image, point: projection.point(for:), pitch: 0, focus: focus) }
     }
 
@@ -271,14 +273,16 @@ struct TripBackdrop: View {
     }
 
     private static func draw(path: [CLLocationCoordinate2D], walks: [[CLLocationCoordinate2D]], end: CLLocationCoordinate2D,
-                             on map: UIImage, point: (CLLocationCoordinate2D) -> CGPoint, isCartoon: Bool, focus: TripFocus) -> UIImage {
+                             on map: UIImage, point: (CLLocationCoordinate2D) -> CGPoint, isCartoon: Bool, isOnFoot: Bool, focus: TripFocus) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = map.scale
         format.opaque = true
         return UIGraphicsImageRenderer(size: map.size, format: format).image { _ in
             map.draw(at: .zero)
 
-            if path.count > 1 {
+            if isOnFoot {
+                drawWalk(path.map(point), isCartoon: isCartoon)
+            } else if path.count > 1 {
                 let line = UIBezierPath()
                 line.move(to: point(path[0]))
                 path.dropFirst().forEach { line.addLine(to: point($0)) }

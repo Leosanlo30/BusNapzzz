@@ -102,9 +102,9 @@ struct ErrorBanner: View {
     var body: some View {
         NoticeBanner(kind: style == .error ? .critical : .warning,
                      icon: style == .error ? "exclamationmark.triangle.fill" : "bell.slash.fill",
-                     title: style == .error ? "No se pudo continuar" : "Revisa los permisos",
+                     title: style == .error ? String(localized: "No se pudo continuar") : String(localized: "Revisa los permisos"),
                      message: message,
-                     actionTitle: needsSettings ? "Abrir Ajustes" : nil,
+                     actionTitle: needsSettings ? String(localized: "Abrir Ajustes") : nil,
                      action: settingsAction,
                      surface: surface)
     }

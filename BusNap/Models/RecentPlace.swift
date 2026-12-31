@@ -18,7 +18,7 @@ struct RecentPlace: Identifiable, Equatable {
     var id: String { PlaceFeedback.key(for: destination) }
     /// Con tres viajes ya es de los tuyos.
     var isFrequent: Bool { visits >= 3 }
-    var visitsLine: String { "Fuiste \(visits) veces" }
+    var visitsLine: String { String(localized: "Fuiste \(visits) veces") }
 
     /// Hasta dónde se busca una parada para decir "cerca de".
     static let searchRadius: CLLocationDistance = 1_500
@@ -28,9 +28,9 @@ struct RecentPlace: Identifiable, Equatable {
     init(_ destination: Destination, stop: BusStop?, visits: Int) {
         self.destination = destination
         self.visits = visits
-        let name = destination.name ?? "Destino"
+        let name = destination.name ?? String(localized: "Destino")
         // Un código postal solo, "97302", no le dice nada a nadie.
-        title = name.wholeMatch(of: /\d{5}/) == nil ? name : "Código postal \(name)"
+        title = name.wholeMatch(of: /\d{5}/) == nil ? name : String(localized: "Código postal \(name)")
 
         guard let stop else {
             subtitle = ""
@@ -44,8 +44,8 @@ struct RecentPlace: Identifiable, Equatable {
             subtitle = Self.routesLine(stop.routeNames)
         } else {
             icon = "mappin"
-            subtitle = meters <= Self.near ? "Cerca de \(stop.displayName)"
-                : "A \(Self.distance(meters)) de \(stop.displayName)"
+            subtitle = meters <= Self.near ? String(localized: "Cerca de \(stop.displayName)")
+                : String(localized: "A \(Self.distance(meters)) de \(stop.displayName)")
         }
     }
 
@@ -54,16 +54,16 @@ struct RecentPlace: Identifiable, Equatable {
         let known = all.filter { $0.filter(\.isNumber).count <= 3 }
         let routes = known.isEmpty ? all : known
         return switch routes.count {
-        case 0: "Parada"
-        case 1: "Pasa la \(routes[0])"
-        case 2, 3: "Pasan \(routes.formatted(.list(type: .and).locale(Locale(identifier: "es_MX"))))"
-        default: "Pasan \(routes.prefix(3).joined(separator: ", ")) y más"
+        case 0: String(localized: "Parada")
+        case 1: String(localized: "Pasa la \(routes[0])")
+        case 2, 3: String(localized: "Pasan \(routes.formatted(.list(type: .and)))")
+        default: String(localized: "Pasan \(routes.prefix(3).joined(separator: ", ")) y más")
         }
     }
 
     private static func distance(_ meters: CLLocationDistance) -> String {
         let rounded = Int((meters / 100).rounded()) * 100
         if rounded < 1_000 { return "\(rounded) m" }
-        return "\((meters / 1_000).formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "es_MX")))) km"
+        return "\((meters / 1_000).formatted(.number.precision(.fractionLength(0...1)))) km"
     }
 }

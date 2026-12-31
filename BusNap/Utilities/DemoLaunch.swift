@@ -27,6 +27,7 @@
 //  `-demo learntrip` lo inicia; `-demo learned`, "Ya me sé tu ruta"; `-demo learnedstops`,
 //  "Encontré N paradas"; `-demo learnedroutes`, "Tus rutas"; `-demo learnedprepare`, el segundo viaje.
 //  Los datos aprendidos son de ejemplo y solo están en memoria.
+//  `-demo tickets` abre "Tus boletos" con la semana de ejemplo de `-demo week`.
 //  `-demo edit` muestra "Mis lugares" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
 
@@ -40,27 +41,46 @@ enum DemoLaunch {
         UserDefaults.standard.string(forKey: "demo")
     }
 
+    /// El cielo del boleto depende de la hora: en los ejemplos se elige, para que
+    /// las capturas y el video de la guía salgan siempre iguales.
+    private static func today(at hour: Double) -> Date {
+        Calendar.current.startOfDay(for: .now).addingTimeInterval(hour * 3_600)
+    }
+
     @MainActor
     static func apply(to viewModel: MapDashboardViewModel) async {
         if mode == "home" { seedFavorites(viewModel); return }
-        if mode == "week" {
+        if mode == "week" || mode == "tickets" {
             // Inicio con recientes reales y una semana de ejemplo, en memoria.
             seedFavorites(viewModel)
             let monday = Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
-            let trips = [(0, 27), (0, 24), (1, 31), (2, 26), (2, 28), (4, 24)].map { day, minutes in
-                FinishedTrip(date: monday.addingTimeInterval(Double(day) * 86_400 + 43_200), minutes: minutes)
+            // Rutas y colores reales (GTFS de la ATY).
+            let r64 = RouteTag(name: "R64", color: "B45C18", textColor: "000000")
+            let r702 = RouteTag(name: "R702", color: "55278F", textColor: "FFFFFF")
+            // Ninguno en un día que todavía no llega.
+            let today = Int(Date.now.timeIntervalSince(monday) / 86_400)
+            // Día, hora, minutos y rutas: a horas distintas, para ver cada cielo.
+            let week: [(day: Int, hour: Double, minutes: Int, routes: [RouteTag]?)] = [
+                (0, 7.2, 27, [r64]), (0, 18.1, 24, [r702]), (1, 6.8, 31, [r64, r702]),
+                (2, 7.1, 26, [r64]), (2, 13, 28, nil), (4, 21, 24, [r702])
+            ]
+            let trips = week.map { trip in
+                let day = monday.addingTimeInterval(Double(min(trip.day, today)) * 86_400)
+                return FinishedTrip(date: day.addingTimeInterval(trip.hour * 3_600), minutes: trip.minutes, routes: trip.routes)
             }
             viewModel.demoWeek(trips, recents: [
                 Destination(name: "Walmart Paseo de Montejo", latitude: 20.985654, longitude: -89.616556, icon: "bus.fill"),
                 Destination(name: "Paseo 60", latitude: 20.98399, longitude: -89.6201, icon: "bus.fill"),
-            ] + viewModel.recentDestinations.filter { !["Walmart Paseo de Montejo", "Paseo 60"].contains($0.name) },
+                // Uno que no repites: así siempre se ve "Otros recientes".
+                Destination(name: "Parque de Santa Ana", latitude: 20.97577, longitude: -89.62027),
+            ],
                                visits: ["Walmart Paseo de Montejo": 6, "Paseo 60": 4])
             return
         }
         if mode == "habitual" {
             viewModel.settings.calmMinutes = 312
             // Casa con 3 viajes esta semana: aparece como viaje habitual (B5).
-            let casa = Destination(name: "Casa", latitude: 21.035199, longitude: -89.654278)
+            let casa = Destination(name: String(localized: "Casa"), latitude: 21.035199, longitude: -89.654278)
             let history = UserDefaultsTripHistory()
             if HabitualTripPolicy.recentCount(history.starts(for: casa)) < 3 {
                 for day in [1.0, 3, 6] { history.recordStart(.now.addingTimeInterval(-day * 86_400), for: casa) }
@@ -69,7 +89,7 @@ enum DemoLaunch {
             return
         }
         if mode == "setup" {
-            let casa = Destination(name: "Casa", latitude: 21.035199, longitude: -89.654278)
+            let casa = Destination(name: String(localized: "Casa"), latitude: 21.035199, longitude: -89.654278)
             let history = UserDefaultsTripHistory()
             if !HabitualTripPolicy.isUsualTime(history.starts(for: casa)) {
                 for day in [1, 2, 5] {
@@ -100,7 +120,7 @@ enum DemoLaunch {
             await viewModel.rideSelected(speed: 28)
             // El recorrido va acelerado: al llegar se dice lo que dura de verdad ese viaje.
             while viewModel.arrival == nil { try? await Task.sleep(for: .milliseconds(30)) }
-            viewModel.demoTraveled(17)
+            viewModel.demoTraveled(17, at: today(at: 7))
             return
         }
         if mode == "ride" {
@@ -123,7 +143,7 @@ enum DemoLaunch {
             seedFavorites(viewModel)
             try? await Task.sleep(for: .seconds(1))
             viewModel.isEditingFavorites = true
-            if mode == "deleted", let trabajo = viewModel.savedFavorites.first(where: { $0.name == "Trabajo" }) {
+            if mode == "deleted", let trabajo = viewModel.savedFavorites.first(where: { $0.name == String(localized: "Trabajo") }) {
                 try? await Task.sleep(for: .seconds(1))
                 viewModel.deleteFavorite(trabajo)
             }
@@ -133,7 +153,7 @@ enum DemoLaunch {
             seedFavorites(viewModel)
             try? await Task.sleep(for: .seconds(1.5))
             if viewModel.isTripActive { viewModel.cancelTrip() }
-            if let casa = viewModel.savedFavorites.first(where: { $0.name == "Casa" }) { viewModel.selectFavorite(casa) }
+            if let casa = viewModel.savedFavorites.first(where: { $0.name == String(localized: "Casa") }) { viewModel.selectFavorite(casa) }
             for _ in 0..<20 where viewModel.selectedJourney == nil { try? await Task.sleep(for: .milliseconds(500)) }
             viewModel.settings.alarmMode = .silent
             viewModel.activateTrip()
@@ -142,7 +162,7 @@ enum DemoLaunch {
         if mode == "prepare" {
             seedFavorites(viewModel)
             try? await Task.sleep(for: .seconds(1.5))
-            if let casa = viewModel.savedFavorites.first(where: { $0.name == "Casa" }) { viewModel.selectFavorite(casa) }
+            if let casa = viewModel.savedFavorites.first(where: { $0.name == String(localized: "Casa") }) { viewModel.selectFavorite(casa) }
             return
         }
         if let mode, mode.hasPrefix("learn") {
@@ -169,6 +189,10 @@ enum DemoLaunch {
         // Parada "Walmart Paseo de Montejo" (OSM node 13021449882), ruta R64.
         let stop = Destination(name: "Walmart Paseo de Montejo", latitude: 20.985623, longitude: -89.616544, icon: "bus.fill")
         viewModel.updateDestination(stop)
+        if mode == "arrival" || mode == "milestone", viewModel.settings.travelMode == .transit {
+            // Con su ruta: el boleto dice dónde subiste y dónde bajaste.
+            for _ in 0..<12 where viewModel.selectedJourney == nil { try? await Task.sleep(for: .milliseconds(500)) }
+        }
         viewModel.activateTrip()
         if mode == "undo" {
             try? await Task.sleep(for: .seconds(2))
@@ -200,7 +224,9 @@ enum DemoLaunch {
             viewModel.demoTriggerArrival()
             try? await Task.sleep(for: .seconds(2.5))
             viewModel.completeArrival()
-            viewModel.demoTraveled(27)
+            // `-demo.hour 18` llega de tarde.
+            let hour = UserDefaults.standard.string(forKey: "demo.hour").flatMap(Double.init) ?? 7
+            viewModel.demoTraveled(27, at: today(at: hour))
         }
     }
 
@@ -214,7 +240,7 @@ enum DemoLaunch {
         guard let here = gps.location?.coordinate else { return }
         // El viaje en vivo, más corto: lo recorre una prueba.
         let north = mode == "learntrip" ? 0.015 : 0.032, east = mode == "learntrip" ? 0.008 : 0.028
-        let work = Destination(name: "Trabajo", latitude: here.latitude + north, longitude: here.longitude + east)
+        let work = Destination(name: String(localized: "Trabajo"), latitude: here.latitude + north, longitude: here.longitude + east)
         viewModel.updateDestination(work)
         if mode == "learntrip" { viewModel.activateTrip() }
         guard mode.hasPrefix("learned") else { return }
@@ -225,8 +251,8 @@ enum DemoLaunch {
             Geometry.point(at: length * $0, on: path, alongs: alongs).map { RouteCoordinate(latitude: $0.latitude, longitude: $0.longitude) }
         }
         let rides = mode == "learnedstops" ? 4 : 1
-        let route = LearnedRoute(id: UUID(), name: mode == "learned" ? "Mi camión" : "Ruta 12", color: .verde, destination: work,
-                                 path: path, rides: (0..<rides).map { _ in
+        let route = LearnedRoute(id: UUID(), name: mode == "learned" ? LearnedRoute.unnamed : String(localized: "Ruta 12"),
+                                 color: .verde, destination: work, path: path, rides: (0..<rides).map { _ in
             .init(date: .now, meters: length, seconds: length / 5.5, endPace: 330, halts: halts, gap: 20)
         })
         viewModel.clearDestination()
@@ -242,9 +268,9 @@ enum DemoLaunch {
         // Las capturas no muestran la fila "1 de 3" (B9).
         viewModel.settings.favoriteSetupDone = true
         let seeds: [(String, Double, Double, String, TripColor)] = [
-            ("Casa", 21.035199, -89.654278, "house.fill", .coral),
-            ("Trabajo", 20.985623, -89.616544, "briefcase.fill", .azul),
-            ("Escuela", 20.990559, -89.616556, "graduationcap.fill", .verde),
+            (String(localized: "Casa"), 21.035199, -89.654278, "house.fill", .coral),
+            (String(localized: "Trabajo"), 20.985623, -89.616544, "briefcase.fill", .azul),
+            (String(localized: "Escuela"), 20.990559, -89.616556, "graduationcap.fill", .verde),
         ]
         for (name, lat, lon, icon, color) in seeds {
             viewModel.updateDestination(Destination(name: name, latitude: lat, longitude: lon))

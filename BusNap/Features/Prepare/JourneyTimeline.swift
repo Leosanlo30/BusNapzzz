@@ -2,8 +2,8 @@
 //  JourneyTimeline.swift
 //  BusNap
 //
-//  Tu viaje como un horario: la hora a la izquierda, una línea del color de la
-//  ruta y lo que toca hacer. Al dibujarse la ruta en el mapa, los pasos se
+//  Tu viaje como un horario: una línea del color de la ruta con sus íconos, lo
+//  que toca hacer y, a la derecha, la hora. Al dibujarse la ruta en el mapa, los pasos se
 //  encienden uno tras otro, una sola vez.
 //
 
@@ -34,26 +34,41 @@ extension JourneyStep {
     static func steps(for journey: Journey, leavingAt date: Date, alarm: Date?, arrival: Date?,
                       verb: String, lead: String) -> [JourneyStep] {
         let plan = journey.plan(leavingAt: date), notes = journey.notes(leavingAt: date)
-        var steps = [JourneyStep(id: 0, kind: .walk, title: "Camina",
-                                 subtitle: "\(journey.first.walkMinutesToBoard) min a pie")]
+        var steps = [JourneyStep(id: 0, kind: .walk, title: String(localized: "Camina"),
+                                 subtitle: String(localized: "\(journey.first.walkMinutesToBoard) min a pie"))]
         for (index, leg) in journey.legs.enumerated() {
             var place = leg.board.displayName
-            if index > 0, leg.walkToBoard >= 40 { place += " · \(leg.walkMinutesToBoard) min a pie" }
+            if index > 0, leg.walkToBoard >= 40 { place += " · " + String(localized: "\(leg.walkMinutesToBoard) min a pie") }
             // Del segundo camión no hay hora: depende de a cuál te subiste primero.
             let board = index == 0 ? plan[0].pass?.board : nil
             var note = notes[index]
-            if board != nil { note = leg.times?.headway(at: plan[0].reach).map { "Cada \($0) min" } }
+            if board != nil { note = leg.times?.headway(at: plan[0].reach).map { String(localized: "Cada \($0) min") } }
             steps.append(.init(id: steps.count, kind: .bus(leg.route), time: board,
-                               title: "\(index == 0 ? "Toma" : "Cambia a") \(leg.route.called)",
+                               title: index == 0 ? String(localized: "Toma \(leg.route.called)")
+                                   : String(localized: "Cambia a \(leg.route.called)"),
                                subtitle: [place, note].compactMap(\.self).joined(separator: "\n"),
                                isScheduled: board != nil))
         }
         // Con cambio de camión suena más de una vez: una sola hora confundiría.
         steps.append(.init(id: steps.count, kind: .alarm, time: journey.hasTransfer ? nil : alarm, title: verb,
-                           subtitle: journey.hasTransfer ? "\(lead) de cada bajada" : lead))
-        steps.append(.init(id: steps.count, kind: .arrive, time: arrival, title: "Bajas",
-                           subtitle: journey.learned.map { "Unos \($0.minutes) min de viaje" } ?? journey.last.alight.displayName))
+                           subtitle: journey.hasTransfer ? String(localized: "\(lead) de cada bajada") : lead))
+        steps.append(.init(id: steps.count, kind: .arrive, time: arrival, title: String(localized: "Bajas"),
+                           subtitle: journey.learned.map { String(localized: "Unos \($0.minutes) min de viaje") }
+                               ?? journey.last.alight.displayName))
         return steps
+    }
+
+    /// Si el tramo que sale de ese paso se camina: manda lo último que tomaste, así
+    /// que a pie todo el camino es punteado, también después de la campana.
+    static func isWalked(after index: Int, in steps: [JourneyStep]) -> Bool {
+        for step in steps[...index].reversed() {
+            switch step.kind {
+            case .walk: return true
+            case .ride, .bus: return false
+            case .alarm, .arrive: continue
+            }
+        }
+        return false
     }
 
     /// La forma de lo que viene, mientras se busca: al llegar los datos nada cambia de lugar.
@@ -73,7 +88,6 @@ struct JourneyTimeline: View {
     var lit: Int?
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var timeWidth = 48
     private static let node: CGFloat = 32
 
     var body: some View {
@@ -84,10 +98,6 @@ struct JourneyTimeline: View {
         .animation(.busnapSpring, value: lit)
         .animation(.easeOut(duration: 0.2), value: filled)
     }
-
-    /// Si ningún paso tiene hora, su columna se quita: vacía, empujaría todo a la derecha.
-    /// Mientras se busca se queda, para que nada se mueva al llegar los datos.
-    private var showsTimes: Bool { filled < steps.count || steps.contains { $0.time != nil } }
 
     private func row(_ step: JourneyStep) -> some View {
         let isKnown = step.id < filled
@@ -103,26 +113,24 @@ struct JourneyTimeline: View {
         // Con letra muy grande la hora va arriba del título: al lado no cabe.
         let large = typeSize.isAccessibilitySize
         return HStack(spacing: Space.m) {
-            if !large, showsTimes {
-                // Sin hora, el lugar se queda: todo sigue sobre la misma línea.
-                ZStack(alignment: .trailing) { Color.clear.frame(height: 0); time(step, alignment: .trailing) }
-                    .frame(width: timeWidth)
-                    .opacity(isKnown ? 1 : 0)
-            }
             node(step, isKnown: isKnown)
-            VStack(alignment: .leading, spacing: 2) {
-                if large { time(step, alignment: .leading) }
-                Text(step.title).font(.body.weight(.semibold))
-                if let subtitle = step.subtitle {
-                    Text(noted(subtitle))
-                        .font(.subheadline)
-                        .monospacedDigit()
-                        .foregroundStyle(Color.muted)
-                        .contentTransition(.numericText())
+            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if large { time(step, alignment: .leading) }
+                    Text(step.title).font(.body.weight(.semibold))
+                    if let subtitle = step.subtitle {
+                        Text(noted(subtitle))
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.muted)
+                            .contentTransition(.numericText())
+                    }
                 }
+                .redacted(reason: isKnown ? [] : .placeholder)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Si algo no cabe, baja de renglón el texto, no la hora.
+                if !large, isKnown { time(step, alignment: .trailing).fixedSize().transition(.opacity) }
             }
-            .redacted(reason: isKnown ? [] : .placeholder)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 5)
         .frame(minHeight: 50)
@@ -132,7 +140,6 @@ struct JourneyTimeline: View {
                 line(from: step.id, isOn: isLit(step.id + 1))
             }
             .frame(width: Self.node)
-            .padding(.leading, large || !showsTimes ? 0 : timeWidth + Space.m)
         }
     }
 
@@ -152,7 +159,7 @@ struct JourneyTimeline: View {
     @ViewBuilder private func time(_ step: JourneyStep, alignment: HorizontalAlignment) -> some View {
         if let time = step.time {
             VStack(alignment: alignment, spacing: 0) {
-                Text(time.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
+                Text(time.clockTime())
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
                     .contentTransition(.numericText())
@@ -171,7 +178,7 @@ struct JourneyTimeline: View {
     /// El camino que sale del paso `index`: punteado a pie, del color de la ruta en camión.
     @ViewBuilder private func line(from index: Int, isOn: Bool) -> some View {
         if steps.indices.contains(index), index < steps.count - 1 {
-            if steps[index].kind == .walk {
+            if JourneyStep.isWalked(after: index, in: steps) {
                 VerticalLine().stroke(Color.muted, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [0.1, 8]))
             } else {
                 Rectangle()

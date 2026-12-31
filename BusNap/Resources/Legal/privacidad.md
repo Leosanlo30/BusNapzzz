@@ -1,6 +1,6 @@
 # Aviso de privacidad
 
-Vigente desde el 25 de diciembre de 2026.
+Vigente desde el 30 de diciembre de 2026.
 
 ## En pocas palabras
 
@@ -13,7 +13,7 @@ Leonardo Ariel San Martin Lopez es responsable de BusNap y de este aviso. Contac
 ## Qué datos usa la app
 
 - **Tu ubicación precisa.** Mientras usas el mapa y durante un viaje, también con la pantalla bloqueada. Al apagar la alarma, BusNap la sigue unos minutos más, por si te pasas de tu parada: como máximo, tu tiempo de aviso más 3 minutos. Después deja de usarla en segundo plano.
-- **Tus lugares y viajes.** Los destinos que guardas, cuándo empezaste tus últimos viajes a cada uno y tus respuestas sobre si el aviso llegó a tiempo. Para "Tu semana", el día y la duración de tus viajes de las últimas dos semanas, sin el lugar. Mientras viajas, también tu destino y los camiones que elegiste, para seguir el viaje si la app se cierra.
+- **Tus lugares y viajes.** Los destinos que guardas, cuándo empezaste tus últimos viajes a cada uno y tus respuestas sobre si el aviso llegó a tiempo. Para "Tu semana", el día, la duración y la ruta de tus viajes de las últimas dos semanas, sin el lugar. Mientras viajas, también tu destino y los camiones que elegiste, para seguir el viaje si la app se cierra.
 - **Las rutas que le enseñas.** Si dejas activado "Aprender tu ruta" al preparar un viaje, se guarda por dónde pasó el camión, cuánto tardó y dónde se detuvo. Sirve para avisarte mejor en el siguiente viaje y se queda en tu iPhone.
 - **Tus búsquedas recientes.** Para mostrarlas sin internet.
 - **Tu configuración.** Tono, modo de alarma, tipo de mapa y minutos de viaje acumulados.
@@ -33,10 +33,6 @@ Con internet, la app usa Mapas de Apple. Para buscar lugares, dibujar el mapa y 
 El mapa sin conexión, las paradas y las rutas de camión ya vienen en la app y no envían nada.
 
 Si en Ajustes de iOS aceptaste compartir datos con los desarrolladores, Apple puede mostrarnos informes de fallas y de uso. No incluyen tu nombre, tus lugares ni tus viajes.
-
-## Qué compartes tú
-
-"Compartir" abre el menú de iOS y envía solo la imagen que ves, a quien tú elijas. No incluye tu ubicación.
 
 ## Cómo limitar o borrar tus datos
 

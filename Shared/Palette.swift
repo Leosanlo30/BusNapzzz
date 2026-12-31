@@ -100,6 +100,9 @@ nonisolated extension Color {
     /// La campana sobre el amanecer y la perilla que apaga.
     static let moonCream = fixed(0xFFF6DF)
 
+    /// Papel: la hoja de llegada y tus boletos. Igual de día y de noche.
+    static let paper = fixed(0xFFFDF8)
+
     // MARK: Lo demás
 
     /// Algo se perdió, falta un permiso o se borra.

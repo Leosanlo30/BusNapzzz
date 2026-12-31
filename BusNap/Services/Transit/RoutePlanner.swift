@@ -207,7 +207,7 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
             if index == 0 { return times.line(arriving: plan[index].reach) }
             guard plan[index - 1].pass != nil else { return nil }
             guard plan[index].pass != nil else { return StopTimes.overByThen }
-            return times.headway(at: plan[index].reach).map { "Cada \($0) min" } ?? times.line(arriving: plan[index].reach)
+            return times.headway(at: plan[index].reach).map { String(localized: "Cada \($0) min") } ?? times.line(arriving: plan[index].reach)
         }
     }
 
@@ -233,9 +233,9 @@ nonisolated struct Journey: Identifiable, Equatable, Sendable, Codable {
         let arrivals = others.compactMap { $0.arrival(leavingAt: date) }
         if let mine = arrival(leavingAt: date), !arrivals.isEmpty,
            arrivals.allSatisfy({ mine.addingTimeInterval(60) <= $0 }) {
-            return "Más rápida"
+            return String(localized: "Más rápida")
         }
-        if walkMinutes + 2 <= others.map(\.walkMinutes).min() ?? 0 { return "Caminas menos" }
+        if walkMinutes + 2 <= others.map(\.walkMinutes).min() ?? 0 { return String(localized: "Caminas menos") }
         return nil
     }
 }
@@ -261,8 +261,8 @@ nonisolated struct Transfer: Equatable, Sendable {
 
     /// "Toma ahí la R907", o "Toma la R907 en TAME 68".
     var instruction: String {
-        guard to.walkToBoard >= 40 else { return "Toma ahí \(to.route.called)" }
-        return "Toma \(to.route.called) en \(to.board.displayName)"
+        guard to.walkToBoard >= 40 else { return String(localized: "Toma ahí \(to.route.called)") }
+        return String(localized: "Toma \(to.route.called) en \(to.board.displayName)")
     }
 }
 

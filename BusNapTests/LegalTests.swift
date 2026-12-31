@@ -20,6 +20,17 @@ struct LegalTests {
         #expect(!String(describing: document).contains("PENDIENTE"), "Falta un dato del responsable")
     }
 
+    @Test("La traducción al inglés lleva las mismas secciones y dice cuál vale", arguments: LegalDocument.Kind.allCases)
+    func english(kind: LegalDocument.Kind) throws {
+        let spanish = try #require(LegalDocument.load(kind, language: "es"))
+        let english = try #require(LegalDocument.load(kind, language: "en"))
+        #expect(english.title != spanish.title)
+        #expect(english.sections.count == spanish.sections.count)
+        // La primera sección lleva además la nota de que el español es el que vale.
+        #expect(english.sections.dropFirst().map(\.blocks.count) == spanish.sections.dropFirst().map(\.blocks.count))
+        #expect(String(describing: english).contains("the Spanish version applies"))
+    }
+
     @Test("El aviso dice qué recibe Apple y cómo ejercer los derechos ARCO")
     func privacyContents() throws {
         let text = String(describing: try #require(LegalDocument.load(.privacy)))

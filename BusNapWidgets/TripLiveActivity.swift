@@ -21,13 +21,14 @@ struct TripLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     if let stops = state.alarmStops {
-                        islandValue("\(state.wakeVerb) en", TripActivityAttributes.ContentState.alarmStopsText(stops), color: .sunrise)
+                        islandValue(String(localized: "\(state.wakeVerb) en"),
+                                    TripActivityAttributes.ContentState.alarmStopsText(stops), color: .sunrise)
                     } else {
                         islandTime(state.wakeVerb, state.alarmAt, color: .sunrise)
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    islandTime("Llegas", state.arriveAt, color: .white)
+                    islandTime(String(localized: "Llegas"), state.arriveAt, color: .white)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if state.phase == .riding {
@@ -37,7 +38,7 @@ struct TripLiveActivity: Widget {
                                 if let route = state.route {
                                     RouteTagView(route: route, font: .footnote.weight(.heavy))
                                 }
-                                Text(state.stopsText ?? "\(state.distanceText) a \(context.attributes.destinationName)")
+                                Text(state.stopsText ?? String(localized: "\(state.distanceText) a \(context.attributes.destinationName)"))
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -50,8 +51,8 @@ struct TripLiveActivity: Widget {
                             }
                         }
                     } else {
-                        Text(state.phase == .alarm ? state.wakeTitle ?? "Bájate en la siguiente"
-                                                   : "Llegaste a \(context.attributes.destinationName)")
+                        Text(state.phase == .alarm ? state.wakeTitle ?? String(localized: "Bájate en la siguiente")
+                                                   : String(localized: "Llegaste a \(context.attributes.destinationName)"))
                             .font(.headline)
                     }
                 }
@@ -66,8 +67,8 @@ struct TripLiveActivity: Widget {
                         .foregroundStyle(Color(routeHex: route.color) == .black ? .white : Color(routeHex: route.color))
                 } else {
                     Text(state.phase == .riding
-                         ? state.alarmAt.map { $0.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) } ?? state.distanceText
-                         : state.phase == .alarm ? "Ya" : "Listo")
+                         ? state.alarmAt.map { $0.clockTime() } ?? state.distanceText
+                         : state.phase == .alarm ? String(localized: "Ya") : String(localized: "Listo"))
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                 }

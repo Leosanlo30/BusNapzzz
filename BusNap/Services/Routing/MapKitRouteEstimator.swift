@@ -14,7 +14,7 @@ enum RouteEstimationError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noRoute: "No encontré una ruta."
+        case .noRoute: String(localized: "No encontré una ruta.")
         }
     }
 }

@@ -2,15 +2,30 @@
 //  TripWeekCard.swift
 //  BusNap
 //
-//  "Tu semana" en Inicio: cuántos viajes cuidó BusNap y qué días.
+//  "Tu semana" en Inicio: cuántos viajes cuidó BusNap y qué días. Al tocarla, tus boletos.
 //
 
 import SwiftUI
 
 struct TripWeekCard: View {
     let week: TripWeek
+    @State private var showsTickets = false
 
     var body: some View {
+        Button { showsTickets = true } label: { card }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([week.headline, week.detail, week.spokenDays].compactMap(\.self).joined(separator: ". "))
+            .accessibilityHint("Ver boletos")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { showsTickets = true }
+            .sheet(isPresented: $showsTickets) { TicketsSheet(trips: week.log) }
+            #if DEBUG
+            .onAppear { if DemoLaunch.mode == "tickets" { showsTickets = true } }
+            #endif
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: Space.l) {
             HStack(spacing: Space.m) {
                 BusNapMark(size: 44)
@@ -30,11 +45,18 @@ struct TripWeekCard: View {
                     WeekDay(day: day).frame(maxWidth: .infinity)
                 }
             }
+            HStack {
+                Text("Ver boletos")
+                Spacer()
+                Image(systemName: "chevron.right").imageScale(.small)
+            }
+            .font(.body.weight(.medium))
+            .foregroundStyle(Color.link)
+            .frame(minHeight: 28)
         }
         .padding(Space.l)
         .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([week.headline, week.detail, week.spokenDays].compactMap(\.self).joined(separator: ". "))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.floating, style: .continuous))
     }
 }
 

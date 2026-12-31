@@ -48,11 +48,11 @@ nonisolated struct TripActivityAttributes: ActivityAttributes {
         /// A pie vas despierto: "Te aviso". Opcional: hay viajes guardados sin él.
         var isOnFoot: Bool? = nil
 
-        static func wakeVerb(onFoot: Bool?) -> String { onFoot == true ? "Te aviso" : "Te despierto" }
+        static func wakeVerb(onFoot: Bool?) -> String { onFoot == true ? String(localized: "Te aviso") : String(localized: "Te despierto") }
         var wakeVerb: String { Self.wakeVerb(onFoot: isOnFoot) }
 
         static func alarmStopsText(_ count: Int) -> String {
-            count == 1 ? "1 parada" : "\(count) paradas"
+            count == 1 ? String(localized: "1 parada") : String(localized: "\(count) paradas")
         }
     }
 

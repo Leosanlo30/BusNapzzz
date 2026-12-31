@@ -159,13 +159,13 @@ struct TripView: View {
     @ViewBuilder
     private var banners: some View {
         if viewModel.notificationPermission == .denied {
-            ErrorBanner(message: "Activa las notificaciones para ver el aviso.",
+            ErrorBanner(message: String(localized: "Activa las notificaciones para ver el aviso."),
                         needsSettings: true, style: .warning, surface: .trip)
                 .padding(.top, 12)
         }
         if let place = viewModel.quickStartNotice {
             // B5: se inició con un toque; por si fue sin querer.
-            UndoToast(title: "Viaje a \(place) iniciado", window: 5) {
+            UndoToast(title: String(localized: "Viaje a \(place) iniciado"), window: 5) {
                 viewModel.undoQuickStart()
             }
             .padding(.top, 12)
@@ -175,8 +175,8 @@ struct TripView: View {
             }
         }
         if viewModel.isOffline {
-            NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
-                         message: "La alarma funciona igual.",
+            NoticeBanner(kind: .info, icon: "wifi.slash", title: String(localized: "Sin conexión"),
+                         message: String(localized: "La alarma funciona igual."),
                          surface: .trip)
                 .padding(.top, 12)
         }
@@ -364,7 +364,7 @@ struct TripView: View {
     // MARK: - Textos
 
     private var destinationName: String {
-        viewModel.selectedDestination?.name ?? "tu parada"
+        viewModel.selectedDestination?.name ?? String(localized: "tu parada")
     }
 
     /// Lo que haces ahora ("4" y "min a pie"), "4" y "paradas para bajar", o "2.4" y "km".
@@ -372,26 +372,30 @@ struct TripView: View {
         if let figure = viewModel.tripFigure(at: date) { return figure }
         if viewModel.isStopCountExact, let count = viewModel.stopsAhead?.count, count > 0 {
             let changes = viewModel.currentLegIndex.map { $0 + 1 < viewModel.selectedJourney?.legs.count ?? 0 } ?? false
-            return ("\(count)", (count == 1 ? "parada para " : "paradas para ") + (changes ? "cambiar" : "bajar"))
+            return ("\(count)", MapDashboardViewModel.stopsUnit(count, changes: changes))
         }
-        guard let distance = viewModel.distanceToStop ?? viewModel.routeDistance else { return ("···", "ubicando") }
+        guard let distance = viewModel.distanceToStop ?? viewModel.routeDistance else { return ("···", String(localized: "ubicando")) }
         let parts = viewModel.settings.formattedDistance(distance).split(whereSeparator: \.isWhitespace)
-        return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " ") + " a tu parada")
+        let unit = parts.dropFirst().joined(separator: " ")
+        return (parts.first.map(String.init) ?? "",
+                viewModel.isOnFoot ? String(localized: "\(unit) para llegar") : String(localized: "\(unit) a tu parada"))
     }
 
     /// Con ruta del Va y Ven, el paso que toca; sin ella, que todo va bien.
     private func headline(_ step: String?) -> String {
-        if viewModel.isGPSLost { return "Perdí el GPS" }
-        if viewModel.metersToWake != nil { return "Ya casi te despierto" }
+        if viewModel.isGPSLost { return String(localized: "Perdí el GPS") }
+        if viewModel.metersToWake != nil {
+            return viewModel.isOnFoot ? String(localized: "Ya casi te aviso") : String(localized: "Ya casi te despierto")
+        }
         if let step, viewModel.tripStep != .ride || !viewModel.isApproachingStop { return step }
-        return viewModel.isApproachingStop ? "Ya casi llegas" : "Ya puedes dormir"
+        return TripStep.calmTitle(onFoot: viewModel.isOnFoot, isApproaching: viewModel.isApproachingStop)
     }
 
     private func detail(_ step: String?) -> String {
         if viewModel.isGPSLost {
             return TripEngine.gpsLostMessage(backupAt: viewModel.safetyNetDate)
         }
-        return step ?? "Bajas en \(destinationName)"
+        return step ?? (viewModel.isOnFoot ? String(localized: "Llegas a \(destinationName)") : String(localized: "Bajas en \(destinationName)"))
     }
 }
 
@@ -409,7 +413,7 @@ private struct TripFacts: View {
             fact(viewModel.wakeVerb, viewModel.estimatedAlarm.map(time) ?? viewModel.alarmLeadShort,
                  icon: "bell.fill", tint: .sunrise)
             if let arrival = viewModel.estimatedArrival {
-                fact("Llegas", time(arrival), icon: "flag.fill", tint: .white)
+                fact(String(localized: "Llegas"), time(arrival), icon: "flag.fill", tint: .white)
             }
         }
         .frame(maxWidth: .infinity)
@@ -488,7 +492,7 @@ struct ArcGauge<Content: View>: View {
 /// Deslizar evita apagar la alarma medio dormido. Se arrastra desde cualquier
 /// parte del riel, con el mismo recorrido, y avisa cuando ya se puede soltar. Con VoiceOver es un botón normal.
 struct SlideToStop: View {
-    var title = "Ya desperté"
+    var title = String(localized: "Ya desperté")
     let action: () -> Void
 
     @State private var offset: CGFloat = 0

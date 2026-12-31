@@ -72,8 +72,8 @@ final class TripEngine {
 
     /// Lo que se dice al perder el GPS, en la pantalla y en el aviso.
     static func gpsLostMessage(backupAt date: Date?) -> String {
-        guard let date else { return "Fíjate en tu parada." }
-        return "Fíjate en tu parada. Sonará a las \(date.formatted(date: .omitted, time: .shortened))"
+        guard let date else { return String(localized: "Fíjate en tu parada.") }
+        return String(localized: "Fíjate en tu parada. Sonará a las \(date.formatted(date: .omitted, time: .shortened))")
     }
 
     /// Radio de la zona de alarma para un tiempo de aviso dado.
@@ -264,7 +264,7 @@ final class TripEngine {
 
     /// Suena otra vez: la persona siguió en el camión después de su parada.
     func ringMissedStop(_ trip: ActiveTrip) {
-        let place = trip.destination.name ?? "tu parada"
+        let place = trip.destination.name ?? String(localized: "tu parada")
         let silent = trip.alarmMode == .silent
         if silent {
             alarmPlayer.vibrateOnly()
@@ -274,8 +274,8 @@ final class TripEngine {
         let notifications = notificationManager
         let sound = silent ? nil : trip.soundName
         Task {
-            try? await notifications.scheduleWakeUpAlarm(title: "Te pasaste de \(place)",
-                                                         body: "Bájate en la siguiente.", soundName: sound)
+            try? await notifications.scheduleWakeUpAlarm(title: String(localized: "Te pasaste de \(place)"),
+                                                         body: String(localized: "Bájate en la siguiente."), soundName: sound)
         }
     }
 
@@ -293,14 +293,14 @@ final class TripEngine {
         guard isMonitoring, let trip = activeTrip else { return }
         let delay = Self.safetyNetDelay(forExpectedTravelTime: expectedTravelTime)
         safetyNetDate = .now.addingTimeInterval(delay)
-        let place = trip.destination.name ?? "tu parada"
+        let place = trip.destination.name ?? String(localized: "tu parada")
         let sound = trip.alarmMode == .silent ? nil : trip.soundName
         let notifications = notificationManager
         Task {
             guard activeTrip?.id == trip.id else { return }
             try? await notifications.scheduleBackupAlarm(
-                title: "No pude confirmar tu parada",
-                body: "Ya deberías ir llegando a \(place). Revisa dónde vas.",
+                title: String(localized: "No pude confirmar tu parada"),
+                body: String(localized: "Ya deberías ir llegando a \(place). Revisa dónde vas."),
                 soundName: sound, after: delay)
             // Si el viaje terminó mientras se programaba, no debe quedar nada.
             if activeTrip?.id != trip.id { notifications.cancelBackupAlarm() }
@@ -312,7 +312,7 @@ final class TripEngine {
         guard isMonitoring else { return }
         let body = Self.gpsLostMessage(backupAt: safetyNetDate)
         let notifications = notificationManager
-        Task { try? await notifications.scheduleGPSLostNotice(title: "Perdí el GPS", body: body) }
+        Task { try? await notifications.scheduleGPSLostNotice(title: String(localized: "Perdí el GPS"), body: body) }
     }
 
     func clearGPSLostNotice() {
@@ -382,7 +382,7 @@ final class TripEngine {
         ringingTransfer = nil
         endMonitoring()
 
-        let destinationName = trip.destination.name ?? "tu parada"
+        let destinationName = trip.destination.name ?? String(localized: "tu parada")
         let situation = situationProvider.currentSituation()
         if situation == .phoneInUse {
             requestStop(for: trip, destinationName: destinationName)
@@ -399,7 +399,7 @@ final class TripEngine {
         Task { [notificationManager] in
             do {
                 try await notificationManager.scheduleStopRequest(
-                    title: "Pide tu parada",
+                    title: String(localized: "Pide tu parada"),
                     body: trip.stopsPhrase(destinationName),
                     playsSound: trip.alarmMode == .normal
                 )
@@ -428,7 +428,7 @@ final class TripEngine {
                     engine.scheduleNotification(
                         title: trip.alarmTitle,
                         body: trip.journey == nil
-                            ? "Bájate en la siguiente: \(destinationName)."
+                            ? String(localized: "Bájate en la siguiente: \(destinationName).")
                             : trip.stopsPhrase(destinationName),
                         soundName: trip.soundName)
                 }
@@ -436,7 +436,7 @@ final class TripEngine {
         }
         scheduleNotification(title: trip.alarmTitle,
                              body: trip.journey == nil
-                                ? "Ya casi llegas a \(destinationName)."
+                                ? String(localized: "Ya casi llegas a \(destinationName).")
                                 : trip.stopsPhrase(destinationName),
                              soundName: trip.alarmMode == .normal ? trip.soundName : nil)
     }

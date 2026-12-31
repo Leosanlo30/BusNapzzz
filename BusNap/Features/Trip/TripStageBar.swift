@@ -71,10 +71,10 @@ struct TripStageBar: View {
 
     private func name(_ kind: TripStage.Kind) -> String {
         switch kind {
-        case .walk: "Camina"
-        case .wait: "Espera"
-        case .ride: "Duerme"
-        case .getOff: changesBus ? "Cambia" : "Baja"
+        case .walk: String(localized: "Camina")
+        case .wait: String(localized: "Espera")
+        case .ride: String(localized: "Duerme")
+        case .getOff: changesBus ? String(localized: "Cambia") : String(localized: "Baja")
         }
     }
 }

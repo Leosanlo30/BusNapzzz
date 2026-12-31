@@ -142,6 +142,7 @@ struct RootView: View {
                 TripBackdrop(destination: viewModel.selectedDestination,
                              routePath: viewModel.routePath,
                              walks: viewModel.walkPaths,
+                             isOnFoot: viewModel.isOnFoot,
                              userCoordinate: viewModel.userCoordinate,
                              style: viewModel.settings.mapStyle,
                              trail: viewModel.learning.trail,
