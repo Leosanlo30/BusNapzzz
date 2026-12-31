@@ -41,6 +41,12 @@ struct WakeHero: View {
     /// grande, el texto necesita ese lugar.
     private var showsStreet: Bool { !isMissed && !typeSize.isAccessibilitySize }
 
+    /// En una pantalla corta (iPhone mini), el boleto con hito o con letra grande
+    /// empujaría "Listo" fuera: ahí, como en un teléfono chico, se dice con texto.
+    static func fitsTicket(height: CGFloat, typeSize: DynamicTypeSize, hasMilestone: Bool) -> Bool {
+        height >= 750 || (height >= 700 && typeSize <= .xLarge && !hasMilestone)
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let slot = CGPoint(x: proxy.safeAreaInsets.leading + proxy.size.width / 2,
@@ -48,7 +54,8 @@ struct WakeHero: View {
             let start = dot ?? slot
             ZStack {
                 scenery(from: start, to: slot)
-                content(from: start, to: slot)
+                content(from: start, to: slot, printsTicket: showsStreet && Self.fitsTicket(
+                    height: proxy.size.height, typeSize: typeSize, hasMilestone: arrival?.milestone != nil))
             }
         }
         .onAppear(perform: appear)
@@ -86,19 +93,20 @@ struct WakeHero: View {
 
     // MARK: - Texto y controles
 
-    private func content(from dot: CGPoint, to slot: CGPoint) -> some View {
+    /// En un teléfono chico no cabe el boleto: la llegada dice lo mismo con texto.
+    private func content(from dot: CGPoint, to slot: CGPoint, printsTicket: Bool) -> some View {
         VStack(spacing: 0) {
             if isMissed { Spacer(minLength: 0) }
             VStack(spacing: 0) {
                 medal
                     .modifier(SunRise(time: clock, dot: dot, slot: slot))
                     .padding(.top, Self.medalTop)
-                textSlot
+                textSlot(printsTicket: printsTicket)
                     .padding(.top, Space.l)
             }
             .padding(.horizontal, Space.l)
             Spacer(minLength: 16)
-            bottomSlot
+            bottomSlot(printsTicket: printsTicket)
         }
     }
 
@@ -132,14 +140,14 @@ struct WakeHero: View {
 
     /// Los dos textos ocupan el mismo lugar: uno se va mientras llega el otro,
     /// sin que el resto de la pantalla salte.
-    private var textSlot: some View {
+    private func textSlot(printsTicket: Bool) -> some View {
         ZStack(alignment: .top) {
             alarmText
                 .opacity(stage.oldTitleGone ? 0 : 1)
                 .offset(y: stage.oldTitleGone && !reduceMotion ? -10 : 0)
                 .accessibilityHidden(stage.oldTitleGone)
             if let arrival {
-                arrivalText(arrival)
+                arrivalText(arrival, printsTicket: printsTicket)
                     .opacity(stage.titleIn ? 1 : 0)
                     .offset(y: stage.titleIn || reduceMotion ? 0 : 14)
             }
@@ -149,9 +157,9 @@ struct WakeHero: View {
     /// Por paradas se sabe cuántas faltan. Por minutos no: "bájate en la
     /// siguiente" solo es cierto cuando ya te pasaste.
     private var alarmTitle: String {
-        if isMissed { return "Bájate en la siguiente" }
+        if isMissed { return String(localized: "Bájate en la siguiente") }
         if viewModel.wakesOnRoute { return viewModel.wakeTitle }
-        return viewModel.isOnFoot ? "Ya casi llegas" : "Despierta,\nya casi llegas"
+        return viewModel.isOnFoot ? String(localized: "Ya casi llegas") : String(localized: "Despierta,\nya casi llegas")
     }
 
     private var alarmText: some View {
@@ -164,9 +172,9 @@ struct WakeHero: View {
                 .accessibilityLabel(alarmTitle.replacing("\n", with: " "))
                 .modifier(Rise(isShown: wake.titleIn, distance: 14))
 
-            Text(viewModel.missedStop.map { "Te pasaste de \($0.name ?? "tu parada")" }
+            Text(viewModel.missedStop.map { String(localized: "Te pasaste de \($0.name ?? String(localized: "tu parada"))") }
                  ?? viewModel.ringingTransfer?.from.alight.displayName
-                 ?? arrival?.placeName ?? viewModel.selectedDestination?.name ?? "tu parada")
+                 ?? arrival?.placeName ?? viewModel.selectedDestination?.name ?? String(localized: "tu parada"))
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -186,14 +194,15 @@ struct WakeHero: View {
         }
     }
 
-    private func arrivalText(_ arrival: Arrival) -> some View {
+    private func arrivalText(_ arrival: Arrival, printsTicket: Bool) -> some View {
         VStack(spacing: Space.s) {
             Text("Llegaste a \(arrival.placeName)")
                 .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
-            if let traveled = Self.traveledLine(minutes: arrival.minutesTraveled) {
+            // El boleto ya dice cuánto viajaste.
+            if !printsTicket || arrival.ticket == nil, let traveled = Self.traveledLine(minutes: arrival.minutesTraveled) {
                 Text(traveled)
                     .font(.body)
                     .foregroundStyle(Color.night.opacity(0.75))
@@ -207,18 +216,19 @@ struct WakeHero: View {
     /// Un dato real del viaje, no un elogio. Menos de un minuto no dice nada.
     static func traveledLine(minutes: Int) -> String? {
         guard minutes >= 1 else { return nil }
-        return "Viajaste \(CalmMinutes.duration(minutes)) tranquilo."
+        return String(localized: "Viajaste \(CalmMinutes.duration(minutes)) tranquilo.")
     }
 
     // MARK: - Abajo: deslizar → hoja con "Listo"
 
-    private var bottomSlot: some View {
+    private func bottomSlot(printsTicket: Bool) -> some View {
         ZStack(alignment: .bottom) {
             if !stage.sheetIn {
                 slider
             }
             if stage.sheetIn, let arrival {
-                ArrivalSheet(arrival: arrival, answer: { viewModel.answerArrival($0) },
+                ArrivalSheet(arrival: arrival, ticket: printsTicket ? arrival.ticket : nil,
+                             answer: { viewModel.answerArrival($0) },
                              finish: { viewModel.finishArrival() })
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
@@ -226,7 +236,7 @@ struct WakeHero: View {
     }
 
     private var slider: some View {
-        SlideToStop(title: viewModel.isOnFoot ? "Entendido" : "Ya desperté") {
+        SlideToStop(title: viewModel.isOnFoot ? String(localized: "Entendido") : String(localized: "Ya desperté")) {
             if isMissed {
                 viewModel.dismissMissedStop()
             } else {
@@ -453,38 +463,47 @@ private struct RingingBell: View {
 
 // MARK: - Hoja de llegada
 
-/// Sube cuando el autobús ya se detuvo: el hito, si lo hay, la pregunta y "Listo".
+/// Sube cuando el autobús ya se detuvo e imprime tu boleto; debajo, la pregunta y "Listo".
 private struct ArrivalSheet: View {
     let arrival: Arrival
+    let ticket: TripTicket?
     let answer: (WakeFeedback) -> Void
     let finish: () -> Void
 
     var body: some View {
+        VStack(spacing: -TicketPrinter.slotDepth) {
+            if let ticket {
+                TicketPrinter(ticket: ticket)
+                    .padding(.horizontal, Space.m)
+                    .zIndex(1)
+            }
+            sheet
+        }
+    }
+
+    private var sheet: some View {
         VStack(spacing: 18) {
-            if let milestone = arrival.milestone {
-                // B10/B14: el hito se dice una vez, con la opción de compartirlo.
-                VStack(spacing: 12) {
-                    Text(CalmMinutes.milestoneLine(milestone))
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                    CalmShareButton(milestone: milestone)
-                }
+            if ticket == nil, let milestone = arrival.milestone {
+                // B10: sin boleto a la vista, el hito se dice aquí.
+                Text(CalmMinutes.milestoneLine(milestone))
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
             }
             if arrival.asksFeedback {
                 FeedbackBand(arrival: arrival, answer: answer)
             }
-            // Con un hito no se cierra sola: da tiempo de leerlo o compartirlo.
-            DoneButton(seconds: arrival.feedback == nil ? 6 : 4,
+            // Con un hito no se cierra sola: da tiempo de leerlo.
+            DoneButton(seconds: arrival.feedback == nil ? (ticket == nil ? 6 : 8) : 4,
                        restartToken: arrival.feedback,
                        autoCloses: arrival.milestone == nil, action: finish)
         }
         .padding(.horizontal, Space.l)
-        .padding(.top, 24)
+        .padding(.top, ticket == nil ? 24 : TicketPrinter.slotDepth + 20)
         .padding(.bottom, Space.s)
         .frame(maxWidth: .infinity)
         .background {
             UnevenRoundedRectangle(topLeadingRadius: Radius.floating, topTrailingRadius: Radius.floating, style: .continuous)
-                .fill(Color(red: 1, green: 0.992, blue: 0.973))
+                .fill(Color.paper)
                 .shadow(color: Color.sunriseDeep.opacity(0.25), radius: 20)
                 .ignoresSafeArea(edges: .bottom)
         }
@@ -515,7 +534,7 @@ private struct FeedbackBand: View {
             .animation(.busnapSnap, value: arrival.feedback)
 
             // Primero, para qué sirve contestar; después, qué cambió. En el mismo lugar.
-            Text(reply ?? "Así ajusto tu próxima alarma.")
+            Text(reply ?? String(localized: "Así ajusto tu próxima alarma."))
                 .font(.subheadline)
                 .foregroundStyle(Color.night.opacity(0.8))
                 .multilineTextAlignment(.center)

@@ -27,21 +27,22 @@ struct StartGuideAndReviewTests {
         #expect(!StartGuide.shouldShow(env.settings))
     }
 
-    @Test("El video viene en la app, dura menos de 40 s, no suena y trae sus textos")
-    func guideVideoIsBundled() async throws {
-        let asset = AVURLAsset(url: try #require(StartGuide.video))
+    @Test("El video viene en la app, dura menos de 40 s, no suena y trae sus textos", arguments: ["es", "en"])
+    func guideVideoIsBundled(language: String) async throws {
+        let asset = AVURLAsset(url: try #require(StartGuide.video(language: language)))
         let seconds = try await asset.load(.duration).seconds
         #expect(seconds > 15 && seconds < 40)
         #expect(try await asset.loadTracks(withMediaType: .audio).isEmpty)
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         #expect(try await track.load(.naturalSize) == StartGuide.videoSize)
 
-        let captions = StartGuide.captions
+        let captions = StartGuide.captions(language: language)
         #expect(captions.count >= 4 && captions.first?.at == 0)
         #expect(captions.map(\.at) == captions.map(\.at).sorted())
         #expect(captions.allSatisfy { $0.at < seconds && $0.text.split(separator: " ").count <= 4 })
-        #expect(StartGuide.caption(at: 0) == captions.first?.text)
-        #expect(StartGuide.caption(at: seconds) == captions.last?.text)
+        #expect(StartGuide.caption(at: 0) == StartGuide.captions.first?.text)
+        #expect(StartGuide.caption(at: seconds) == StartGuide.captions.last?.text)
+        if language == "en" { #expect(asset.url.lastPathComponent == "guia.en.mp4", "La app en inglés enseña la app en inglés") }
     }
 
     // MARK: - Reseña

@@ -21,6 +21,6 @@ struct RouteBadge: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(Color(routeHex: route.color), in: Capsule())
-            .accessibilityLabel(route.name.hasPrefix("Ruta") ? route.name : "Ruta \(route.name)")
+            .accessibilityLabel(["Ruta", "Route"].contains(where: route.name.hasPrefix) ? route.name : String(localized: "Ruta \(route.name)"))
     }
 }

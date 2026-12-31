@@ -15,9 +15,9 @@ enum WakeFeedback: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .tooEarly: "Muy pronto"
-        case .onTime: "A tiempo"
-        case .tooLate: "Muy tarde"
+        case .tooEarly: String(localized: "Muy pronto")
+        case .onTime: String(localized: "A tiempo")
+        case .tooLate: String(localized: "Muy tarde")
         }
     }
 }
@@ -35,8 +35,10 @@ struct Arrival: Equatable {
     var learnedLeadTimeMinutes: Int?
     /// B10: hito de minutos tranquilos cruzado en este viaje.
     var milestone: Int? = nil
+    /// El boleto que se imprime al llegar.
+    var ticket: TripTicket? = nil
 
-    var placeName: String { destination.name ?? "tu parada" }
+    var placeName: String { destination.name ?? String(localized: "tu parada") }
 }
 
 /// Lo que BusNap sabe de un lugar: cuántas llegadas lleva, si se ignoró la
@@ -76,8 +78,8 @@ enum ArrivalFeedbackPolicy {
 
     /// La app dice qué hizo con la respuesta.
     static func reply(to answer: WakeFeedback, from old: Int, to new: Int) -> String {
-        if answer == .onTime { return "Seguimos con \(new) min antes." }
-        if new == old { return "\(new) min antes es el límite." }
-        return "La próxima vez, \(new) min antes."
+        if answer == .onTime { return String(localized: "Seguimos con \(new) min antes.") }
+        if new == old { return String(localized: "\(new) min antes es el límite.") }
+        return String(localized: "La próxima vez, \(new) min antes.")
     }
 }

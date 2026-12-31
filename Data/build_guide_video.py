@@ -5,10 +5,13 @@
         -destination id=<simulador> -derivedDataPath <carpeta>
     python3 Data/build_guide_video.py <simulador> <carpeta>            # graba y arma
     python3 Data/build_guide_video.py <simulador> <carpeta> --armar    # solo arma
+    python3 Data/build_guide_video.py <simulador> <carpeta> --ingles   # la app en inglés
 
 `GuideVideoRecorder` hace los toques y dice cuándo y dónde; aquí se corta, se
 acelera el trayecto, se oscurece mientras duermes y se dibuja cada toque.
-Escribe BusNap/Resources/Guide/guia.mp4 (sin sonido) y guia.json (los textos).
+Escribe BusNap/Resources/Guide/guia.mp4 (sin sonido) y guia.json (los textos y su
+segundo); en inglés, guia.en.mp4 y guia.en.json. Los textos van en español en los
+dos: la app los traduce con su catálogo.
 Necesita ffmpeg.
 """
 import json
@@ -23,7 +26,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "BusNap/Resources/Guide"
 DEVICE, BUILD = sys.argv[1], Path(sys.argv[2])
-RAW, MARKS = BUILD / "guia.mov", BUILD / "guia.txt"
+ENGLISH = "--ingles" in sys.argv
+NAME = "guia.en" if ENGLISH else "guia"
+RAW, MARKS = BUILD / f"{NAME}.mov", BUILD / f"{NAME}.txt"
 WIDTH, HEIGHT, FPS, POINTS = 720, 1558, 30, 414
 START = "20.9674,-89.6237"  # Centro de Mérida
 
@@ -45,8 +50,9 @@ def record():
         test = subprocess.run(
             ["xcodebuild", "test-without-building", "-project", str(ROOT / "BusNap.xcodeproj"), "-scheme", "BusNap",
              "-destination", f"id={DEVICE}", "-derivedDataPath", str(BUILD), "CODE_SIGNING_ALLOWED=NO",
-             "-parallel-testing-enabled", "NO", "-only-testing:BusNapUITests/GuideVideoRecorder"],
-            env={**os.environ, "TEST_RUNNER_BUSNAP_GRABAR": "1"}, capture_output=True, text=True)
+             "-parallel-testing-enabled", "NO", "-only-testing:BusNapUITests/GuideVideoRecorder",
+             "-testLanguage", "en" if ENGLISH else "es", "-testRegion", "US" if ENGLISH else "MX"],
+            env={**os.environ, "TEST_RUNNER_BUSNAP_GRABAR": "1", "TEST_RUNNER_BUSNAP_IDIOMA": "en" if ENGLISH else "es"}, capture_output=True, text=True)
     finally:
         video.send_signal(signal.SIGINT)
         video.wait()
@@ -82,7 +88,7 @@ def edit():
         (at("iniciar", 0.5), at("dormir"), 4.0, "Te guío al camión", None),
         (at("dormir"), at("suena", -1.5), 6.0, "Duerme", "noche"),
         (at("suena", -0.5), at("despierto", 0.4), None, "Te despierto antes", "alarma"),
-        (at("despierto", 0.4), at("fin", -0.5), 3.5, "Y llegas", None),
+        (at("despierto", 0.4), at("fin", -0.5), 5.0, "Y llegas", None),
     ]
     taps = ["buscar", "elegir", "avisar", "iniciar"]
 
@@ -115,9 +121,9 @@ def edit():
     OUT.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(RAW), "-filter_complex", ";".join(filters),
                     "-map", "[out]", "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-r", str(FPS),
-                    "-movflags", "+faststart", "-map_metadata", "-1", str(OUT / "guia.mp4")], check=True)
-    (OUT / "guia.json").write_text(json.dumps(captions, ensure_ascii=False, indent=2) + "\n")
-    print(f"{clock:.1f} s, desfase {late:.2f} s, {(OUT / 'guia.mp4').stat().st_size / 1e6:.1f} MB")
+                    "-movflags", "+faststart", "-map_metadata", "-1", str(OUT / f"{NAME}.mp4")], check=True)
+    (OUT / f"{NAME}.json").write_text(json.dumps(captions, ensure_ascii=False, indent=2) + "\n")
+    print(f"{clock:.1f} s, desfase {late:.2f} s, {(OUT / f'{NAME}.mp4').stat().st_size / 1e6:.1f} MB")
 
 
 if "--armar" not in sys.argv:

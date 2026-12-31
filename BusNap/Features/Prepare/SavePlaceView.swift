@@ -18,8 +18,13 @@ struct SavePlaceView: View {
 
     /// Ícono y el nombre que propone, si aún no escribes uno.
     static let icons: [(symbol: String, label: String)] = [
-        ("house.fill", "Casa"), ("briefcase.fill", "Trabajo"), ("graduationcap.fill", "Escuela"),
-        ("dumbbell.fill", "Gimnasio"), ("bag.fill", "Compras"), ("cross.fill", "Médico"), ("star.fill", "Otro"),
+        ("house.fill", String(localized: "Casa")),
+        ("briefcase.fill", String(localized: "Trabajo")),
+        ("graduationcap.fill", String(localized: "Escuela")),
+        ("dumbbell.fill", String(localized: "Gimnasio")),
+        ("bag.fill", String(localized: "Compras")),
+        ("cross.fill", String(localized: "Médico")),
+        ("star.fill", String(localized: "Otro")),
     ]
 
     private var saved: Destination? {

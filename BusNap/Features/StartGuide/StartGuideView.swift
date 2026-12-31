@@ -22,7 +22,17 @@ enum StartGuide {
 
     /// Viene dentro de la app: se ve sin internet. No tiene sonido.
     /// Se graba con `Data/build_guide_video.py`.
-    static var video: URL? { Bundle.main.url(forResource: "guia", withExtension: "mp4") }
+    static var video: URL? { video(language: language) }
+
+    static func video(language: String?) -> URL? { file("mp4", language) }
+
+    /// El idioma en que está la app: el video la muestra igual que se ve.
+    private static var language: String? { Bundle.main.preferredLocalizations.first }
+
+    private static func file(_ type: String, _ language: String?) -> URL? {
+        (language == "en" ? Bundle.main.url(forResource: "guia.en", withExtension: type) : nil)
+            ?? Bundle.main.url(forResource: "guia", withExtension: type)
+    }
     /// El tamaño del video, para apartar su lugar.
     static let videoSize = CGSize(width: 720, height: 1558)
 
@@ -32,18 +42,23 @@ enum StartGuide {
         let text: String
     }
 
-    static let captions: [Caption] = Bundle.main.url(forResource: "guia", withExtension: "json")
-        .flatMap { try? Data(contentsOf: $0) }
-        .flatMap { try? JSONDecoder().decode([Caption].self, from: $0) } ?? []
+    static let captions = captions(language: language)
+
+    static func captions(language: String?) -> [Caption] {
+        file("json", language)
+            .flatMap { try? Data(contentsOf: $0) }
+            .flatMap { try? JSONDecoder().decode([Caption].self, from: $0) } ?? []
+    }
 
     static func caption(at seconds: Double) -> String {
-        (captions.last { $0.at <= seconds } ?? captions.first)?.text ?? ""
+        (captions.last { $0.at <= seconds } ?? captions.first)
+            .map { String(localized: String.LocalizationValue($0.text)) } ?? ""
     }
 }
 
 struct StartGuideView: View {
     let settings: AppSettings
-    var button = "Empezar"
+    var button = String(localized: "Empezar")
     let done: () -> Void
 
     var body: some View {

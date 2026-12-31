@@ -41,9 +41,9 @@ nonisolated enum VehicleKind: Equatable, Sendable {
 
     var accessibilityName: String {
         switch self {
-        case .bus: "Tu autobús"
-        case .car: "Tu coche"
-        case .walker: "Tu ubicación"
+        case .bus: String(localized: "Tu autobús")
+        case .car: String(localized: "Tu coche")
+        case .walker: String(localized: "Tu ubicación")
         }
     }
 }

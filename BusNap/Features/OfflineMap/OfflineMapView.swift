@@ -119,7 +119,8 @@ struct OfflineMapView: UIViewRepresentable {
 
             if themeChanged || old?.journey != new.journey
                 || old?.routePath != new.routePath || old?.walks != new.walks || old?.destination != new.destination
-                || old?.alarmRadius != new.alarmRadius || old?.isTripActive != new.isTripActive {
+                || old?.alarmRadius != new.alarmRadius || old?.isTripActive != new.isTripActive
+                || old?.vehicle != new.vehicle {
                 updateTrip(view, new)
             }
             if old?.isTripActive != new.isTripActive || old?.vehicle != new.vehicle {
@@ -199,7 +200,8 @@ struct OfflineMapView: UIViewRepresentable {
                 }
             } else if new.routePath.count > 1 {
                 let path = new.routePath.map(\.coordinate)
-                overlays.append(MKPolyline(coordinates: path, count: path.count))
+                overlays.append(new.vehicle == .walker ? WalkLine(coordinates: path, count: path.count)
+                                                       : MKPolyline(coordinates: path, count: path.count))
             }
             for walk in new.walks where walk.count > 1 {
                 overlays.append(WalkLine(coordinates: walk.map(\.coordinate), count: walk.count))
@@ -213,7 +215,7 @@ struct OfflineMapView: UIViewRepresentable {
             target = new.destination.map {
                 let annotation = MKPointAnnotation()
                 annotation.coordinate = $0.coordinate
-                annotation.title = $0.name ?? "Destino"
+                annotation.title = $0.name ?? String(localized: "Destino")
                 return annotation
             }
             if let target { view.addAnnotation(target) }

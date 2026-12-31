@@ -23,7 +23,7 @@ struct CreditsView: View {
                     }
                     .padding(.vertical, 4)
 
-                    link("Sitio de la ATY", url: "https://transporteyucatan.org.mx/")
+                    link(String(localized: "Sitio de la ATY"), url: "https://transporteyucatan.org.mx/")
                 } header: {
                     Text("Rutas y paradas")
                 }
@@ -38,9 +38,9 @@ struct CreditsView: View {
                     }
                     .padding(.vertical, 4)
 
-                    link("Derechos de autor y licencia", url: "https://www.openstreetmap.org/copyright")
-                    link("Texto de la licencia ODbL", url: "https://opendatacommons.org/licenses/odbl/")
-                    link("Reportar un error en el mapa", url: "https://www.openstreetmap.org/fixthemap")
+                    link(String(localized: "Derechos de autor y licencia"), url: "https://www.openstreetmap.org/copyright")
+                    link(String(localized: "Texto de la licencia ODbL"), url: "https://opendatacommons.org/licenses/odbl/")
+                    link(String(localized: "Reportar un error en el mapa"), url: "https://www.openstreetmap.org/fixthemap")
                 } header: {
                     Text("Otras paradas y mapa sin conexión")
                 }

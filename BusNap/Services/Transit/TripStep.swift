@@ -41,13 +41,20 @@ nonisolated enum TripStep: Equatable, Sendable {
         return aboard ? .ride : .walk(minutes: leg.walking(toBoard: toBoard, streets: streets).walkMinutesToBoard)
     }
 
+    /// Sin una ruta que seguir por pasos. A pie vas despierto: nunca se dice "duerme".
+    static func calmTitle(onFoot: Bool, isApproaching: Bool) -> String {
+        if isApproaching { return String(localized: "Ya casi llegas") }
+        return onFoot ? String(localized: "Sigue caminando") : String(localized: "Ya puedes dormir")
+    }
+
     /// "Camina a tu parada", "Espera la R105", "Ya puedes dormir".
     func title(_ leg: RouteOption) -> String {
         switch self {
-        case .walk: "Camina a tu parada"
-        case .wait: "Espera \(leg.route.called)"
-        case .ride: "Ya puedes dormir"
-        case .getOff(let stops): stops == 1 ? "Bájate en la siguiente" : "Bájate en \(stops) paradas"
+        case .walk: String(localized: "Camina a tu parada")
+        case .wait: String(localized: "Espera \(leg.route.called)")
+        case .ride: String(localized: "Ya puedes dormir")
+        case .getOff(1): String(localized: "Bájate en la siguiente")
+        case .getOff(let stops): String(localized: "Bájate en \(stops) paradas")
         }
     }
 
@@ -56,10 +63,13 @@ nonisolated enum TripStep: Equatable, Sendable {
         switch self {
         case .walk(let minutes):
             let pass = leg.times?.next(after: date.addingTimeInterval(Double(minutes) * 60))
-            return leg.board.displayName + (pass.map { " · Horario \(StopTimes.clock($0.board))" } ?? "")
-        case .wait: return leg.times?.line(arriving: date) ?? (leg.learned == nil ? "En \(leg.board.displayName)" : leg.board.displayName)
-        case .ride: return "Bajas en \(place)"
-        case .getOff: return "Luego toma \(leg.route.called)"
+            return leg.board.displayName + (pass.map { " · " + String(localized: "Horario \(StopTimes.clock($0.board))") } ?? "")
+        case .wait:
+            if let line = leg.times?.line(arriving: date) { return line }
+            // Clave propia: "En 2 paradas" y "En La Chaya Maya" no se traducen igual.
+            return leg.learned == nil ? String(localized: "en.lugar", defaultValue: "En \(leg.board.displayName)") : leg.board.displayName
+        case .ride: return String(localized: "Bajas en \(place)")
+        case .getOff: return String(localized: "Luego toma \(leg.route.called)")
         }
     }
 }

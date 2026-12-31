@@ -13,7 +13,7 @@ struct WidgetTipRow: View {
     let favorites: [SharedFavorite]
     let dismiss: () -> Void
 
-    private var name: String { favorites.first?.name ?? "tu viaje" }
+    private var name: String { favorites.first?.name ?? String(localized: "tu viaje") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
@@ -23,8 +23,8 @@ struct WidgetTipRow: View {
                     Text("Inicia \(name) sin abrir BusNap")
                         .font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
-                    step(1, "Mantén presionado un espacio vacío de tu pantalla de inicio.")
-                    step(2, "Toca + y busca BusNap.")
+                    step(1, String(localized: "Mantén presionado un espacio vacío de tu pantalla de inicio."))
+                    step(2, String(localized: "Toca + y busca BusNap."))
                 }
             }
             Button(action: dismiss) {

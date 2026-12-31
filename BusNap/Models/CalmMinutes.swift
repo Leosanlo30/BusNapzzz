@@ -26,21 +26,21 @@ nonisolated enum CalmMinutes {
     /// Línea extra en la tarjeta de llegada al cruzar un hito.
     static func milestoneLine(_ milestone: Int) -> String {
         milestone == 1_440
-            ? "Un día entero de viaje tranquilo."
-            : "\(name(milestone)) de viaje tranquilo."
+            ? String(localized: "Un día entero de viaje tranquilo.")
+            : String(localized: "\(name(milestone)) de viaje tranquilo.")
     }
 
-    /// Texto de la tarjeta para compartir (B14): sin parada ni ubicación.
-    static func shareLine(_ milestone: Int) -> String {
-        let text = "\(name(milestone)) de viaje tranquilo"
+    /// El hito escrito en el boleto: "5 horas de viaje tranquilo".
+    static func milestoneTitle(_ milestone: Int) -> String {
+        let text = String(localized: "\(name(milestone)) de viaje tranquilo")
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     static func name(_ milestone: Int) -> String {
         switch milestone {
-        case 60: "1 hora"
-        case 1_440: "un día entero"
-        default: "\(milestone / 60) horas"
+        case 60: String(localized: "1 hora")
+        case 1_440: String(localized: "un día entero")
+        default: String(localized: "\(milestone / 60) horas")
         }
     }
 

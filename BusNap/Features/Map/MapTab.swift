@@ -38,8 +38,8 @@ struct MapTab: View {
     @ViewBuilder
     private var hint: some View {
         if viewModel.isOffline {
-            NoticeBanner(kind: .info, icon: "wifi.slash", title: "Sin conexión",
-                         message: "Toca a dónde vas.", surface: .map)
+            NoticeBanner(kind: .info, icon: "wifi.slash", title: String(localized: "Sin conexión"),
+                         message: String(localized: "Toca a dónde vas."), surface: .map)
         } else {
             Label("Toca a dónde vas", systemImage: "hand.tap.fill")
                 .font(.headline)
@@ -342,6 +342,10 @@ private struct MapCanvas: View {
         return .mapAccent(colorScheme)
     }
 
+    private var walkInk: Color {
+        appearance.style.isImagery ? .white : .mapWalk(isCartoon ? .light : colorScheme)
+    }
+
     var body: some View {
         MapReader { proxy in
             Map(position: $cameraPosition, scope: mapScope) {
@@ -363,7 +367,10 @@ private struct MapCanvas: View {
                     UserAnnotation()
                 }
 
-                if routePath.count > 1 {
+                if routePath.count > 1, vehicle == .walker {
+                    // Todo el viaje es caminando.
+                    MapPolyline(coordinates: routePath.map(\.coordinate)).stroke(walkInk, style: .walk)
+                } else if routePath.count > 1 {
                     if isCartoon {
                         MapPolyline(coordinates: routePath.map(\.coordinate))
                             .stroke(Color.ink, style: StrokeStyle(lineWidth: 15, lineCap: .round, lineJoin: .round))
@@ -391,7 +398,7 @@ private struct MapCanvas: View {
 
                 ForEach(walks, id: \.self) { walk in
                     MapPolyline(coordinates: walk.map(\.coordinate))
-                        .stroke(appearance.style.isImagery ? .white : .mapWalk(isCartoon ? .light : colorScheme), style: .walk)
+                        .stroke(walkInk, style: .walk)
                 }
 
                 if let leg = journey?.first, !isTripActive {
@@ -410,7 +417,7 @@ private struct MapCanvas: View {
                         .foregroundStyle(accent.opacity(isTripActive ? 0.18 : 0.10))
                         .stroke(accent, style: StrokeStyle(lineWidth: 2, dash: isTripActive ? [] : [6, 4]))
 
-                    Marker(destination.name ?? "Destino",
+                    Marker(destination.name ?? String(localized: "Destino"),
                            systemImage: isTripActive ? "bell.and.waves.left.and.right.fill" : "mappin",
                            coordinate: destination.coordinate)
                         .tint(accent)

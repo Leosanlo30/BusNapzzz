@@ -13,7 +13,15 @@ nonisolated enum LearnedColor: String, CaseIterable, Codable, Sendable, Identifi
     case verde, naranja, azul, rojo, gris
 
     var id: String { rawValue }
-    var label: String { rawValue.capitalized }
+    var label: String {
+        switch self {
+        case .verde: String(localized: "Verde")
+        case .naranja: String(localized: "Naranja")
+        case .azul: String(localized: "Azul")
+        case .rojo: String(localized: "Rojo")
+        case .gris: String(localized: "Gris")
+        }
+    }
     var hex: String {
         switch self {
         case .verde: "8FCB74"
@@ -54,7 +62,7 @@ nonisolated struct LearnedRoute: Codable, Equatable, Identifiable, Sendable {
     var askedStops = false
 
     /// Mientras no le pones nombre.
-    static let unnamed = "Mi camión"
+    static var unnamed: String { String(localized: "Mi camión") }
     /// Viajes antes de contar paradas: un semáforo en rojo una vez parece parada.
     static let ridesToLearnStops = 4
     /// En cuántos de esos viajes se detuvo ahí.
@@ -153,12 +161,12 @@ extension LearnedRoute {
                     routeNames: [self.name])
         }
         let between = known.enumerated().map { index, along in
-            stop(index + 1, "Parada \(index + 1)", Geometry.point(at: along, on: ride, alongs: rideAlongs) ?? end.coordinate)
+            stop(index + 1, String(localized: "Parada \(index + 1)"), Geometry.point(at: along, on: ride, alongs: rideAlongs) ?? end.coordinate)
         }
-        let alight = stop(known.count + 1, "Donde te bajas", end.coordinate)
+        let alight = stop(known.count + 1, String(localized: "Donde te bajas"), end.coordinate)
         return Journey(legs: [
             RouteOption(id: "aprendida-\(id)", route: sign, headsign: "",
-                        board: stop(0, from > 0 ? "Donde estás" : "Donde te subiste", board), alight: alight,
+                        board: stop(0, from > 0 ? String(localized: "Donde estás") : String(localized: "Donde te subiste"), board), alight: alight,
                         walkToBoard: walk, walkFromAlight: Geometry.distance(end.coordinate, destination),
                         stopCount: known.count + 1, ridePath: ride, rideStops: between + [alight],
                         rideStopAlongs: known + [rideLength], rideAlongs: rideAlongs,

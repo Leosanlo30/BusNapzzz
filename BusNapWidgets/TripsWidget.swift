@@ -25,10 +25,10 @@ struct ChooseTripWidgetIntent: WidgetConfigurationIntent {
 struct TripsProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> TripsEntry {
         TripsEntry(date: .now,
-                   favorites: [SharedFavorite(id: "casa", name: "Casa", icon: "house.fill",
-                                              color: "coral", summary: "Te aviso 5 min antes"),
-                               SharedFavorite(id: "trabajo", name: "Trabajo", icon: "briefcase.fill",
-                                              color: "azul", summary: "Te aviso 5 min antes")],
+                   favorites: [SharedFavorite(id: "casa", name: String(localized: "Casa"), icon: "house.fill",
+                                              color: "coral", summary: String(localized: "Te aviso 5 min antes")),
+                               SharedFavorite(id: "trabajo", name: String(localized: "Trabajo"), icon: "briefcase.fill",
+                                              color: "azul", summary: String(localized: "Te aviso 5 min antes"))],
                    trip: nil)
     }
 

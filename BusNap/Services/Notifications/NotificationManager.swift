@@ -24,8 +24,8 @@ final class NotificationManager: NotificationScheduling, @unchecked Sendable {
 
     /// Registra las acciones de los avisos. Llamar al arrancar la app.
     nonisolated static func registerCategories() {
-        let stopRequested = UNNotificationAction(identifier: stopRequestedAction, title: "Ya la pedí")
-        let open = UNNotificationAction(identifier: openAction, title: "Abrir", options: [.foreground])
+        let stopRequested = UNNotificationAction(identifier: stopRequestedAction, title: String(localized: "Ya la pedí"))
+        let open = UNNotificationAction(identifier: openAction, title: String(localized: "Abrir"), options: [.foreground])
         let category = UNNotificationCategory(identifier: stopRequestCategory,
                                               actions: [stopRequested, open], intentIdentifiers: [])
         UNUserNotificationCenter.current().setNotificationCategories([category])

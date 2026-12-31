@@ -53,6 +53,8 @@ struct RoutePreview: View {
         let bells: [RouteCoordinate]
     }
     private var drawn: Drawn { Drawn(journey: journey, bells: wakePoints) }
+    /// Todo el viaje es caminando: el camino entero va punteado.
+    private var isOnFoot: Bool { vehicle == .walker }
 
     /// Cuándo se movió el mapa por última vez, sin volver a dibujar la vista.
     private final class CameraMotion {
@@ -147,8 +149,8 @@ struct RoutePreview: View {
                 }
             } else if routePath.count > 1 {
                 MapPolyline(coordinates: routePath.map(\.coordinate))
-                    .stroke(Color.mapAccent(colorScheme),
-                            style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    .stroke(isOnFoot ? Color.mapWalk(colorScheme) : .mapAccent(colorScheme),
+                            style: isOnFoot ? .walk : StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
             ForEach(shownBells, id: \.self) { point in
                 Annotation("", coordinate: point.coordinate) { bell.opacity(opacity(of: point)) }

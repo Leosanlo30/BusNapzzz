@@ -16,9 +16,9 @@ struct WidgetGallery: View {
     private let arrive = Date.now.addingTimeInterval(23 * 60)
     private let route = RouteTag(name: "R105", color: "B71C50", textColor: "FFFFFF")
     private let favorites = [
-        SharedFavorite(id: "1", name: "Casa", icon: "house.fill", color: "coral", summary: "Te aviso 5 min antes"),
-        SharedFavorite(id: "2", name: "Trabajo", icon: "briefcase.fill", color: "azul", summary: "Te aviso 8 min antes"),
-        SharedFavorite(id: "3", name: "Escuela", icon: "graduationcap.fill", color: "verde", summary: "Te aviso 5 min antes, sin sonido"),
+        SharedFavorite(id: "1", name: String(localized: "Casa"), icon: "house.fill", color: "coral", summary: String(localized: "Te aviso \(5) min antes")),
+        SharedFavorite(id: "2", name: String(localized: "Trabajo"), icon: "briefcase.fill", color: "azul", summary: String(localized: "Te aviso \(8) min antes")),
+        SharedFavorite(id: "3", name: String(localized: "Escuela"), icon: "graduationcap.fill", color: "verde", summary: String(localized: "Te aviso \(5) min antes, sin sonido")),
     ]
 
     var body: some View {
@@ -28,16 +28,16 @@ struct WidgetGallery: View {
                                isGPSLost: false, progress: 0.35, alarmMark: 0.8))
                 activity(.init(phase: .riding, distanceText: "3.1 km", alarmAt: nil, arriveAt: arrive,
                                isGPSLost: false, progress: 0.3, alarmMark: 0.75, route: route,
-                               stopsText: "Cambias a la R907 en 3 paradas", alarmStops: 1))
+                               stopsText: String(localized: "Cambias a la \("R907") en \(State.alarmStopsText(3))"), alarmStops: 1))
                 activity(.init(phase: .alarm, distanceText: "600 m", alarmAt: alarm, arriveAt: arrive,
                                isGPSLost: false, progress: 0.82, alarmMark: 0.8))
                 activity(.init(phase: .alarm, distanceText: "600 m", alarmAt: nil, arriveAt: arrive,
                                isGPSLost: false, progress: 0.82, alarmMark: 0.8,
-                               stopsText: "Camina 4 min a TAME 68 y toma la R907", wakeTitle: "Te bajas en 2 paradas"))
+                               stopsText: String(localized: "Camina \(4) min a \("TAME 68")"), wakeTitle: String(localized: "Te bajas en \(2) paradas")))
                 activity(.init(phase: .arrived, distanceText: "0 m", alarmAt: alarm, arriveAt: arrive,
                                isGPSLost: false, progress: 1, alarmMark: 0.8))
                 HStack(spacing: 12) {
-                    widget(.systemSmall, trip: SharedTripState(destinationName: "Casa", alarmAt: alarm, arriveAt: arrive),
+                    widget(.systemSmall, trip: SharedTripState(destinationName: String(localized: "Casa"), alarmAt: alarm, arriveAt: arrive),
                            size: CGSize(width: 158, height: 158))
                     widget(.systemSmall, trip: SharedTripState(destinationName: "Paseo de Montejo", alarmAt: nil, arriveAt: arrive,
                                                                route: route, alarmStops: 3),

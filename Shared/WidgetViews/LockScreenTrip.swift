@@ -25,21 +25,22 @@ struct LockScreenTrip: View {
             HStack(alignment: .lastTextBaseline) {
                 Group {
                     if let stops = state.alarmStops {
-                        value("\(state.wakeVerb) en", TripActivityAttributes.ContentState.alarmStopsText(stops), alignment: .leading)
+                        value(String(localized: "\(state.wakeVerb) en"),
+                              TripActivityAttributes.ContentState.alarmStopsText(stops), alignment: .leading)
                     } else {
                         time(state.wakeVerb, state.alarmAt, alignment: .leading)
                     }
                 }
                 .foregroundStyle(Color.wake)
                 Spacer()
-                time("Llegas", state.arriveAt, alignment: .trailing)
+                time(String(localized: "Llegas"), state.arriveAt, alignment: .trailing)
             }
             TripStripView(progress: state.progress, alarmMark: state.alarmMark)
             HStack(spacing: 8) {
                 if let route = state.route {
                     RouteTagView(route: route, font: .footnote.weight(.heavy))
                 }
-                Text(state.stopsText ?? "\(state.distanceText) a \(place)")
+                Text(state.stopsText ?? String(localized: "\(state.distanceText) a \(place)"))
                     .lineLimit(1)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 8)
@@ -86,9 +87,9 @@ struct LockScreenTrip: View {
 
     private var alarm: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(state.wakeTitle ?? "Bájate en la siguiente")
+            Text(state.wakeTitle ?? String(localized: "Bájate en la siguiente"))
                 .font(.title2.weight(.bold))
-            Text(state.stopsText ?? "Ya casi llegas a \(place).")
+            Text(state.stopsText ?? String(localized: "Ya casi llegas a \(place)."))
                 .font(.subheadline.weight(.medium))
                 .lineLimit(2)
         }

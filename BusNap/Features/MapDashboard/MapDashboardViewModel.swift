@@ -88,8 +88,8 @@ final class MapDashboardViewModel {
 
     /// "2 paradas antes" o "5 min antes", cuando aún no hay hora estimada.
     var alarmLeadShort: String {
-        guard wakesByStops else { return "\(leadTime.minutes) min antes" }
-        return settings.stopsBefore == 1 ? "1 parada antes" : "\(settings.stopsBefore) paradas antes"
+        guard wakesByStops else { return String(localized: "\(leadTime.minutes) min antes") }
+        return settings.stopsBefore == 1 ? String(localized: "1 parada antes") : String(localized: "\(settings.stopsBefore) paradas antes")
     }
 
     func updateStopsBefore(_ count: Int) {
@@ -109,11 +109,11 @@ final class MapDashboardViewModel {
     /// "Bájate en la siguiente" o "Te bajas en 2 paradas".
     var wakeTitle: String {
         if let minutes = wakeMinutesLeft, tripEngine.alarmedTrip?.journey?.countsStops == false {
-            return "Te bajas en \(minutes) min"
+            return String(localized: "Te bajas en \(minutes) min")
         }
-        guard let left = wakeStopsLeft, left >= 2 else { return "Bájate en la siguiente" }
-        if let minutes = wakeMinutesLeft { return "Te bajas en \(minutes) min" }
-        return "Te bajas en \(left) paradas"
+        guard let left = wakeStopsLeft, left >= 2 else { return String(localized: "Bájate en la siguiente") }
+        if let minutes = wakeMinutesLeft { return String(localized: "Te bajas en \(minutes) min") }
+        return String(localized: "Te bajas en \(left) paradas")
     }
 
     // MARK: Te pasaste (B18)
@@ -312,7 +312,7 @@ final class MapDashboardViewModel {
     /// "Espera la R105" y lo que ayuda a hacerlo.
     func tripInstruction(at date: Date) -> (title: String, detail: String)? {
         guard let step = tripStep, let current = stepLeg else { return nil }
-        let place = selectedDestination?.name ?? "tu parada"
+        let place = selectedDestination?.name ?? String(localized: "tu parada")
         guard step == .wait, let board = waitingPass(at: date)?.board else {
             return (step.title(current.leg), step.detail(current.leg, place: place, at: date))
         }
@@ -336,20 +336,28 @@ final class MapDashboardViewModel {
     /// que las paradas o la distancia que faltan.
     func tripFigure(at date: Date) -> (value: String, unit: String)? {
         switch tripStep {
-        case .walk(let minutes)?: return ("\(minutes)", "min a pie")
+        case .walk(let minutes)?: return ("\(minutes)", String(localized: "min a pie"))
         case .wait?:
             guard let board = waitingPass(at: date)?.board else { return nil }
             let minutes = Int((board.timeIntervalSince(date) / 60).rounded(.up))
-            if minutes <= 0 { return ("Ya", "debería llegar") }
-            if minutes > 60 { return (board.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()), "según el horario") }
-            return ("\(minutes)", "min, según el horario")
-        case .getOff(let stops)?: return ("\(stops)", stops == 1 ? "parada para bajar" : "paradas para bajar")
+            if minutes <= 0 { return (String(localized: "Ya"), String(localized: "debería llegar")) }
+            if minutes > 60 {
+                return (board.clockTime(), String(localized: "según el horario"))
+            }
+            return ("\(minutes)", String(localized: "min, según el horario"))
+        case .getOff(let stops)?: return ("\(stops)", Self.stopsUnit(stops, changes: false))
         case .ride?:
             guard let metersToWake else { return nil }
             let parts = settings.formattedDistance(metersToWake).split(whereSeparator: \.isWhitespace)
-            return (parts.first.map(String.init) ?? "", parts.dropFirst().joined(separator: " ") + " para despertarte")
+            return (parts.first.map(String.init) ?? "", String(localized: "\(parts.dropFirst().joined(separator: " ")) para despertarte"))
         case nil: return nil
         }
+    }
+
+    /// "paradas para bajar" o, si sigue otro camión, "paradas para cambiar".
+    static func stopsUnit(_ count: Int, changes: Bool) -> String {
+        if changes { return count == 1 ? String(localized: "parada para cambiar") : String(localized: "paradas para cambiar") }
+        return count == 1 ? String(localized: "parada para bajar") : String(localized: "paradas para bajar")
     }
 
     /// Metros antes de la bajada en que suena en ese camión.
@@ -457,9 +465,11 @@ final class MapDashboardViewModel {
 
     /// Lo que se está haciendo mientras no hay viaje que enseñar; `nil` si ya hay.
     var searchStatus: String? {
-        if isSearchingJourneys { return isLocating ? "Buscando tu ubicación…" : "Buscando tu camión…" }
+        if isSearchingJourneys {
+            return isLocating ? String(localized: "Buscando tu ubicación…") : String(localized: "Buscando tu camión…")
+        }
         // Con camión ya elegido no se espera el cálculo en coche.
-        return isLoadingETA && (settings.travelMode != .transit || selectedJourney == nil) ? "Calculando ruta…" : nil
+        return isLoadingETA && (settings.travelMode != .transit || selectedJourney == nil) ? String(localized: "Calculando ruta…") : nil
     }
     /// Lo que se revisó para sugerir la ruta; al llegar, el mapa lo enseña.
     private(set) var routeSearch: RouteSearch?
@@ -613,7 +623,7 @@ final class MapDashboardViewModel {
     /// falta: el paso ya dice en cuántas paradas suena.
     var stopsAheadLine: String? {
         guard !isStopCountExact, let count = stopsAhead?.count, count > 0 else { return nil }
-        return count == 1 ? "≈ 1 parada" : "≈ \(count) paradas"
+        return count == 1 ? String(localized: "≈ 1 parada") : String(localized: "≈ \(count) paradas")
     }
 
     private func loadRouteStops() {
@@ -712,7 +722,7 @@ final class MapDashboardViewModel {
     }
 
     private var rideRoute: RouteTag? {
-        rideLeg.map { RouteTag(name: $0.leg.route.name, color: $0.leg.route.color, textColor: $0.leg.route.textColor) }
+        rideLeg.map { RouteTag($0.leg.route) }
     }
 
     /// "Bajas en 4 paradas", "Cambias a la R2 en 5 paradas" o qué hacer antes de subir.
@@ -720,18 +730,22 @@ final class MapDashboardViewModel {
         guard let ride = rideLeg else { return nil }
         switch (tripStep, stepLeg) {
         case (.walk(let minutes)?, let current?):
-            return "Camina \(minutes) min a \(current.leg.learned == nil ? current.leg.board.displayName : "tu parada")"
+            let board = current.leg.learned == nil ? current.leg.board.displayName : String(localized: "tu parada")
+            return String(localized: "Camina \(minutes) min a \(board)")
         case (.wait?, let current?):
-            let every = current.leg.times?.headway(at: .now).map { " · cada \($0) min" } ?? ""
-            return "Espera \(current.leg.route.called)\(every)"
+            let called = current.leg.route.called
+            return current.leg.times?.headway(at: .now).map { String(localized: "Espera \(called) · cada \($0) min") }
+                ?? String(localized: "Espera \(called)")
         case (.getOff?, let current?):
-            return "\(tripStep?.title(current.leg) ?? "") y toma \(current.leg.route.called)"
+            return String(localized: "\(tripStep?.title(current.leg) ?? "") y toma \(current.leg.route.called)")
         default: break
         }
         guard isStopCountExact, let count = stopsAhead?.count, count > 0 else { return nil }
-        let stops = TripActivityAttributes.ContentState.alarmStopsText(count)
-        guard ride.index + 1 < ride.journey.legs.count else { return "Bajas en \(stops)" }
-        return "Cambias a la \(ride.journey.legs[ride.index + 1].route.name) en \(stops)"
+        guard ride.index + 1 < ride.journey.legs.count else {
+            return count == 1 ? String(localized: "Bajas en 1 parada") : String(localized: "Bajas en \(count) paradas")
+        }
+        let next = ride.journey.legs[ride.index + 1].route.name
+        return String(localized: "Cambias a la \(next) en \(TripActivityAttributes.ContentState.alarmStopsText(count))")
     }
 
     /// Paradas que faltan para que suene en el tramo en que vas.
@@ -743,7 +757,7 @@ final class MapDashboardViewModel {
 
     var activityPlaceName: String {
         arrival?.placeName ?? ringingTransfer?.from.alight.displayName ?? missedStop?.name
-            ?? selectedDestination?.name ?? "tu parada"
+            ?? selectedDestination?.name ?? String(localized: "tu parada")
     }
 
     /// Los viajes guardados, como los ve el widget.
@@ -754,7 +768,7 @@ final class MapDashboardViewModel {
     /// El viaje en curso, como lo ve el widget.
     var sharedTrip: SharedTripState? {
         guard isTripActive else { return nil }
-        return SharedTripState(destinationName: selectedDestination?.name ?? "tu parada",
+        return SharedTripState(destinationName: selectedDestination?.name ?? String(localized: "tu parada"),
                                alarmAt: estimatedAlarm.map(Self.minute),
                                arriveAt: estimatedArrival.map(Self.minute),
                                route: rideRoute,
@@ -774,7 +788,7 @@ final class MapDashboardViewModel {
         guard !query.isEmpty else { return [] }
 
         if let point = CoordinateParser.parse(query) {
-            return [.point(Destination(name: "Punto exacto", latitude: point.latitude, longitude: point.longitude))]
+            return [.point(Destination(name: String(localized: "Punto exacto"), latitude: point.latitude, longitude: point.longitude))]
         }
 
         let favoriteMatches = savedFavorites
@@ -972,7 +986,7 @@ final class MapDashboardViewModel {
                     selectPlace(place)
                 }
             } catch {
-                errorMessage = "No pude abrir ese lugar. Revisa tu conexión."
+                errorMessage = String(localized: "No pude abrir ese lugar. Revisa tu conexión.")
                 errorNeedsSettings = false
             }
         }
@@ -990,7 +1004,7 @@ final class MapDashboardViewModel {
     /// cancelarlo por accidente.
     func handleMapTap(at coordinate: CLLocationCoordinate2D) {
         guard !isTripActive, tripUIState != .finished else { return }
-        let placeholder = "Punto seleccionado"
+        let placeholder = String(localized: "Punto seleccionado")
         let destination = Destination(name: placeholder, latitude: coordinate.latitude, longitude: coordinate.longitude)
         updateDestination(destination)
 
@@ -1042,7 +1056,7 @@ final class MapDashboardViewModel {
     /// Persiste el nombre editado y actualiza el favorito si ya existe (upsert).
     func confirmDestinationName() {
         let trimmed = destinationName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = trimmed.isEmpty ? "Punto seleccionado" : trimmed
+        let name = trimmed.isEmpty ? String(localized: "Punto seleccionado") : trimmed
         tripEngine.updateDestinationName(name)
 
         guard let dest = tripEngine.currentDestination,
@@ -1094,7 +1108,7 @@ final class MapDashboardViewModel {
     func quickStart(_ favorite: Destination) {
         updateDestination(favorite)
         activateTrip()
-        if isTripActive { quickStartNotice = favorite.name ?? "tu viaje" }
+        if isTripActive { quickStartNotice = favorite.name ?? String(localized: "tu viaje") }
     }
 
     /// "Deshacer": por un toque accidental, de pie en un camión.
@@ -1111,8 +1125,8 @@ final class MapDashboardViewModel {
     /// Lo que pasará al tocar "Iniciar", debajo del nombre del favorito.
     func planSummary(for favorite: Destination) -> String {
         let minutes = arrivalFeedback.record(for: favorite).leadTimeMinutes ?? preferencesStore.loadLeadTime().minutes
-        let summary = "Te aviso \(minutes) min antes"
-        return settings.alarmMode == .silent ? summary + ", sin sonido" : summary
+        return settings.alarmMode == .silent ? String(localized: "Te aviso \(minutes) min antes, sin sonido")
+                                             : String(localized: "Te aviso \(minutes) min antes")
     }
 
     /// El favorito al que más se viaja, si es habitual (3 viajes en 2 semanas).
@@ -1144,13 +1158,14 @@ final class MapDashboardViewModel {
         var id: String { favorite.map { "\($0.latitude),\($0.longitude)" } ?? icon }
     }
 
-    nonisolated static let suggestedFavorites = [("Casa", "house.fill"), ("Trabajo", "briefcase.fill"),
-                                                 ("Escuela", "graduationcap.fill")]
+    nonisolated static let suggestedFavorites = [(String(localized: "Casa"), "house.fill"),
+                                                 (String(localized: "Trabajo"), "briefcase.fill"),
+                                                 (String(localized: "Escuela"), "graduationcap.fill")]
 
     /// Tres espacios: primero los favoritos guardados, después las sugerencias libres.
     var favoriteSlots: [FavoriteSlot] {
         let saved = savedFavorites.prefix(3).map {
-            FavoriteSlot(label: $0.name ?? "Favorito", icon: $0.icon ?? "star.fill", favorite: $0)
+            FavoriteSlot(label: $0.name ?? String(localized: "Favorito"), icon: $0.icon ?? "star.fill", favorite: $0)
         }
         let free = Self.suggestedFavorites
             .filter { label, icon in !savedFavorites.contains { $0.icon == icon || $0.name == label } }
@@ -1338,7 +1353,7 @@ final class MapDashboardViewModel {
     func deleteFavorite(_ favorite: Destination) {
         guard let index = savedFavorites.firstIndex(where: { $0.isSamePlace(as: favorite) }) else { return }
         deletedFavorite = (savedFavorites[index], index)
-        deletedFavoriteName = favorite.name ?? "Viaje guardado"
+        deletedFavoriteName = favorite.name ?? String(localized: "Viaje guardado")
         removeFavorite(favorite)
     }
 
@@ -1465,9 +1480,14 @@ final class MapDashboardViewModel {
 
     var week: TripWeek? { TripWeek(finishedTrips) }
 
-    private func logTrip(minutes: Int) {
-        finishedTrips.append(FinishedTrip(date: .now, minutes: minutes))
+    @discardableResult
+    private func logTrip(_ trip: ActiveTrip, minutes: Int) -> FinishedTrip {
+        let finished = FinishedTrip(date: .now, minutes: minutes,
+                                    routes: trip.journey?.legs.map { RouteTag($0.route) },
+                                    onFoot: trip.isOnFoot ? true : nil)
+        finishedTrips.append(finished)
         tripLog.save(finishedTrips)
+        return finished
     }
 
     /// El camión siguió de largo: ese viaje no se cuenta como tranquilo.
@@ -1502,13 +1522,13 @@ final class MapDashboardViewModel {
             return
 
         case .denied, .restricted:
-            showError("Activa la ubicación para usar la alarma.", needsSettings: true)
+            showError(String(localized: "Activa la ubicación para usar la alarma."), needsSettings: true)
             return
 
         case .authorizedWhenInUse:
             pendingActivation = true
             locationManager.requestAlwaysAuthorization()
-            showError("Pon la ubicación en \"Siempre\".", needsSettings: true)
+            showError(String(localized: "Pon la ubicación en \"Siempre\"."), needsSettings: true)
             return
 
         case .authorizedAlways:
@@ -1581,9 +1601,9 @@ final class MapDashboardViewModel {
             guard let point else { return nil }
             return savedFavorites.first { Geometry.distance($0.coordinate, point) <= RoutePlanner.maxWalk }?.name
         }
-        let end = place(near: route.path.last?.coordinate) ?? route.destination.name ?? "tu parada"
-        guard let start = place(near: route.path.first?.coordinate), start != end else { return "A \(end)" }
-        return "\(start) a \(end)"
+        let end = place(near: route.path.last?.coordinate) ?? route.destination.name ?? String(localized: "tu parada")
+        guard let start = place(near: route.path.first?.coordinate), start != end else { return String(localized: "A \(end)") }
+        return String(localized: "\(start) a \(end)")
     }
 
     func useLearnedStops(_ id: UUID, _ uses: Bool) {
@@ -1627,16 +1647,21 @@ final class MapDashboardViewModel {
         tripEngine.triggerArrival()
     }
 
-    /// Solo para `-demo arrival`: como si el viaje hubiera durado eso.
-    func demoTraveled(_ minutes: Int) {
+    /// Solo para `-demo arrival`: como si el viaje hubiera durado eso y llegaras a esa hora.
+    func demoTraveled(_ minutes: Int, at date: Date) {
         guard let current = arrival else { return }
         arrival = Arrival(destination: current.destination, minutesTraveled: minutes,
-                          leadTimeMinutes: current.leadTimeMinutes, asksFeedback: current.asksFeedback)
+                          leadTimeMinutes: current.leadTimeMinutes, asksFeedback: current.asksFeedback,
+                          ticket: current.ticket.map {
+                              TripTicket(trip: FinishedTrip(date: date, minutes: minutes, routes: $0.trip.routes,
+                                                            onFoot: $0.trip.onFoot), board: $0.board, alight: $0.alight)
+                          })
     }
 
     /// Solo para `-demo milestone`: la llegada cruza un hito.
     func demoMilestone(_ minutes: Int) {
         arrival?.milestone = minutes
+        arrival?.ticket?.milestone = minutes
     }
 
     /// Solo para `-demo missed`: como si el camión siguiera de largo.
@@ -1675,7 +1700,8 @@ final class MapDashboardViewModel {
         let minutes = max(0, Int(Date.now.timeIntervalSince(trip.startedAt) / 60))
         let calmBefore = settings.calmMinutes
         settings.calmMinutes += minutes
-        logTrip(minutes: minutes)
+        let milestone = CalmMinutes.crossed(from: calmBefore, to: settings.calmMinutes)
+        let finished = logTrip(trip, minutes: minutes)
         learnArrival(trip)
 
         // Primero la llegada y después el reinicio: `cancelTrip()` publica sus
@@ -1685,7 +1711,8 @@ final class MapDashboardViewModel {
                           minutesTraveled: minutes,
                           leadTimeMinutes: trip.leadTimeMinutes,
                           asksFeedback: ArrivalFeedbackPolicy.shouldAsk(record),
-                          milestone: CalmMinutes.crossed(from: calmBefore, to: settings.calmMinutes))
+                          milestone: milestone,
+                          ticket: TripTicket(finished, journey: trip.journey, milestone: milestone))
         cancelTrip()
         // El final del viaje suena, salvo que el usuario eligió no hacer ruido.
         if trip.alarmMode != .silent { tripEngine.playArrivalChime() }
@@ -1781,7 +1808,7 @@ final class MapDashboardViewModel {
             continueAfterTransfer()
         } else {
             if let trip = tripEngine.alarmedTrip {
-                logTrip(minutes: max(0, Int(Date.now.timeIntervalSince(trip.startedAt) / 60)))
+                logTrip(trip, minutes: max(0, Int(Date.now.timeIntervalSince(trip.startedAt) / 60)))
                 learnArrival(trip)
                 dismissFinished()
                 // Falta lo último de la ruta: se anota igual que al deslizar.
@@ -1972,9 +1999,9 @@ final class MapDashboardViewModel {
             startTrip()
         case .denied, .restricted:
             pendingActivation = false
-            showError("Activa la ubicación para usar la alarma.", needsSettings: true)
+            showError(String(localized: "Activa la ubicación para usar la alarma."), needsSettings: true)
         case .authorizedWhenInUse:
-            showError("Pon la ubicación en \"Siempre\".", needsSettings: true)
+            showError(String(localized: "Pon la ubicación en \"Siempre\"."), needsSettings: true)
         case .notDetermined:
             break
         }

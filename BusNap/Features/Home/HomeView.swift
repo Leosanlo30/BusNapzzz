@@ -13,7 +13,6 @@ struct HomeView: View {
     let openMap: () -> Void
 
     @State private var isSearching = false
-    @State private var editMode = EditMode.inactive
     @State private var showsAllRecents = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -50,8 +49,8 @@ struct HomeView: View {
             .onGround()
             .listStyle(.insetGrouped)
             .listSectionSpacing(Space.xl)
-            .environment(\.editMode, $editMode)
-            .navigationTitle(typeSize.isAccessibilitySize ? "Inicio" : question)
+            .environment(\.editMode, .constant(viewModel.isEditingFavorites ? .active : .inactive))
+            .navigationTitle(typeSize.isAccessibilitySize ? String(localized: "Inicio") : question)
             .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .large)
             .searchable(text: $viewModel.searchText, isPresented: $isSearching,
                         placement: .navigationBarDrawer(displayMode: .always),
@@ -60,15 +59,17 @@ struct HomeView: View {
             .autocorrectionDisabled()
             .onSubmit(of: .search) { Task { await viewModel.performLocalSearch() } }
             .safeAreaInset(edge: .bottom) { toast }
+            // Editar y borrar se mueven igual en toda la pantalla, venga el cambio de donde venga.
+            .animation(.busnapSpring, value: viewModel.isEditingFavorites)
+            .animation(.busnapSpring, value: viewModel.savedFavorites)
+            .animation(.busnapSpring, value: viewModel.recentDestinations)
+            .animation(.busnapSpring, value: viewModel.learning.routes.map(\.id))
             .animation(.busnapSpring, value: viewModel.undoableTrip)
             .animation(.busnapSpring, value: viewModel.deletedFavoriteName)
             .animation(.busnapSpring, value: viewModel.starredRecent)
             .animation(.busnapSpring, value: viewModel.clearedRecents)
         }
         .task(id: viewModel.recentDestinations) { await viewModel.loadRecentStops() }
-        .onChange(of: viewModel.isEditingFavorites, initial: true) { _, editing in
-            withAnimation { editMode = editing ? .active : .inactive }
-        }
         .onChange(of: viewModel.savedFavorites.isEmpty) { _, isEmpty in
             if isEmpty { viewModel.isEditingFavorites = false }
         }
@@ -82,7 +83,7 @@ struct HomeView: View {
     }
 
     private var question: String {
-        viewModel.pendingFavoriteSlot.map { "¿Dónde queda \($0.label)?" } ?? "¿A dónde vas?"
+        viewModel.pendingFavoriteSlot.map { String(localized: "¿Dónde queda \($0.label)?") } ?? String(localized: "¿A dónde vas?")
     }
 
     // MARK: - Tus lugares
@@ -102,7 +103,7 @@ struct HomeView: View {
 
         if let suggested {
             Section {
-                SuggestedTrip(name: suggested.name ?? "tu lugar",
+                SuggestedTrip(name: suggested.name ?? String(localized: "tu lugar"),
                               icon: suggested.icon ?? "star.fill",
                               asksNow: viewModel.timelyFavorite() != nil,
                               plan: viewModel.planSummary(for: suggested),
@@ -119,16 +120,13 @@ struct HomeView: View {
                 ForEach(others, id: \.self) { favorite in
                     placeRow(favorite)
                 }
-                .onDelete { offsets in
-                    let targets = offsets.map { others[$0] }
-                    withAnimation(.busnapSpring) { targets.forEach(viewModel.deleteFavorite) }
-                }
+                .onDelete { offsets in delete(offsets.map { others[$0] }, with: viewModel.deleteFavorite) }
                 if !isEditing {
                     ForEach(slotsToAdd) { slot in addRow(slot) }
                 }
             } header: {
                 HStack(alignment: .firstTextBaseline) {
-                    ListHeader("Mis lugares")
+                    ListHeader(String(localized: "Mis lugares"))
                     Spacer()
                     if !viewModel.savedFavorites.isEmpty {
                         Button(isEditing ? "Listo" : "Editar") { viewModel.isEditingFavorites.toggle() }
@@ -142,12 +140,17 @@ struct HomeView: View {
         }
     }
 
+    /// Todo lo que se borra en Inicio sale con el mismo movimiento.
+    private func delete(_ places: [Destination], with remove: (Destination) -> Void) {
+        withAnimation(.busnapSpring) { places.forEach(remove) }
+    }
+
     private func placeRow(_ favorite: Destination) -> some View {
         Button {
             viewModel.selectFavorite(favorite)
         } label: {
             DestinationRow(icon: favorite.icon ?? "star.fill", color: favorite.tripColor.color,
-                           title: favorite.name ?? "Lugar guardado") {
+                           title: favorite.name ?? String(localized: "Lugar guardado")) {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -166,7 +169,7 @@ struct HomeView: View {
             Label("Iniciar viaje", systemImage: "bell.fill")
         }
         Button(role: .destructive) {
-            withAnimation(.busnapSpring) { viewModel.deleteFavorite(favorite) }
+            delete([favorite], with: viewModel.deleteFavorite)
         } label: {
             Label("Borrar lugar", systemImage: "trash")
         }
@@ -208,7 +211,7 @@ struct HomeView: View {
                     isSearching = false
                     openMap()
                 } label: {
-                    PlaceRow(icon: "map", title: "Elegir en el mapa", tint: .link)
+                    PlaceRow(icon: "map", title: String(localized: "Elegir en el mapa"), tint: .link)
                 }
                 .buttonStyle(.plain)
             }
@@ -220,7 +223,7 @@ struct HomeView: View {
             let others = places.filter { !frequent.contains($0) }
             if !frequent.isEmpty { frequentSection(frequent) }
             if !others.isEmpty {
-                recentSection(others, title: frequent.isEmpty ? "Recientes" : "Otros recientes",
+                recentSection(others, title: frequent.isEmpty ? String(localized: "Recientes") : String(localized: "Otros recientes"),
                               keeping: frequent.map(\.destination))
             }
         }
@@ -247,9 +250,9 @@ struct HomeView: View {
                     }
                 }
             }
-            .onDelete { offsets in offsets.map { places[$0].destination }.forEach(viewModel.removeRecent) }
+            .onDelete { offsets in delete(offsets.map { places[$0].destination }, with: viewModel.removeRecent) }
         } header: {
-            ListHeader("Vas seguido")
+            ListHeader(String(localized: "Vas seguido"))
         } footer: {
             if viewModel.canAddFavorite { Text("La estrella lo guarda en Mis lugares.") }
         }
@@ -260,7 +263,7 @@ struct HomeView: View {
         let shown = showsAll ? places : Array(places.prefix(Self.shortList))
         return Section {
             ForEach(shown) { place in placeButton(place, subtitle: place.subtitle) }
-                .onDelete { offsets in offsets.map { shown[$0].destination }.forEach(viewModel.removeRecent) }
+                .onDelete { offsets in delete(offsets.map { shown[$0].destination }, with: viewModel.removeRecent) }
             if !showsAll {
                 Button("Ver todos") { withAnimation(.busnapSpring) { showsAllRecents = true } }
                     .foregroundStyle(Color.link)
@@ -359,13 +362,13 @@ struct HomeView: View {
         case .place(let place):
             PlaceRow(icon: "mappin", title: place.name, subtitle: place.subtitle)
         case .favorite(let dest):
-            PlaceRow(icon: dest.icon ?? "star.fill", title: dest.name ?? "Lugar guardado",
-                     subtitle: "Mis lugares", tint: .link)
+            PlaceRow(icon: dest.icon ?? "star.fill", title: dest.name ?? String(localized: "Lugar guardado"),
+                     subtitle: String(localized: "Mis lugares"), tint: .link)
         case .stop(let stop):
             PlaceRow(icon: "bus.fill", title: stop.displayName, subtitle: stop.detail, tint: .link,
                      highlight: viewModel.searchText)
         case .point(let dest):
-            PlaceRow(icon: "scope", title: "Bajar en este punto exacto",
+            PlaceRow(icon: "scope", title: String(localized: "Bajar en este punto exacto"),
                      subtitle: "\(dest.latitude), \(dest.longitude)")
         }
     }
@@ -377,7 +380,7 @@ struct HomeView: View {
     private var toast: some View {
         Group {
             if let name = viewModel.deletedFavoriteName {
-                UndoToast(title: "Borraste \(name)") {
+                UndoToast(title: String(localized: "Borraste \(name)")) {
                     withAnimation(.busnapSpring) { viewModel.undoDeleteFavorite() }
                 }
                 .task(id: name) {
@@ -386,7 +389,7 @@ struct HomeView: View {
                     withAnimation(.busnapSpring) { viewModel.dismissDeletedFavorite() }
                 }
             } else if let starred = viewModel.starredRecent {
-                UndoToast(title: "\(starred.name ?? "El lugar") ya está en Mis lugares") {
+                UndoToast(title: String(localized: "\(starred.name ?? String(localized: "El lugar")) ya está en Mis lugares")) {
                     withAnimation(.busnapSpring) { viewModel.undoStarRecent() }
                 }
                 .task(id: starred) {
@@ -395,7 +398,7 @@ struct HomeView: View {
                     withAnimation(.busnapSpring) { viewModel.dismissStarredRecent() }
                 }
             } else if let cleared = viewModel.clearedRecents {
-                UndoToast(title: "Borraste tus recientes") {
+                UndoToast(title: String(localized: "Borraste tus recientes")) {
                     withAnimation(.busnapSpring) { viewModel.undoClearRecents() }
                 }
                 .task(id: cleared) {
@@ -404,7 +407,7 @@ struct HomeView: View {
                     withAnimation(.busnapSpring) { viewModel.dismissClearedRecents() }
                 }
             } else if viewModel.undoableTrip != nil {
-                UndoToast(title: "Viaje terminado", message: "La alarma está apagada.") {
+                UndoToast(title: String(localized: "Viaje terminado"), message: String(localized: "La alarma está apagada.")) {
                     viewModel.undoEndTrip()
                 }
             }

@@ -29,17 +29,17 @@ struct LearnedRouteQuestion: View {
 
     private func naming(_ route: LearnedRoute) -> some View {
         page(route, showsStops: false) {
-            heading("Ya me sé tu ruta", isTyping ? nil : "La próxima vez la uso para avisarte.")
+            heading(String(localized: "Ya me sé tu ruta"), isTyping ? nil : String(localized: "La próxima vez la uso para avisarte."))
             LearnedRouteFields(name: $name, color: $color) { typing in
                 withAnimation(.busnapSpring) { isTyping = typing }
             }
         } actions: {
-            PrimaryButton(title: "Guardar ruta") {
+            PrimaryButton(title: String(localized: "Guardar ruta")) {
                 learning.rename(route.id, to: name, color: color)
                 learning.answered()
             }
             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-            if !isTyping { quiet("Ahora no") { learning.answered() } }
+            if !isTyping { quiet(String(localized: "Ahora no")) { learning.answered() } }
         }
         .onAppear { color = route.color }
     }
@@ -48,14 +48,14 @@ struct LearnedRouteQuestion: View {
         let count = route.stopAlongs.count
         return page(route, showsStops: true) {
             RouteBadge(route: route.sign)
-            heading(count == 1 ? "Encontré 1 parada" : "Encontré \(count) paradas",
-                    "Tu camión se detuvo ahí casi siempre.")
+            heading(count == 1 ? String(localized: "Encontré 1 parada") : String(localized: "Encontré \(count) paradas"),
+                    String(localized: "Tu camión se detuvo ahí casi siempre."))
         } actions: {
-            PrimaryButton(title: "Avisarme por paradas") {
+            PrimaryButton(title: String(localized: "Avisarme por paradas")) {
                 viewModel.useLearnedStops(route.id, true)
                 learning.answered()
             }
-            quiet("Seguir con minutos") {
+            quiet(String(localized: "Seguir con minutos")) {
                 viewModel.useLearnedStops(route.id, false)
                 learning.answered()
             }

@@ -43,10 +43,10 @@ struct CalmMinutesTests {
         #expect(env.settings.calmMinutes >= 120)
     }
 
-    @Test("La tarjeta para compartir no lleva la parada ni la ubicación")
-    func shareTextIsPrivate() {
-        #expect(CalmMinutes.shareLine(300) == "5 horas de viaje tranquilo")
-        #expect(CalmMinutes.shareLine(1_440) == "Un día entero de viaje tranquilo")
+    @Test("El hito se escribe en el boleto con mayúscula y sin punto")
+    func milestoneOnTicket() {
+        #expect(CalmMinutes.milestoneTitle(300) == "5 horas de viaje tranquilo")
+        #expect(CalmMinutes.milestoneTitle(1_440) == "Un día entero de viaje tranquilo")
     }
 
 }

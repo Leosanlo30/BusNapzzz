@@ -21,7 +21,7 @@ final class TripActivityController {
         activity = Activity<TripActivityAttributes>.activities.first
     }
 
-    func sync(place: String, alarmTitle: String = "Bájate en la siguiente", state: TripActivityAttributes.ContentState?) {
+    func sync(place: String, alarmTitle: String = String(localized: "Bájate en la siguiente"), state: TripActivityAttributes.ContentState?) {
         guard let state else {
             end()
             return

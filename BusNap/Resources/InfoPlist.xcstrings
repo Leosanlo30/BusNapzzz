@@ -1,0 +1,40 @@
+{
+  "sourceLanguage" : "es",
+  "strings" : {
+    "NSLocationAlwaysAndWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During a trip, BusNap follows your location with the screen locked to wake you before your stop. BusNap doesn't receive it or store it on any server."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante un viaje, BusNap sigue tu ubicación con la pantalla bloqueada para despertarte antes de tu parada. BusNap no la recibe ni la guarda en ningún servidor."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BusNap uses your location to show you on the map and work out how far your stop is. BusNap doesn't receive it or store it on any server."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BusNap usa tu ubicación para mostrarte en el mapa y calcular cuánto falta para tu parada. BusNap no la recibe ni la guarda en ningún servidor."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

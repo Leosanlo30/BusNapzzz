@@ -19,8 +19,8 @@ enum AlarmMode: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .normal: "Normal"
-        case .silent: "Silenciosa"
+        case .normal: String(localized: "Normal")
+        case .silent: String(localized: "Silenciosa")
         }
     }
 
@@ -34,8 +34,8 @@ enum AlarmMode: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Una línea que dice qué va a pasar.
     var detail: String {
         switch self {
-        case .normal: "Suena y vibra"
-        case .silent: "Solo vibra"
+        case .normal: String(localized: "Suena y vibra")
+        case .silent: String(localized: "Solo vibra")
         }
     }
 }

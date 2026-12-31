@@ -99,8 +99,8 @@ nonisolated struct StopTimes: Equatable, Sendable, Codable {
 
     // MARK: Textos
 
-    static let overToday = "Hoy ya no pasa"
-    static let overByThen = "A esa hora ya no pasa"
+    static var overToday: String { String(localized: "Hoy ya no pasa") }
+    static var overByThen: String { String(localized: "A esa hora ya no pasa") }
 
     /// Cuánto antes del último camión se avisa que ya casi no hay.
     private static let lastCall: TimeInterval = 60 * 60
@@ -110,17 +110,17 @@ nonisolated struct StopTimes: Equatable, Sendable, Codable {
     func line(arriving date: Date) -> String {
         guard let next = next(after: date) else {
             guard let firstTomorrow else { return Self.overToday }
-            return "\(Self.overToday) · Mañana \(Self.clock(firstTomorrow))"
+            return String(localized: "\(Self.overToday) · Mañana \(Self.clock(firstTomorrow))")
         }
         let time = Self.clock(next.board)
-        guard let last = passes.last, last != next else { return "Último \(time)" }
+        guard let last = passes.last, last != next else { return String(localized: "Último \(time)") }
         guard let headway = headway(at: date), next.board.timeIntervalSince(date) <= Double(headway) * 90 else {
-            return "Horario \(time)"
+            return String(localized: "Horario \(time)")
         }
         if last.board.timeIntervalSince(date) <= Self.lastCall {
-            return "Cada \(headway) min · Último \(Self.clock(last.board))"
+            return String(localized: "Cada \(headway) min · Último \(Self.clock(last.board))")
         }
-        return "Cada \(headway) min · Horario \(time)"
+        return String(localized: "Cada \(headway) min · Horario \(time)")
     }
 
     static func clock(_ date: Date) -> String {

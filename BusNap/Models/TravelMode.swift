@@ -16,18 +16,18 @@ enum TravelMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .automobile: "Coche"
-        case .transit: "Transporte público"
-        case .walking: "A pie"
+        case .automobile: String(localized: "Coche")
+        case .transit: String(localized: "Transporte público")
+        case .walking: String(localized: "A pie")
         }
     }
 
     /// "Voy en…"
     var spokenLabel: String {
         switch self {
-        case .automobile: "Coche"
-        case .transit: "Camión"
-        case .walking: "A pie"
+        case .automobile: String(localized: "Coche")
+        case .transit: String(localized: "Camión")
+        case .walking: String(localized: "A pie")
         }
     }
 

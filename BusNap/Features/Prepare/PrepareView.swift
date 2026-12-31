@@ -63,7 +63,7 @@ struct PrepareView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: Space.s) {
                     if !typeSize.isAccessibilitySize, !isMapExpanded { alarmPickers.transition(.opacity) }
-                    PrimaryButton(title: "Iniciar viaje", icon: "bell.fill") {
+                    PrimaryButton(title: String(localized: "Iniciar viaje"), icon: "bell.fill") {
                         viewModel.confirmDestinationName()
                         viewModel.activateTrip()
                     }
@@ -163,7 +163,7 @@ struct PrepareView: View {
     }
 
     private var title: String {
-        viewModel.destinationName.isEmpty ? "Tu parada" : viewModel.destinationName
+        viewModel.destinationName.isEmpty ? String(localized: "Tu parada") : viewModel.destinationName
     }
 
     /// Un control solo, sin la tarjeta de la lista.
@@ -220,17 +220,23 @@ struct PrepareView: View {
         }
         if viewModel.isSearchingJourneys { return JourneyStep.searching }
         // Sin ruta del Va y Ven el tiempo sale de la distancia: "unos" lo dice.
-        let ride = viewModel.simulatedETA.map {
-            "\(viewModel.isOnFoot ? "Caminas" : "Viajas") \(viewModel.isETAApproximate ? "unos " : "")\(minutes($0))"
+        let ride = viewModel.simulatedETA.map { eta in
+            let time = minutes(eta)
+            return switch (viewModel.isOnFoot, viewModel.isETAApproximate) {
+            case (true, true): String(localized: "Caminas unos \(time)")
+            case (true, false): String(localized: "Caminas \(time)")
+            case (false, true): String(localized: "Viajas unos \(time)")
+            case (false, false): String(localized: "Viajas \(time)")
+            }
         }
         return [
             .init(id: 0, kind: viewModel.isOnFoot ? .walk : .ride(VehicleKind(viewModel.settings.travelMode)),
-                  title: ride ?? "Sin ruta todavía",
+                  title: ride ?? String(localized: "Sin ruta todavía"),
                   subtitle: viewModel.routeDistance.map { viewModel.settings.formattedDistance($0) }
                       ?? (isSearching ? "10 km" : nil)),
             .init(id: 1, kind: .alarm, time: viewModel.estimatedAlarm, title: viewModel.wakeVerb,
                   subtitle: viewModel.alarmLeadShort),
-            .init(id: 2, kind: .arrive, time: viewModel.estimatedArrival, title: "Llegas", subtitle: title),
+            .init(id: 2, kind: .arrive, time: viewModel.estimatedArrival, title: String(localized: "Llegas"), subtitle: title),
         ]
     }
 

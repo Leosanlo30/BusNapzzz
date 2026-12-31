@@ -26,7 +26,7 @@ struct PlaceResult: Identifiable, Codable, Equatable {
         let lat = coord.latitude
         let lng = coord.longitude
         self.id = "place_\(lat)_\(lng)"
-        self.name = mapItem.name ?? "Lugar"
+        self.name = mapItem.name ?? String(localized: "Lugar")
 
         if #available(iOS 26.0, *) {
             // AQUI: Corrección final garantizada para compilar en iOS 26 utilizando propiedades nativas seguras.

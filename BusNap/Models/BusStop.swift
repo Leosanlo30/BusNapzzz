@@ -17,13 +17,13 @@ nonisolated struct BusStop: Identifiable, Equatable, Sendable, Codable {
 
     /// Nombre visible: las paradas sin nombre se identifican por su ruta.
     var displayName: String {
-        name.isEmpty ? "Parada de la \(routeNames.first ?? "ruta")" : name
+        name.isEmpty ? routeNames.first.map { String(localized: "Parada de la \($0)") } ?? String(localized: "Parada") : name
     }
 
     /// "Parada 2795, R64 y R903"
     var detail: String {
-        let stop = code.isEmpty ? "Parada" : "Parada \(code)"
+        let stop = code.isEmpty ? String(localized: "Parada") : String(localized: "Parada \(code)")
         guard !routeNames.isEmpty else { return stop }
-        return "\(stop), \(routeNames.formatted(.list(type: .and).locale(Locale(identifier: "es_MX"))))"
+        return "\(stop), \(routeNames.formatted(.list(type: .and)))"
     }
 }

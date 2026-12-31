@@ -165,6 +165,17 @@ struct TransitScheduleTests {
         #expect(journey.measured(with: []) == journey)
     }
 
+    /// A pie todo el camino va punteado; en camión, solo hasta la parada.
+    @Test func walkedStretchesAreDotted() {
+        func step(_ id: Int, _ kind: JourneyStep.Kind) -> JourneyStep { .init(id: id, kind: kind, title: "") }
+        let onFoot = [step(0, .walk), step(1, .alarm), step(2, .arrive)]
+        #expect((0...1).allSatisfy { JourneyStep.isWalked(after: $0, in: onFoot) })
+        let byBus = [step(0, .walk), step(1, .ride(.bus)), step(2, .alarm), step(3, .arrive)]
+        #expect((0...2).map { JourneyStep.isWalked(after: $0, in: byBus) } == [true, false, false])
+        let byCar = [step(0, .ride(.car)), step(1, .alarm), step(2, .arrive)]
+        #expect(!(0...1).contains { JourneyStep.isWalked(after: $0, in: byCar) })
+    }
+
     @Test("Los pasos llevan la hora solo donde se sabe")
     func timelineSteps() throws {
         let now = merida(2, 12, 5), alarm = merida(2, 13), arrival = merida(2, 13, 5)
@@ -339,6 +350,13 @@ struct TripStepTests {
 }
 
 struct FastestFirstTests {
+    @Test("A pie nunca dice que ya puedes dormir")
+    func onFootYouAreAwake() {
+        #expect(TripStep.calmTitle(onFoot: true, isApproaching: false) == "Sigue caminando")
+        #expect(TripStep.calmTitle(onFoot: false, isApproaching: false) == "Ya puedes dormir")
+        #expect(TripStep.calmTitle(onFoot: true, isApproaching: true) == "Ya casi llegas")
+    }
+
     @Test("Las rutas van de la que llega primero a la que llega al último, y la más rápida nunca falta")
     func order() throws {
         let now = merida(2, 12)

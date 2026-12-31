@@ -45,13 +45,13 @@ struct ActiveTrip: Codable, Equatable {
         return journey.legs[min(transfersDone, journey.legs.count - 1)]
     }
 
-    var alarmTitle: String { isOnFoot ? "¡Ya casi llegas!" : "¡Despierta!" }
+    var alarmTitle: String { isOnFoot ? String(localized: "¡Ya casi llegas!") : String(localized: "¡Despierta!") }
 
     /// "Bajas en la siguiente: X." o "Bajas en 2 paradas: X."
     func stopsPhrase(_ place: String) -> String {
-        if wakesByMinutes, let leg = currentLeg { return "Bajas en \(leg.wakeMinutes(leadTimeMinutes)) min: \(place)." }
-        guard let leg = currentLeg, leg.wakeStops(stopsBefore) > 1 else { return "Bajas en la siguiente: \(place)." }
-        return "Bajas en \(leg.wakeStops(stopsBefore)) paradas: \(place)."
+        if wakesByMinutes, let leg = currentLeg { return String(localized: "Bajas en \(leg.wakeMinutes(leadTimeMinutes)) min: \(place).") }
+        guard let leg = currentLeg, leg.wakeStops(stopsBefore) > 1 else { return String(localized: "Bajas en la siguiente: \(place).") }
+        return String(localized: "Bajas en \(leg.wakeStops(stopsBefore)) paradas: \(place).")
     }
 
     /// La geocerca de la parada donde se hace el cambio número `index`.

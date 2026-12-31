@@ -42,6 +42,7 @@ jobs:
           xcrun simctl bootstatus "$SIM" -b > /dev/null
           echo "SIM=$SIM" >> "$GITHUB_ENV"
 
+      # En español: las pruebas comparan los textos de origen.
       # Sin paralelo, como en local: casi todas las pruebas usan el hilo principal
       # y juntas se lo quitan unas a otras.
       - name: Build & unit tests
@@ -52,6 +53,7 @@ jobs:
             -scheme BusNap \
             -destination "id=$SIM" \
             -only-testing:BusNapTests \
+            -testLanguage es -testRegion MX \
             -parallel-testing-enabled NO \
             -maximum-concurrent-test-simulator-destinations 1 \
             -resultBundlePath resultado.xcresult \

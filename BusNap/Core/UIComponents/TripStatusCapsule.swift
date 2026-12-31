@@ -13,10 +13,10 @@ struct TripStatusCapsule: View {
 
         var title: String {
             switch self {
-            case .following: "Siguiéndote"
-            case .searching: "Buscándote…"
-            case .lost: "GPS perdido"
-            case .noBackgroundLocation: "Falta un permiso"
+            case .following: String(localized: "Siguiéndote")
+            case .searching: String(localized: "Buscándote…")
+            case .lost: String(localized: "GPS perdido")
+            case .noBackgroundLocation: String(localized: "Falta un permiso")
             }
         }
 
