@@ -130,6 +130,16 @@
         }
       }
     },
+    "%@ en %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in %2$@"
+          }
+        }
+      }
+    },
     "%@, sin pasarte de parada" : {
       "localizations" : {
         "en" : {
@@ -1371,16 +1381,6 @@
         }
       }
     },
-    "Desliza para quitar este aviso." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swipe to dismiss this alert."
-          }
-        }
-      }
-    },
     "Despierta,\nya casi llegas" : {
       "localizations" : {
         "en" : {
@@ -1603,6 +1603,16 @@
         }
       }
     },
+    "En camino" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On your way"
+          }
+        }
+      }
+    },
     "Encontré %lld paradas" : {
       "localizations" : {
         "en" : {
@@ -1689,6 +1699,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Explore"
+          }
+        }
+      }
+    },
+    "Faltan %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ to go"
           }
         }
       }
@@ -2119,6 +2139,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You arrive at %@"
+          }
+        }
+      }
+    },
+    "Llegaste" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrived"
           }
         }
       }
@@ -3063,6 +3093,16 @@
         }
       }
     },
+    "Te aviso %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'll alert you at %@"
+          }
+        }
+      }
+    },
     "Te aviso %lld min antes" : {
       "localizations" : {
         "en" : {
@@ -3119,6 +3159,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I'll wake you"
+          }
+        }
+      }
+    },
+    "Te despierto %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'll wake you at %@"
           }
         }
       }

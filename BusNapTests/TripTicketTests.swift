@@ -72,7 +72,7 @@ struct TripTicketTests {
 
     @Test("En la ventana el número manda y la unidad lo acompaña", arguments: [("27 min", 4), ("1 h 12 min", 8), ("< 1 min", 6)])
     func figureText(duration: String, runs: Int) {
-        let text = TripTicketView.figureText(duration)
+        let text = TicketFigure.text(duration)
         #expect(String(text.characters) == duration)
         #expect(text.runs.count <= runs)
         #expect(text.runs.allSatisfy { $0.font != nil })

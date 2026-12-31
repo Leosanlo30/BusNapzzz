@@ -48,41 +48,15 @@ struct TripTicketView: View {
         let rubber: CGFloat = 7
         let glass = RoundedRectangle(cornerRadius: Self.radius - Self.margin - rubber + 3, style: .continuous)
         return TicketWindow(routes: ticket.routes.map { Color(routeHex: $0.color) }, sky: ticket.sky)
-            .overlay(alignment: .topLeading) { figure }
+            .overlay(alignment: .topLeading) {
+                TicketFigure(ticket: ticket)
+                    // Ya es enorme: más grande, taparía el sol.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            }
             .clipShape(glass)
             .overlay { glass.strokeBorder(Color.moonlight.opacity(0.55), lineWidth: 1) }
             .padding(rubber)
             .background(Color.night, in: RoundedRectangle(cornerRadius: Self.radius - Self.margin + 3, style: .continuous))
-    }
-
-    /// Nunca pasa del cielo oscuro: con horas, se encoge.
-    private var figure: some View {
-        GeometryReader { proxy in
-            Text(Self.figureText(ticket.duration))
-                .lineLimit(1)
-                .minimumScaleFactor(0.4)
-                .frame(maxWidth: proxy.size.width * 0.43, alignment: .leading)
-                .padding(.leading, 14)
-                .padding(.top, 2)
-        }
-        .foregroundStyle(ticket.sky == .day ? Color.night : Color.paper)
-        // Ya es enorme: más grande, taparía el sol.
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-    }
-
-    /// "27 min": el número manda y la unidad lo acompaña.
-    static func figureText(_ duration: String) -> AttributedString {
-        duration.split(separator: " ").enumerated().reduce(into: AttributedString()) { text, part in
-            let isUnit = part.element.allSatisfy(\.isLetter)
-            var run = AttributedString((part.offset == 0 ? "" : " ") + part.element)
-            run.font = .ticket(isUnit ? 22 : 54, relativeTo: .largeTitle)
-            // El espacio va del tamaño de la unidad: junto a su número.
-            if part.offset > 0 {
-                let space = run.startIndex..<run.index(afterCharacter: run.startIndex)
-                run[space].font = .ticket(isUnit ? 14 : 22, relativeTo: .largeTitle)
-            }
-            text += run
-        }
     }
 
     // MARK: - Repisa
@@ -96,7 +70,7 @@ struct TripTicketView: View {
                     stops
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 2) {
-                        signs
+                        TicketSigns(ticket: ticket)
                         day
                     }
                 }
@@ -104,14 +78,14 @@ struct TripTicketView: View {
             VStack(alignment: .leading, spacing: Space.s) {
                 stops.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: Space.m) {
-                    signs
+                    TicketSigns(ticket: ticket)
                     Spacer(minLength: 0)
                     day
                 }
             }
             VStack(alignment: .leading, spacing: Space.s) {
                 stops
-                signs
+                TicketSigns(ticket: ticket)
                 day
             }
         }
@@ -144,30 +118,6 @@ struct TripTicketView: View {
             .lineLimit(1)
     }
 
-    // MARK: - Letrero
-
-    /// Con cambio de camión, un letrero por ruta, en orden.
-    private var signs: some View {
-        HStack(spacing: 4) {
-            if ticket.routes.isEmpty {
-                sign(ticket.fallbackTitle, ink: .white, fill: .cenote)
-            }
-            ForEach(Array(ticket.routes.enumerated()), id: \.offset) { _, route in
-                sign(route.name, ink: Color(routeHex: route.textColor), fill: Color(routeHex: route.color))
-            }
-        }
-    }
-
-    private func sign(_ name: String, ink: Color, fill: Color) -> some View {
-        Text(name)
-            .font(.ticket(18, relativeTo: .headline))
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .foregroundStyle(ink)
-            .padding(.horizontal, 8)
-            .background(fill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-    }
-
     // MARK: - Hito
 
     @ViewBuilder
@@ -183,25 +133,21 @@ struct TripTicketView: View {
     }
 }
 
-private extension Font {
-    enum TicketWeight: String { case bold = "AvenirNext-Bold", demiBold = "AvenirNext-DemiBold" }
-
-    /// La letra impresa del boleto. Viene con iOS y crece con Dynamic Type.
-    static func ticket(_ size: CGFloat, weight: TicketWeight = .bold, relativeTo style: TextStyle) -> Font {
-        .custom(weight.rawValue, size: size, relativeTo: style)
-    }
-}
-
 // MARK: - Impresora
 
 /// El boleto sale de la ranura en tres tirones, como el de la máquina del camión.
-/// Con "Reducir movimiento" solo aparece.
+/// Con "Reducir movimiento" solo aparece, y sin tirones tampoco hay sonido.
 struct TicketPrinter: View {
     let ticket: TripTicket
+    /// Con el primer tirón: el sonido dura los tres.
+    var onPrint: () -> Void = {}
 
     /// Lo que asoma el papel dentro de la hoja.
     static let slotDepth: CGFloat = 14
     private static let margin: CGFloat = 12
+    /// Los tres tirones: a qué hora empieza cada uno, cuánto dura y hasta dónde sale el papel.
+    /// `ticket.caf` lleva el mismo ritmo (`Data/build_sounds.py`): si uno cambia, cambia el otro.
+    static let pulls: [(at: Double, duration: Double, printed: CGFloat)] = [(0.50, 0.2, 0.36), (0.78, 0.2, 0.7), (1.06, 0.28, 1)]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var printed: CGFloat = 0
@@ -235,9 +181,12 @@ struct TicketPrinter: View {
         // La hoja tarda 0.45 s en subir; el papel sale cuando ya está quieta.
         printing = Choreography.play(reduceMotion
             ? [.init(at: 0.3, .easeInOut(duration: 0.3)) { printed = 1 }]
-            : [.init(at: 0.50, .easeOut(duration: 0.2)) { printed = 0.36 },
-               .init(at: 0.78, .easeOut(duration: 0.2)) { printed = 0.7 },
-               .init(at: 1.06, .easeOut(duration: 0.28)) { printed = 1 }])
+            : Self.pulls.map { pull in
+                .init(at: pull.at, .easeOut(duration: pull.duration)) {
+                    if printed == 0 { onPrint() }
+                    printed = pull.printed
+                }
+            })
     }
 }
 

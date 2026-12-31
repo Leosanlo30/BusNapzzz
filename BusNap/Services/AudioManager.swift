@@ -24,6 +24,8 @@ protocol AlarmPlaying: AnyObject {
     func stopAlarm()
     /// Campanita corta de llegada (B1). Respeta el interruptor de silencio.
     func playArrivalChime()
+    /// La máquina que imprime tu boleto. Respeta el interruptor de silencio.
+    func playTicketPrint()
 }
 
 @MainActor
@@ -33,6 +35,7 @@ final class AudioManager: AlarmPlaying {
     private var audioPlayer: AVAudioPlayer?
     private var previewPlayer: AVAudioPlayer?
     private var chimePlayer: AVAudioPlayer?
+    private var ticketPlayer: AVAudioPlayer?
     private var vibrationTask: Task<Void, Never>?
     private var previewVibrationTask: Task<Void, Never>?
     private var previewStopTask: Task<Void, Never>?
@@ -127,24 +130,37 @@ final class AudioManager: AlarmPlaying {
     // MARK: - Llegada
 
     func playArrivalChime() {
+        chimePlayer = playEffect("arrival", volume: 0.8)
+    }
+
+    /// Más bajo que la campanita: acompaña al papel, no avisa.
+    func playTicketPrint() {
+        ticketPlayer = playEffect("ticket", volume: 0.6)
+    }
+
+    /// Un sonido corto de la llegada. Nunca encima de la alarma: cambiaría su sesión de audio.
+    private func playEffect(_ name: String, volume: Float) -> AVAudioPlayer? {
         #if DEBUG
-        if DemoLaunch.mode == "guidevideo" { return }
+        if DemoLaunch.mode == "guidevideo" { return nil }
         #endif
-        guard let url = Bundle.main.url(forResource: "arrival", withExtension: "caf") else {
-            Log.audio.error("No se encontró arrival.caf")
-            return
+        guard !isAlarmActive else { return nil }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "caf") else {
+            Log.audio.error("No se encontró \(name, privacy: .public).caf")
+            return nil
         }
         do {
             let session = AVAudioSession.sharedInstance()
-            // Ambiente: si el teléfono está en silencio, la campanita no suena.
+            // Ambiente: si el teléfono está en silencio, no suena.
             try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
             try session.setActive(true)
             let player = try AVAudioPlayer(contentsOf: url)
-            player.volume = 0.8
+            player.volume = volume
             player.play()
-            chimePlayer = player
+            Log.audio.info("Suena \(name, privacy: .public).caf")
+            return player
         } catch {
-            Log.audio.error("No se pudo tocar la campanita: \(error.localizedDescription, privacy: .public)")
+            Log.audio.error("No se pudo tocar \(name, privacy: .public).caf: \(error.localizedDescription, privacy: .public)")
+            return nil
         }
     }
 

@@ -57,6 +57,8 @@ Reglas:
 - **"Vas seguido" sale con tres llegadas**, y la estrella lo pasa a Mis lugares, con "Deshacer".
 - **"Tu semana" aparece solo si viajaste.** Cuenta viajes por día; no hay metas, rachas ni regaños. Si te pasaste de parada, no dice "tranquilos". Al tocarla se ven tus boletos.
 - **Al llegar se imprime tu boleto, "Ventana":** lo que se ve desde tu asiento con cuánto viajaste y, abajo, dónde subiste, dónde bajaste, tu ruta y el día. Las rayas de la calle van en el color de la ruta y el cielo es el de la hora en que llegaste: amanecer, día, atardecer o noche. Las paradas solo se ven en ese momento; el boleto que se queda en "Tu semana" lleva ruta, día y minutos, y se borra a las dos semanas. En un teléfono chico, con letra muy grande o si te pasaste, no se imprime: se dice con texto. En un iPhone mini, tampoco con un hito.
+- **En la pantalla de bloqueo, el viaje es una sola tarjeta:** arriba qué pasa, en medio tu camino y abajo el bloque de tu ruta. De un momento a otro nada cambia de lugar, de fondo ni de letra: en camino avanza el camión, al sonar se enciende la campana y al llegar sale tu boleto de detrás del bloque. Antes cada momento tenía su propio diseño y parecían tres avisos distintos. El widget de Inicio, con un viaje en curso, usa el mismo bloque.
+- **Por la línea va quien se mueve:** tú mientras caminas o esperas, y el camión solo cuando ya vas en él.
 - **El boleto es para ti:** no lleva botón de compartir, ni al llegar ni en "Tus boletos".
 - **El logo firma, no adorna:** arriba de Inicio, en "Tu semana" y al llegar, donde la palomita se vuelve el logo. No se toca y no lleva vidrio.
 - **Lo elegido se ve por su borde de agua**, sin relleno ni palomita: el único relleno fuerte es el del botón principal. Al cambiar, el borde se desliza de una opción a la otra, igual en todas las bandas.
@@ -81,22 +83,23 @@ Agua quieta para descansar, sol para despertar. No es azul porque los camiones d
 | **Sol para texto** (`wake`) | `#FFC233` | `#8A5200` | La hora de la alarma escrita |
 | **Cenote** (`night`) | `#06191D` | `#06191D` | Fondo del viaje y texto sobre el sol. Su tono claro (`cenote`), solo en la tarjeta de tu viaje |
 | **Coral** (`danger`) | `#FF8F7D` | `#B3261E` | Algo falla, se borra o se termina |
-| Color de la ruta | el oficial | el oficial | Su número y su línea, en el mapa y en los pasos. En el mapa la línea lleva un borde fino, claro de noche y oscuro de día, para que cualquier color se vea |
+| Color de la ruta | el oficial | el oficial | Su número, su línea y el bloque de la tarjeta del viaje (`RouteTones` lo ajusta para que siempre se lea). En el mapa la línea lleva un borde fino, claro de noche y oscuro de día, para que cualquier color se vea |
 | Apoyo (`muted`) | `#A8AFB0` | `#555E60` | Texto secundario |
 | Fondo (`ground`) | `#000000` | `#FFFFFF` | Inicio, Preparar y Ajustes |
 | Tarjeta (`surface`) | `#171A1A` | `#F3F6F6` | Filas y tarjetas |
 | Banda (`card`) | `#232728` | `#EAEEEE` | Bandas de opciones y botones de apoyo |
+| Tarjeta del viaje (`notice`) | `#101415` | `#FFFFFF` | El fondo del aviso en la pantalla de bloqueo, igual en camino, al sonar y al llegar |
 | Papel (`paper`) | `#FFFDF8` | `#FFFDF8` | La hoja de llegada y los boletos. Es papel: igual de día y de noche |
 
 Los grises son neutros: los del sistema tiran a morado y no combinaban con el agua. El tema es el del iPhone; no hay selector propio ([Dark Mode](https://developer.apple.com/design/human-interface-guidelines/dark-mode) pide evitarlo).
 
 Reglas:
 
-- Un color, un significado ([Color](https://developer.apple.com/design/human-interface-guidelines/color)). Si algo amarillo no trata de la alarma, está mal.
+- Un color, un significado ([Color](https://developer.apple.com/design/human-interface-guidelines/color)). Si algo amarillo no trata de la alarma, está mal. La excepción es una ruta que ya es amarilla, como la R71.
 - Un solo bloque de color por pantalla. En Inicio, la tarjeta de tu viaje.
 - El color pequeño informa: si se quita y no se pierde un dato, sobra.
 - El estado nunca depende solo del color: lleva ícono o texto.
-- Texto ≥ 4.5:1; íconos y bordes ≥ 3:1. Lo comprueba `PaletteTests`.
+- Texto ≥ 4.5:1; íconos y bordes ≥ 3:1. Lo comprueban `PaletteTests` y `RouteTonesTests`, este con las 159 rutas.
 - Los tokens viven en `Shared/Palette.swift`. No se escriben colores sueltos en las vistas.
 
 ## 5. Estilo
@@ -108,7 +111,8 @@ Reglas:
 - **Todo lo que se toca:** 44 × 44 pt o más ([Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)).
 - **Vidrio (Liquid Glass):** solo en controles que flotan sobre el mapa. Nunca en el contenido ([Materials](https://developer.apple.com/design/human-interface-guidelines/materials)).
 - **Íconos:** SF Symbols, de un solo color. Los únicos con color propio son tus lugares: ese color lo eliges tú.
-- **Movimiento:** uno solo es protagonista, el amanecer. El boleto es su cierre: sale en menos de un segundo, cuando el camión ya frenó, sin sonido ni confeti. Se recuerda el final del viaje, y aquí el final es un recuerdo tuyo, no un premio. Con "Reducir movimiento", fundidos.
+- **Movimiento:** uno solo es protagonista, el amanecer. El boleto es su cierre: sale en menos de un segundo, cuando el camión ya frenó, sin confeti. Se recuerda el final del viaje, y aquí el final es un recuerdo tuyo, no un premio. Con "Reducir movimiento", fundidos.
+- **Sonido:** además de la alarma, solo la llegada: una campanita y, con cada tirón del boleto, la maquinita que lo imprime. Antes el boleto salía callado; el sonido lo vuelve de papel y dura lo mismo que el movimiento, sin alargar nada. Nunca suena con el teléfono en silencio, en un viaje con alarma silenciosa ni con "Reducir movimiento".
 - **Háptica:** leve al tocar, selección al elegir, éxito al llegar. Callada durante el viaje ([Playing haptics](https://developer.apple.com/design/human-interface-guidelines/playing-haptics)).
 
 ## 6. Palabras

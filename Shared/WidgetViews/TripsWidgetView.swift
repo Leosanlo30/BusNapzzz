@@ -3,8 +3,8 @@
 //  BusNap
 //
 //  B21 y B12: el widget "Avísame en…". Como "Mis viajes" en la app: cada viaje
-//  con su color, lo que la app recuerda y "Iniciar". Con viaje en curso, como
-//  la alarma del Reloj: la hora en grande.
+//  con su color, lo que la app recuerda y "Iniciar". Con viaje en curso, cuándo
+//  suena en grande y tu ruta, como en la pantalla de bloqueo.
 //
 
 import AppIntents
@@ -120,10 +120,10 @@ struct TripsWidgetView: View {
         }
     }
 
-    /// Con viaje en curso: como la alarma del Reloj.
+    /// Con viaje en curso: cuándo suena, en grande, y tu ruta en su bloque.
     private func tripNow(_ trip: SharedTripState) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Label(trip.alarmStops == nil ? trip.wakeVerb : String(localized: "\(trip.wakeVerb) en"), systemImage: "alarm.fill")
+            Label(trip.alarmStops == nil ? trip.wakeVerb : String(localized: "\(trip.wakeVerb) en"), systemImage: "bell.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.wake)
             if let stops = trip.alarmStops {
@@ -145,19 +145,11 @@ struct TripsWidgetView: View {
                     .minimumScaleFactor(0.6)
             }
             Spacer(minLength: 0)
-            HStack(spacing: 6) {
-                if let route = trip.route {
-                    RouteTagView(route: route, font: .caption.weight(.heavy))
-                }
-                Text(trip.destinationName)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-            }
-            if let arriveAt = trip.arriveAt {
-                Text("Llegas \(arriveAt.formatted(date: .omitted, time: .shortened))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            // El mismo bloque de la pantalla de bloqueo, pegado a la orilla.
+            RouteBlock(route: trip.route, title: trip.destinationName,
+                       detail: family == .systemSmall ? trip.arriveAt.map { String(localized: "Llegas \($0.clockTime())") } : nil,
+                       time: trip.arriveAt, isSmall: family == .systemSmall)
+                .padding([.horizontal, .bottom], -9)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -178,14 +170,14 @@ struct TripsWidgetView: View {
             AccessoryWidgetBackground()
             if let stops = entry.trip?.alarmStops {
                 VStack(spacing: 0) {
-                    Image(systemName: "alarm.fill").font(.caption2)
+                    Image(systemName: "bell.fill").font(.caption2)
                     Text("\(stops)")
                         .font(.system(size: 17, weight: .semibold))
                         .monospacedDigit()
                 }
             } else if let alarmAt = entry.trip?.alarmAt {
                 VStack(spacing: 0) {
-                    Image(systemName: "alarm.fill").font(.caption2)
+                    Image(systemName: "bell.fill").font(.caption2)
                     Text(alarmAt.clockTime())
                         .font(.system(size: 14, weight: .semibold))
                         .monospacedDigit()
@@ -213,7 +205,7 @@ struct TripsWidgetView: View {
             if let trip = entry.trip {
                 Label(trip.alarmStops.map { String(localized: "En \(TripActivityAttributes.ContentState.alarmStopsText($0))") }
                       ?? trip.alarmAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? String(localized: "Viaje en curso"),
-                      systemImage: "alarm.fill")
+                      systemImage: "bell.fill")
                     .font(.headline)
                     .widgetAccentable()
                 Text(trip.route.map { String(localized: "\($0.name) a \(trip.destinationName)") } ?? trip.destinationName)

@@ -72,7 +72,7 @@ struct BusNapApp: App {
         #if DEBUG
         if DemoLaunch.mode == "credits" {
             NavigationStack { CreditsView() }
-        } else if DemoLaunch.mode == "widgets" {
+        } else if ["widgets", "card", "alarms", "arrivals"].contains(DemoLaunch.mode) {
             WidgetGallery()
         } else {
             RootView(viewModel: viewModel)

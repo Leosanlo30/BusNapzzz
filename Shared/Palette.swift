@@ -15,7 +15,7 @@
 import SwiftUI
 
 /// Un color para fondo oscuro y otro para fondo claro.
-nonisolated struct Tone: Sendable {
+nonisolated struct Tone: Equatable, Sendable {
     let dark: Int
     let light: Int
 
@@ -47,6 +47,8 @@ nonisolated enum Tones {
     static let wake = Tone(0xFFC233, 0x8A5200)
     static let safe = choice
     static let danger = Tone(0xFF8F7D, 0xB3261E)
+    /// La tarjeta de la pantalla de bloqueo.
+    static let notice = Tone(0x101415, 0xFFFFFF)
 }
 
 nonisolated extension UIColor {
@@ -57,7 +59,9 @@ nonisolated extension UIColor {
 }
 
 nonisolated extension Color {
-    private static func fixed(_ hex: Int) -> Color { Color(uiColor: UIColor(hex: hex)) }
+    init(hex: Int) { self.init(uiColor: UIColor(hex: hex)) }
+
+    private static func fixed(_ hex: Int) -> Color { Color(hex: hex) }
 
     // MARK: Cenote
 
@@ -102,6 +106,8 @@ nonisolated extension Color {
 
     /// Papel: la hoja de llegada y tus boletos. Igual de día y de noche.
     static let paper = fixed(0xFFFDF8)
+    /// La tarjeta de la pantalla de bloqueo, la misma durante todo el viaje.
+    static let notice = Tones.notice.color
 
     // MARK: Lo demás
 

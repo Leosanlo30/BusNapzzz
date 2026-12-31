@@ -15,7 +15,7 @@ struct TripLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TripActivityAttributes.self) { context in
             LockScreenTrip(place: context.attributes.destinationName, state: context.state)
-                .activityBackgroundTint(LockScreenTrip.background(context.state.phase))
+                .activityBackgroundTint(.notice)
         } dynamicIsland: { context in
             let state = context.state
             return DynamicIsland {
@@ -51,13 +51,13 @@ struct TripLiveActivity: Widget {
                             }
                         }
                     } else {
-                        Text(state.phase == .alarm ? state.wakeTitle ?? String(localized: "Bájate en la siguiente")
+                        Text(state.phase == .alarm ? state.title
                                                    : String(localized: "Llegaste a \(context.attributes.destinationName)"))
                             .font(.headline)
                     }
                 }
             } compactLeading: {
-                Image(systemName: state.phase == .arrived ? "checkmark.circle.fill" : "alarm.fill")
+                Image(systemName: state.phase == .arrived ? "checkmark.circle.fill" : "bell.fill")
                     .foregroundStyle(state.phase == .arrived ? Color.safe : Color.sunrise)
             } compactTrailing: {
                 if state.phase == .riding, let route = state.route {
@@ -73,7 +73,7 @@ struct TripLiveActivity: Widget {
                         .monospacedDigit()
                 }
             } minimal: {
-                Image(systemName: state.phase == .arrived ? "checkmark" : "alarm.fill")
+                Image(systemName: state.phase == .arrived ? "checkmark" : "bell.fill")
                     .foregroundStyle(state.phase == .arrived ? Color.safe : Color.sunrise)
             }
             .keylineTint(.sunrise)

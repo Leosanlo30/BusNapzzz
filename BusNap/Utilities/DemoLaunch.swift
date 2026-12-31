@@ -27,6 +27,7 @@
 //  `-demo learntrip` lo inicia; `-demo learned`, "Ya me sé tu ruta"; `-demo learnedstops`,
 //  "Encontré N paradas"; `-demo learnedroutes`, "Tus rutas"; `-demo learnedprepare`, el segundo viaje.
 //  Los datos aprendidos son de ejemplo y solo están en memoria.
+//  `-demo widgets`, `card`, `alarms` y `arrivals`: la pantalla de bloqueo (`WidgetGallery`).
 //  `-demo tickets` abre "Tus boletos" con la semana de ejemplo de `-demo week`.
 //  `-demo edit` muestra "Mis lugares" en modo Editar; `-demo deleted`, además, borra Trabajo.
 //
@@ -181,7 +182,8 @@ enum DemoLaunch {
         }
         guard ["trip", "undo", "alarm", "arrival", "gpslost", "missed", "milestone"].contains(mode) else { return }
         if mode == "alarm" || mode == "arrival" || mode == "missed" || mode == "milestone" {
-            viewModel.settings.alarmMode = .silent
+            // `-demo.sound YES`: con la alarma, la campanita y el sonido del boleto.
+            viewModel.settings.alarmMode = UserDefaults.standard.bool(forKey: "demo.sound") ? .normal : .silent
             // Cada grabación empieza como la primera llegada: con pregunta.
             UserDefaults.standard.removeObject(forKey: "busnap.arrival.feedback")
         }
@@ -220,9 +222,11 @@ enum DemoLaunch {
             viewModel.demoMissStop()
         }
         if mode == "arrival" {
-            try? await Task.sleep(for: .seconds(3))
+            // `-demo.pace 4`: cuatro veces más despacio, para ver la tarjeta con el teléfono bloqueado.
+            let pace = max(1, UserDefaults.standard.double(forKey: "demo.pace"))
+            try? await Task.sleep(for: .seconds(3 * pace))
             viewModel.demoTriggerArrival()
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(2.5 * pace))
             viewModel.completeArrival()
             // `-demo.hour 18` llega de tarde.
             let hour = UserDefaults.standard.string(forKey: "demo.hour").flatMap(Double.init) ?? 7

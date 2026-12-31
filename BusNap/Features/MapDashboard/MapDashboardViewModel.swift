@@ -285,6 +285,9 @@ final class MapDashboardViewModel {
     private(set) var tripStep: TripStep?
     /// Llegada según el horario y lo que ya avanzaste.
     private var tripArrival: Date?
+    /// La hora a la que llegabas cuando sonó. Con la alarma se apaga el GPS, y desde
+    /// ahí `estimatedArrival` es la de un viaje que empezara en ese momento.
+    private var ringingArrival: Date?
     /// Cuándo te bajas del camión que toca, en el cambio o en tu parada.
     private var nextAlight: Date?
     /// En qué tramo vas y cuánto llevas; `nil` si el viaje no sigue una ruta del Va y Ven.
@@ -703,15 +706,31 @@ final class MapDashboardViewModel {
         return .init(phase: phase,
                      distanceText: distance.map(settings.formattedDistance) ?? "…",
                      alarmAt: estimatedAlarm.map(Self.minute),
-                     arriveAt: estimatedArrival.map(Self.minute),
+                     arriveAt: (phase == .alarm ? ringingArrival : estimatedArrival).map(Self.minute),
                      isGPSLost: isGPSLost,
                      progress: phase == .riding ? step(tripProgress) : 1,
                      alarmMark: step(alarmProgressMark),
-                     route: phase == .riding ? rideRoute : nil,
+                     route: phase == .riding ? rideRoute : phase == .alarm ? ringingRoute : nil,
                      stopsText: transfer?.instruction ?? (phase == .riding ? rideStopsText : nil),
                      alarmStops: phase == .riding ? stopsUntilAlarm : nil,
                      wakeTitle: phase == .alarm && wakeStopsLeft != nil ? wakeTitle : nil,
-                     isOnFoot: isOnFoot)
+                     isOnFoot: isOnFoot,
+                     boarding: phase == .riding ? boarding : nil,
+                     ticket: arrival?.ticket?.trip)
+    }
+
+    /// Todavía no te subes: caminas a tu parada o esperas en ella.
+    private var boarding: TripActivityAttributes.ContentState.Boarding? {
+        switch tripStep {
+        case .walk?: .walking
+        case .wait?: .waiting
+        default: nil
+        }
+    }
+
+    /// El camión del que te bajas cuando suena.
+    private var ringingRoute: RouteTag? {
+        (ringingTransfer?.from ?? tripEngine.alarmedTrip?.journey?.last).map { RouteTag($0.route) }
     }
 
     /// Con ruta del Va y Ven: el camión del tramo en que vas, o el que sigue.
@@ -1655,7 +1674,8 @@ final class MapDashboardViewModel {
                           ticket: current.ticket.map {
                               TripTicket(trip: FinishedTrip(date: date, minutes: minutes, routes: $0.trip.routes,
                                                             onFoot: $0.trip.onFoot), board: $0.board, alight: $0.alight)
-                          })
+                          },
+                          isSilent: current.isSilent)
     }
 
     /// Solo para `-demo milestone`: la llegada cruza un hito.
@@ -1712,11 +1732,18 @@ final class MapDashboardViewModel {
                           leadTimeMinutes: trip.leadTimeMinutes,
                           asksFeedback: ArrivalFeedbackPolicy.shouldAsk(record),
                           milestone: milestone,
-                          ticket: TripTicket(finished, journey: trip.journey, milestone: milestone))
+                          ticket: TripTicket(finished, journey: trip.journey, milestone: milestone),
+                          isSilent: trip.alarmMode == .silent)
         cancelTrip()
         // El final del viaje suena, salvo que el usuario eligió no hacer ruido.
-        if trip.alarmMode != .silent { tripEngine.playArrivalChime() }
+        if arrival?.isSilent == false { tripEngine.playArrivalChime() }
         watchForOvershoot(trip)
+    }
+
+    /// Lo pide la impresora con el primer tirón: si el boleto no sale, no suena.
+    func playTicketPrint() {
+        guard let arrival, !arrival.isSilent else { return }
+        tripEngine.playTicketPrint()
     }
 
     // MARK: - Te pasaste (B18)
@@ -1964,6 +1991,7 @@ final class MapDashboardViewModel {
     /// Estado común de cancelar el viaje o quitar el destino.
     private func resetTrip() {
         quickStartNotice = nil
+        ringingArrival = nil
         wakeStopsLeft = nil
         wakeMinutesLeft = nil
         replanTask?.cancel()
@@ -2009,6 +2037,7 @@ final class MapDashboardViewModel {
 
     private func handleAlarmTriggered() {
         quickStartNotice = nil
+        ringingArrival = wakeJourney == nil ? estimatedArrival : tripArrival
         if wakeStopsLeft == nil, let trip = ringingTransfer != nil ? tripEngine.activeTrip : tripEngine.alarmedTrip,
            trip.journey != nil {
             wakeStopsLeft = trip.currentLeg?.wakeStops(trip.stopsBefore) ?? trip.stopsBefore

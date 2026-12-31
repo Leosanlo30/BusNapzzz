@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Tonos de alarma originales de BusNap, sintetizados desde cero.
+"""Sonidos originales de BusNap, sintetizados desde cero.
 
-    python3 Data/build_sounds.py
+    python3 Data/build_sounds.py            # todos
+    python3 Data/build_sounds.py ticket     # solo uno
 
-Escribe BusNap/Resources/Sounds/alarm.mp3 (Clásica), alarm2.mp3 (Pulso) y
-alarm3.mp3 (Amanecer). No usa grabaciones ni muestras de nadie. Necesita numpy
-y ffmpeg.
+Escribe en BusNap/Resources/Sounds: alarm.mp3 (Clásica), alarm2.mp3 (Pulso),
+alarm3.mp3 (Amanecer) y ticket.caf (el boleto al imprimirse). No usa
+grabaciones ni muestras de nadie. Necesita numpy y ffmpeg.
 """
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -68,9 +70,63 @@ def amanecer():
     return mix(10.8, events)
 
 
-for name, track in (("alarm", clasica()), ("alarm2", pulso()), ("alarm3", amanecer())):
-    track = np.tanh(1.5 * track / np.abs(track).max())  # más presencia en la bocina del iPhone
-    pcm = (track / np.abs(track).max() * 0.84 * 32_767).astype("<i2").tobytes()
+# Los tres tirones de `TicketPrinter.pulls`: a qué hora empieza cada uno, cuánto dura y cuánto papel sale.
+PULLS = [(0.0, 0.2, 0.36), (0.28, 0.2, 0.34), (0.56, 0.28, 0.30)]
+
+
+def band(noise, low, high):
+    """Deja pasar solo de `low` a `high` Hz, con orillas suaves."""
+    freqs = np.fft.rfftfreq(len(noise), 1 / RATE)
+    gate = 1 / (1 + (low / np.maximum(freqs, 1)) ** 6) / (1 + (freqs / high) ** 6)
+    return np.fft.irfft(np.fft.rfft(noise) * gate, len(noise))
+
+
+def boleto():
+    """La maquinita del camión: el motor empuja el papel a pasos, frena y hace tac. Al final, el papel queda suelto."""
+    rng = np.random.default_rng(60)
+    track = np.zeros(int(1.0 * RATE))
+    ring = np.arange(int(0.012 * RATE)) / RATE
+    # Cada paso del motor golpea la caja de plástico, que suena un instante.
+    step = sum(level * np.sin(2 * np.pi * freq * ring) * np.exp(-ring / decay)
+               for freq, level, decay in ((740, 0.7, 0.0030), (1_850, 1, 0.0018), (3_300, 0.6, 0.0011)))
+    tac = sum(level * np.sin(2 * np.pi * freq * ring) * np.exp(-ring / decay)
+              for freq, level, decay in ((520, 1, 0.0035), (1_400, 0.6, 0.0016)))
+    for start, seconds, paper in PULLS:
+        t = np.arange(int(seconds * RATE)) / RATE
+        speed = (1 - t / seconds) ** 0.8  # sale rápido y frena, como el papel en pantalla
+        pace = 95 + 150 * speed * paper / 0.36
+        phase = np.cumsum(pace) / RATE
+        motor = np.zeros(len(t))
+        motor[np.flatnonzero(np.diff(np.floor(phase), prepend=-1))] = 1
+        motor = np.convolve(motor * (0.35 + 0.65 * speed), step)[: len(t)]
+        rub = band(rng.standard_normal(len(t)), 2_600, 7_500) * speed * 0.30
+        fade = np.minimum(1, t / 0.004) * np.minimum(1, (seconds - t) / 0.02)
+        i = int(start * RATE)
+        track[i:i + len(t)] += (motor + rub) * fade
+        j = i + int((seconds - 0.012) * RATE)
+        track[j:j + len(tac)] += tac * 0.55
+    end = PULLS[-1][0] + PULLS[-1][1]
+    t = np.arange(int(0.09 * RATE)) / RATE
+    flick = band(rng.standard_normal(len(t)), 1_800, 6_000) * np.minimum(1, t / 0.006) * np.exp(-t / 0.020) * 0.30
+    i = int((end + 0.02) * RATE)
+    track[i:i + len(flick)] += flick
+    return track
+
+
+def write(name, track, drive, peak, *codec):
+    track = np.tanh(drive * track / np.abs(track).max())  # más presencia en la bocina del iPhone
+    pcm = (track / np.abs(track).max() * peak * 32_767).astype("<i2").tobytes()
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-",
-                    "-c:a", "libmp3lame", "-b:a", "192k", "-metadata", "title=BusNap", str(OUT / f"{name}.mp3")],
-                   input=pcm, check=True)
+                    *codec, "-metadata", "title=BusNap", str(OUT / name)], input=pcm, check=True)
+
+
+MP3 = ("-c:a", "libmp3lame", "-b:a", "192k")
+SOUNDS = {
+    "alarm": lambda: write("alarm.mp3", clasica(), 1.5, 0.84, *MP3),
+    "alarm2": lambda: write("alarm2.mp3", pulso(), 1.5, 0.84, *MP3),
+    "alarm3": lambda: write("alarm3.mp3", amanecer(), 1.5, 0.84, *MP3),
+    "ticket": lambda: write("ticket.caf", boleto(), 1.2, 0.7, "-c:a", "pcm_s16le"),
+}
+
+for name in sys.argv[1:] or SOUNDS:
+    SOUNDS[name]()
