@@ -2,8 +2,8 @@
 //  TripActivityAttributes.swift
 //  BusNap
 //
-//  B8: la Live Activity del viaje. La hora primero ("Te despierto 6:46"),
-//  después la parada y la tira bus → campana → bandera.
+//  B8: la Live Activity del viaje y lo que dice en cada momento: en camino, al
+//  sonar y al llegar.
 //
 
 import ActivityKit
@@ -28,6 +28,8 @@ nonisolated struct TripActivityAttributes: ActivityAttributes {
             case arrived
         }
 
+        nonisolated enum Boarding: String, Codable, Hashable, Sendable { case walking, waiting }
+
         var phase: Phase
         var distanceText: String
         var alarmAt: Date?
@@ -37,7 +39,7 @@ nonisolated struct TripActivityAttributes: ActivityAttributes {
         /// 0…1 del viaje recorrido y punto donde suena.
         var progress: Double
         var alarmMark: Double
-        /// Con ruta del Va y Ven: el camión en que vas o el que tomas.
+        /// Con ruta del Va y Ven: el camión en que vas o el que tomas. Al sonar, el que dejas.
         var route: RouteTag? = nil
         /// "Bajas en 4 paradas", "Cambias a la R2 en 5 paradas"…
         var stopsText: String? = nil
@@ -47,6 +49,51 @@ nonisolated struct TripActivityAttributes: ActivityAttributes {
         var wakeTitle: String? = nil
         /// A pie vas despierto: "Te aviso". Opcional: hay viajes guardados sin él.
         var isOnFoot: Bool? = nil
+        /// Antes de subir: caminas a tu parada o esperas en ella. Opcional por lo mismo.
+        var boarding: Boarding? = nil
+        /// Al llegar: el viaje que se imprime en el boleto. Opcional por lo mismo.
+        var ticket: FinishedTrip? = nil
+
+        /// Quién va por la línea: el camión solo cuando ya vas en él, porque antes no se sabe dónde viene.
+        var traveler: String {
+            switch boarding {
+            case .walking: "figure.walk"
+            case .waiting: "figure.stand"
+            case nil: isOnFoot == true ? "figure.walk" : "bus.fill"
+            }
+        }
+
+        /// El renglón grande de la tarjeta: en el mismo lugar durante todo el viaje.
+        var title: String {
+            switch phase {
+            case .riding: ridingTitle
+            case .alarm: wakeTitle ?? (isOnFoot == true ? String(localized: "Ya casi llegas") : String(localized: "Bájate en la siguiente"))
+            case .arrived: String(localized: "Llegaste")
+            }
+        }
+
+        private var ridingTitle: String {
+            if let alarmStops {
+                guard alarmStops > 0 else {
+                    return isOnFoot == true ? String(localized: "Ya casi te aviso") : String(localized: "Ya casi te despierto")
+                }
+                return String(localized: "\(wakeVerb) en \(Self.alarmStopsText(alarmStops))")
+            }
+            if let time = alarmAt?.clockTime() {
+                return isOnFoot == true ? String(localized: "Te aviso \(time)") : String(localized: "Te despierto \(time)")
+            }
+            return knownDistance.map { String(localized: "Faltan \($0)") } ?? String(localized: "En camino")
+        }
+
+        /// En camino, lo que va debajo del lugar: qué sigue o, si se perdió, el GPS.
+        var detail: String? {
+            guard phase == .riding else { return nil }
+            if isGPSLost { return String(localized: "Perdí el GPS") }
+            return stopsText ?? (alarmStops == nil && alarmAt == nil ? nil : knownDistance)
+        }
+
+        /// Mientras no hay ubicación, la distancia llega como "…".
+        private var knownDistance: String? { distanceText.contains(where: \.isNumber) ? distanceText : nil }
 
         static func wakeVerb(onFoot: Bool?) -> String { onFoot == true ? String(localized: "Te aviso") : String(localized: "Te despierto") }
         var wakeVerb: String { Self.wakeVerb(onFoot: isOnFoot) }

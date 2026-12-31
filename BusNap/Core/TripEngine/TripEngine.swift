@@ -260,6 +260,11 @@ final class TripEngine {
         alarmPlayer.playArrivalChime()
     }
 
+    /// La impresora del boleto, al ritmo del papel.
+    func playTicketPrint() {
+        alarmPlayer.playTicketPrint()
+    }
+
     // MARK: - Te pasaste (B18)
 
     /// Suena otra vez: la persona siguió en el camión después de su parada.

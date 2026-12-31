@@ -228,6 +228,7 @@ struct WakeHero: View {
             }
             if stage.sheetIn, let arrival {
                 ArrivalSheet(arrival: arrival, ticket: printsTicket ? arrival.ticket : nil,
+                             print: { viewModel.playTicketPrint() },
                              answer: { viewModel.answerArrival($0) },
                              finish: { viewModel.finishArrival() })
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -467,13 +468,14 @@ private struct RingingBell: View {
 private struct ArrivalSheet: View {
     let arrival: Arrival
     let ticket: TripTicket?
+    let print: () -> Void
     let answer: (WakeFeedback) -> Void
     let finish: () -> Void
 
     var body: some View {
         VStack(spacing: -TicketPrinter.slotDepth) {
             if let ticket {
-                TicketPrinter(ticket: ticket)
+                TicketPrinter(ticket: ticket, onPrint: print)
                     .padding(.horizontal, Space.m)
                     .zIndex(1)
             }

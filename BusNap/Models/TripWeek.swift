@@ -8,18 +8,6 @@
 
 import Foundation
 
-/// Un viaje que llegó a su alarma: cuándo, cuánto duró y en qué ruta. No guarda a dónde.
-nonisolated struct FinishedTrip: Codable, Equatable, Sendable {
-    let date: Date
-    let minutes: Int
-    /// BusNap vio que el camión siguió de largo ("Te pasaste").
-    var missed = false
-    /// Las rutas que tomaste, en orden. `nil`: sin ruta conocida, o de antes de los boletos.
-    var routes: [RouteTag]?
-    /// Fue a pie.
-    var onFoot: Bool?
-}
-
 nonisolated struct TripWeek: Equatable, Sendable {
     struct Day: Equatable, Identifiable, Sendable {
         let id: Int

@@ -6,6 +6,7 @@
 //  B2: "¿Te desperté a tiempo?" ajusta el aviso de ese lugar, sin insistir.
 //
 
+import AVFoundation
 import Foundation
 import Testing
 @testable import BusNap
@@ -132,6 +133,47 @@ struct ArrivalTests {
         viewModel.completeArrival()
 
         #expect(env.alarm.chimeCount == 0)
+    }
+
+    @Test("Al imprimirse, el boleto suena; en modo silencioso o sin llegada, no", arguments: [AlarmMode.normal, .silent])
+    func ticketSounds(mode: AlarmMode) {
+        let env = TestEnvironment()
+        env.settings.alarmMode = mode
+        let viewModel = env.makeViewModel()
+        ringAlarm(env, viewModel, to: casa)
+        viewModel.playTicketPrint()
+        #expect(env.alarm.ticketPrintCount == 0, "Todavía no llega")
+
+        viewModel.completeArrival()
+        viewModel.playTicketPrint()
+
+        #expect(env.alarm.ticketPrintCount == (mode == .silent ? 0 : 1))
+    }
+
+    @Test("El sonido del boleto va con sus tres tirones: suena mientras sale el papel y calla entre uno y otro")
+    func ticketSoundFollowsThePulls() throws {
+        let url = try #require(Bundle.main.url(forResource: "ticket", withExtension: "caf"))
+        let file = try AVAudioFile(forReading: url)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let samples = try #require(buffer.floatChannelData)[0]
+        let rate = file.processingFormat.sampleRate
+        func loudness(_ from: Double, _ to: Double) -> Double {
+            let range = Int(from * rate)..<min(Int(to * rate), Int(buffer.frameLength))
+            return (range.reduce(0) { $0 + Double(samples[$1] * samples[$1]) } / Double(max(range.count, 1))).squareRoot()
+        }
+        let pulls = TicketPrinter.pulls
+        let first = try #require(pulls.first).at
+        for (index, pull) in pulls.enumerated() {
+            let start = pull.at - first
+            let moving = loudness(start, start + pull.duration * 0.6)
+            #expect(moving > 0.02, "Tirón \(index + 1)")
+            guard index + 1 < pulls.count else { continue }
+            let next = pulls[index + 1].at - first
+            #expect(loudness(next - 0.03, next) < moving * 0.15, "Pausa \(index + 1)")
+        }
+        let last = try #require(pulls.last)
+        #expect(Double(buffer.frameLength) / rate < last.at - first + last.duration + 0.3, "Termina con el boleto")
     }
 
     @Test("'Listo' cierra la llegada y vuelve al mapa")

@@ -37,6 +37,8 @@ struct Arrival: Equatable {
     var milestone: Int? = nil
     /// El boleto que se imprime al llegar.
     var ticket: TripTicket? = nil
+    /// El viaje iba con alarma silenciosa: la llegada tampoco hace ruido.
+    let isSilent: Bool
 
     var placeName: String { destination.name ?? String(localized: "tu parada") }
 }

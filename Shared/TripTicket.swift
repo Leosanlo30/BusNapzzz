@@ -4,10 +4,23 @@
 //
 //  El boleto que se imprime al llegar: tu ruta, dónde subiste y bajaste, y
 //  cuánto viajaste. Las paradas solo se ven en ese momento: el boleto que se
-//  queda en "Tu semana" va sin ellas.
+//  queda en "Tu semana" va sin ellas. También sale en el aviso de la pantalla
+//  de bloqueo, y por eso vive aquí.
 //
 
 import Foundation
+
+/// Un viaje que llegó a su alarma: cuándo, cuánto duró y en qué ruta. No guarda a dónde.
+nonisolated struct FinishedTrip: Codable, Hashable, Sendable {
+    let date: Date
+    let minutes: Int
+    /// BusNap vio que el camión siguió de largo ("Te pasaste").
+    var missed = false
+    /// Las rutas que tomaste, en orden. `nil`: sin ruta conocida, o de antes de los boletos.
+    var routes: [RouteTag]?
+    /// Fue a pie.
+    var onFoot: Bool?
+}
 
 nonisolated struct TripTicket: Equatable, Identifiable, Sendable {
     let trip: FinishedTrip
@@ -56,22 +69,5 @@ nonisolated enum TicketSky: CaseIterable, Sendable {
         case 17..<19: .dusk
         default: .night
         }
-    }
-}
-
-extension TripTicket {
-    /// El boleto de un viaje que acaba de llegar. En una ruta que tú enseñaste, la
-    /// parada de subida es un punto sin nombre: no se inventa uno.
-    init(_ finished: FinishedTrip, journey: Journey?, milestone: Int?) {
-        self.init(trip: finished, milestone: milestone)
-        guard let journey, journey.learned == nil else { return }
-        board = journey.first.board.displayName
-        alight = journey.last.alight.displayName
-    }
-}
-
-extension RouteTag {
-    init(_ route: TransitNetwork.Route) {
-        self.init(name: route.name, color: route.color, textColor: route.textColor)
     }
 }

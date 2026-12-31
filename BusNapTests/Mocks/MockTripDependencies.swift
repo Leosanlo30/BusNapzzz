@@ -118,6 +118,11 @@ final class MockAlarmPlayer: AlarmPlaying {
         chimeCount += 1
     }
 
+    private(set) var ticketPrintCount = 0
+    func playTicketPrint() {
+        ticketPrintCount += 1
+    }
+
     func vibrateOnly() {
         vibrateOnlyCount += 1
         isPlaying = true
